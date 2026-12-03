@@ -10,7 +10,7 @@
   "exright": "2026-12-01 12:10 HTTPSConnectionPool(host='www.twse.com.tw', port=443): Read timed out. (read timeout=30)",
   "revenue": "2026-12-01 12:12 HTTPSConnectionPool(host='mopsov.twse.com.tw', port=443): Max retries exceeded with url: /nas/t21/sii/t21sc03_115_10_0.html (Caused by SSLError(SSLError(1, '[SSL: SSLV3_ALERT_HANDSHAK"
  },
- "checked_at": "2026-12-03 23:56:27+08:00",
+ "checked_at": "2026-12-04 00:10:37+08:00",
  "percent": 1.0,
  "complete": true,
  "stage": "done",
@@ -22,7 +22,7 @@
  },
  "research": {
   "last_date": "2026-12-03",
-  "built": "2026-12-03T23:48:14+08:00",
+  "built": "2026-12-04T00:07:50+08:00",
   "synthetic": false
  }
 }
