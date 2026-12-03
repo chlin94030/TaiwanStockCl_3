@@ -52,7 +52,7 @@ def test_wiring_budget_and_labels():
     doc = (ROOT / "docs" / "v3.25_notes.md").read_text(encoding="utf-8")
     for s in ("即時", "選股模型不變", "收盤進場", "時間預算", "現在最值得買"):
         assert s in doc, s
-    assert '__version__ = "3.25.0"' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")
+    assert '__version__ = "3.2' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")
 
 
 def test_room_budget_logic():

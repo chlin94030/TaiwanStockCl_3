@@ -61,7 +61,8 @@ def test_tariff_scenario_and_events():
     assert I.SCENARIOS[0]["id"] == "tariff_301" and sc["analog"] == "tariff"
     assert all(g in S.SUBGROUPS for g, *_ in sc["impacts"]) and all(-3 <= d <= 3 for _, d, *_ in sc["impacts"])
     deep = {g for g, d, *_ in sc["impacts"] if d <= -2}
-    assert {"server", "network", "pc"} <= deep and ("memory", 0) in {(g, d) for g, d, *_ in sc["impacts"]}
+    # v3.26：依 11/25 提案的豁免清單修正——AI 伺服器、筆電、手機、網通設備擬豁免（−2 → −1），未豁免的電視上游（驅動 IC）最深
+    assert "drv" in deep and not ({"server", "network", "pc"} & deep) and ("memory", 0) in {(g, d) for g, d, *_ in sc["impacts"]}
     assert any("232" in f for f in sc["facts"]) and len(sc["sources"]) >= 3
 
 

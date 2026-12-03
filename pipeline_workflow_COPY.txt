@@ -4,21 +4,23 @@ name: Kosto Lab 全自動流程
 #  * 上傳程式到 GitHub 的那一刻就會自動開始（push 觸發）
 #  * 第一次建資料庫（約 4~5 小時）若一輪跑不完，會「自己再啟動下一輪」直到完成，最多 8 輪
 #  * 資料完整後自動做研究、產生報告、更新 App
-#  * 之後每個交易日台北 17:23 先出初版（約 18:30 完成，融資融券待補），21:40 再更新完整版（約 23:00 完成）；
-#    模型沒用到融資因子時，初版名單就是定版；並自動保持排程不被 GitHub 停用
-#  * GitHub 的排程偶爾會延遲或被略過 → 另有 23:17、00:47、06:23 三個備援排程；
-#    備援啟動時若當天資料（含融資融券）已經更新完成，會在 1 分鐘內自動結束，不重跑
+#  * v3.28 每個交易日台北 15:13 起每 30 分鐘「檢查」一次（21:07 起每 20 分鐘）：有新資料（收盤 → 三大法人 → 融資融券）才真正更新，
+#    沒有就 1 分鐘內結束；另一次更新正在跑時也直接結束（不排隊、不互相取消）。
+#    原因：GitHub 的排程常延遲、甚至被略過；只靠 17:23、21:40 兩個時間，常常到 23:00 還沒有初版。
+#    名單算完就先發布到 App（v3.26），換股日平移、贏 0050 等選用研究之後再補（同一天已算過就沿用）。
+#  * App 設定了 GITHUB_TOKEN 時，打開 App 發現該更新卻沒在跑，會自動請 GitHub 開始（v3.28）。
+#  * 想要準時到分鐘：可用外部排程（如 cron-job.org）呼叫 workflow_dispatch 並帶 check=true（docs/v3.28_notes.md）。
 
 on:
   push:
     branches: [main, master]
     paths: ["config/**", "kosto/**", "cli.py", "compare/**", ".github/workflows/pipeline.yml"]
   schedule:
-    - cron: "23 9 * * 1-5"    # 台北 17:23 初版（收盤、法人、本益比已公布；融資融券還沒有 → 標示「初版」）
-    - cron: "40 13 * * 1-5"   # 台北 21:40 完整版（融資融券約 21:00～21:30 公布）
-    - cron: "17 15 * * 1-5"   # 台北 23:17 備援（主排程被延遲／略過時）
-    - cron: "47 16 * * 1-5"   # 台北 00:47 備援
-    - cron: "23 22 * * 1-5"   # 台北隔天 06:23 最後備援
+    - cron: "13,43 7-11 * * 1-5"      # 台北 15:13～19:43 每 30 分鐘（收盤行情 14:30 後、三大法人約 15:00～16:30）
+    - cron: "13,43 12 * * 1-5"        # 台北 20:13、20:43
+    - cron: "7,27,47 13-14 * * 1-5"   # 台北 21:07～22:47 每 20 分鐘（融資融券約 21:00～21:30 公布）
+    - cron: "17,47 15-16 * * 1-5"     # 台北 23:17～00:47
+    - cron: "23 22 * * 1-5"           # 台北隔天 06:23 最後一次
   workflow_dispatch:
     inputs:
       mode:
@@ -29,14 +31,17 @@ on:
       round:
         description: "自動續跑輪次（請勿修改）"
         default: "0"
+      check:
+        description: "true＝先檢查有沒有新資料、有沒有別的更新在跑（App 自動補跑與外部排程用）"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
   actions: write
 
-concurrency:
-  group: kosto-pipeline
-  cancel-in-progress: false
+# v3.28：不再用整個流程的 concurrency（排隊中的會被下一個取消，排程密集時歷史全是「已取消」）；
+# 改由 init 檢查「有沒有別的更新在跑」，資料與研究工作各自再用 job concurrency 保護。
 
 env:
   PYTHONUNBUFFERED: "1"
@@ -53,12 +58,23 @@ jobs:
       started: ${{ steps.fresh.outputs.started }}
     steps:
       - uses: actions/checkout@v5
-      - name: 今天的資料是否已經更新完成（備援排程用）
+      - name: 有沒有新資料、有沒有別的更新在跑（排程檢查用）
         id: fresh
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
-          if [ "${{ github.event_name }}" = "schedule" ]; then python3 scripts/fresh_check.py status/status.json; else echo "skip=false" >> "$GITHUB_OUTPUT"; fi
+          # 先抓最新的狀態檔再判斷（checkout 的是觸發當時的版本）
+          git fetch --depth=1 origin "${{ github.ref_name }}" >/dev/null 2>&1 && git checkout FETCH_HEAD -- status/status.json >/dev/null 2>&1 || true
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.check }}" = "true" ]; then
+            BUSY=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow pipeline.yml --limit 20 --json databaseId,status \
+              --jq '[.[] | select(.databaseId != ${{ github.run_id }}) | select(.status == "in_progress" or .status == "queued" or .status == "waiting" or .status == "pending" or .status == "requested")] | length' 2>/dev/null || echo 0)
+            python3 scripts/fresh_check.py status/status.json "${BUSY:-0}"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
       - name: 建立資料存放區（第一次）
+        if: ${{ steps.fresh.outputs.skip != 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -72,6 +88,9 @@ jobs:
     if: ${{ needs.init.outputs.skip != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 355
+    concurrency:
+      group: kosto-data-${{ matrix.group }}
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:
@@ -109,6 +128,9 @@ jobs:
     if: ${{ always() && needs.init.outputs.skip != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    concurrency:
+      group: kosto-finish
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
@@ -126,18 +148,26 @@ jobs:
       - name: 檢查資料完成度
         id: prog
         run: python cli.py progress --github-output
-      - name: 研究＋完整報告
+      - name: 研究＋完整報告（v3.26：名單算完先發布，選用研究後補）
         id: research
         if: ${{ env.MODE != 'data-only' && (steps.prog.outputs.complete == 'true' || env.MODE == 'full' || env.MODE == 'quick') }}
+        timeout-minutes: 155
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KOSTO_DEFER_EXTRAS: ${{ (github.event_name == 'schedule' || inputs.check == true) && '1' || '0' }}
         run: |
-          python cli.py bundle --compare-panel
           ARGS=""
           if [ "$MODE" = "quick" ]; then ARGS="--quick"; fi
           CMP=$(ls compare/*.csv compare/*.zip 2>/dev/null | tr '\n' ' ')
-          if [ -n "$CMP" ]; then ARGS="$ARGS --compare $CMP"; fi
-          python cli.py research $ARGS
+          if [ -n "$CMP" ]; then
+            python cli.py bundle --compare-panel
+            ARGS="$ARGS --compare $CMP"
+          else
+            python cli.py bundle
+          fi
+          python cli.py research $ARGS --publish "gh release upload $RESEARCH_TAG artifacts/bundle.npz artifacts/results.pkl artifacts/report.zip --clobber"
           python cli.py summary >> "$GITHUB_STEP_SUMMARY"
-      - name: 發布到 App
+      - name: 發布到 App（含選用研究的完整版）
         if: ${{ steps.research.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
@@ -158,7 +188,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_STARTED: ${{ needs.init.outputs.started }}
+          RUN_EVENT: ${{ github.event_name }}
+          RUN_SCHEDULE: ${{ github.event.schedule }}
+          KOSTO_JOBS_JSON: jobs.json
         run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=30" > jobs.json 2>/dev/null || echo '{}' > jobs.json
           STAGE=downloading
           if [ "${{ steps.research.outcome }}" = "success" ]; then STAGE=done; fi
           if [ "${{ steps.prog.outputs.complete }}" != "true" ] && [ "$ROUND" -ge 8 ]; then STAGE=stuck; fi

@@ -122,10 +122,10 @@ class Builder:
         return stats
 
     def _wait_today(self, ds, board, method, d):
-        """v1.9：21:40 更新時若「今天」的融資融券還沒公布，每 5 分鐘重試，最多到台北 22:45；
+        """v1.9：晚上更新時若「今天」的融資融券還沒公布，每 3 分鐘重試（v3.26：原 5 分鐘），最多到台北 22:45；
         先確認今天是交易日（當天收盤行情有資料）才等，假日不浪費時間。"""
         now = pd.Timestamp.now(tz="Asia/Taipei")
-        if d.date() != now.date() or now.hour < 21:                 # 17:20 初版執行不等融資，直接先出
+        if d.date() != now.date() or now.hour < 21:                 # 21:00 前的更新不等融資，直接先出
             return pd.DataFrame()
         try:
             px = self.off.twse_price(d) if board == "TWSE" else self.off.tpex_price(d)
@@ -135,8 +135,8 @@ class Builder:
             return pd.DataFrame()
         f = pd.DataFrame()
         while f.empty and pd.Timestamp.now(tz="Asia/Taipei") < now.normalize() + pd.Timedelta(hours=22, minutes=45):
-            self.log(f"  {ds}:{board} 今日資料尚未公布，5 分鐘後重試")
-            time.sleep(300)
+            self.log(f"  {ds}:{board} 今日資料尚未公布，3 分鐘後重試")
+            time.sleep(180)
             try:
                 f = getattr(self.off, method)(d)
             except SourceError:

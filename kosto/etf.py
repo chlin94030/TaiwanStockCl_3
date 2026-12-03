@@ -168,9 +168,11 @@ def pack(px: pd.DataFrame, div: pd.DataFrame | None, keep_days: int = 1300) -> t
     meta = {"etf_tickers": keep, "etf_days": [str(d.date()) for d in tr.index],
             "etf_table": m.replace({np.nan: None}).to_dict("records"), "etf_asof": str(close.index[-1].date())}
     if div is not None and not div.empty:
-        d = div[div["ticker"].isin(keep) & (div["date"] >= close.index[-1] - pd.Timedelta(days=800))].copy()
+        frm = max(tr.index[0], close.index[-1] - pd.Timedelta(days=keep_days * 366 // 252 + 30))   # v3.27：涵蓋整段含息淨值（原 800 天）
+        d = div[div["ticker"].isin(keep) & (div["date"] >= frm)].copy()
         d["cash"] = (d["before"] - d["ref"]).round(4)
         meta["etf_divs"] = [[str(x.date()), t, float(c)] for x, t, c in zip(d["date"], d["ticker"], d["cash"])]
+        meta["etf_div_from"] = str(pd.Timestamp(frm).date())
     return {"ETF_TR": tr.to_numpy(np.float32)}, meta
 
 

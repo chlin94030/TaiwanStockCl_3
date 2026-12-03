@@ -76,8 +76,13 @@ def dispatch(repo: str, workflow_file: str, token: str, ref: str = "main", input
         raise RuntimeError(f"啟動失敗 HTTP {r.status_code}: {r.text[:200]}")
 
 
-def latest_runs(repo: str, token: str | None, n: int = 5) -> list:
-    r = requests.get(f"{API}/repos/{repo}/actions/runs", headers=_headers(token), params={"per_page": n}, timeout=30)
+def latest_runs(repo: str, token: str | None, n: int = 5, workflow: str | None = "pipeline.yml") -> list:
+    """最近 n 次執行（新到舊）。v3.28：只看每日流程（pipeline.yml）——以前抓全部工作流程，盤前日報、美股、檢查用的執行會把真正的更新擠掉。"""
+    r = None
+    if workflow:
+        r = requests.get(f"{API}/repos/{repo}/actions/workflows/{workflow}/runs", headers=_headers(token), params={"per_page": n}, timeout=30)
+    if r is None or r.status_code != 200:
+        r = requests.get(f"{API}/repos/{repo}/actions/runs", headers=_headers(token), params={"per_page": n}, timeout=30)
     if r.status_code != 200:
         return []
     return [{"name": x["name"], "status": x["status"], "conclusion": x["conclusion"], "created": x["created_at"],

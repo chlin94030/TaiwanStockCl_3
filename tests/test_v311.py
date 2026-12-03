@@ -41,9 +41,9 @@ def test_freshness_late_evening_and_budget():
     tz = "Asia/Taipei"
     run = {"status": "completed", "conclusion": "success", "created": "2026-11-17T00:53:00Z", "event": "push", "url": "u"}
     lv, tx, _ = F.status(pd.Timestamp("2026-11-17 23:16", tz=tz), pd.Timestamp("2026-11-16"), run)
-    assert lv == "red" and "21:40" in tx and "立即更新" in tx and "會補上" not in tx
-    assert F.status(pd.Timestamp("2026-11-17 22:10", tz=tz), pd.Timestamp("2026-11-16"), run)[0] == "amber"
-    assert F.status(pd.Timestamp("2026-11-17 21:04", tz=tz), pd.Timestamp("2026-11-16"), run)[0] == "amber"
+    assert lv == "red" and "30 分鐘" in tx and "立即更新" in tx and "會補上" not in tx      # v3.28：每 30 分鐘檢查
+    assert F.status(pd.Timestamp("2026-11-17 20:10", tz=tz), pd.Timestamp("2026-11-16"), run)[0] == "amber"
+    assert F.status(pd.Timestamp("2026-11-17 21:04", tz=tz), pd.Timestamp("2026-11-16"), run)[0] == "red"       # 20:30 後轉紅
     assert load_config()["data"]["daily_budget_min"] <= 90
     assert "daily_budget_min" in (ROOT / "cli.py").read_text(encoding="utf-8")
 

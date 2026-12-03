@@ -225,8 +225,48 @@ def _to_tables(cal, tickers, board, sector, shares, close, ref, openp, high, low
             "shares": sh, "revenue": revenue, "info": info, "_regime_truth": truth}
 
 
+SYN_ETF = [  # (代號, 名稱, 上市日, 對 0050 的 β, 每日 α, 除息月, 每次配息率) — v3.27 示範資料的 ETF（合成，不是真實數字）
+    ("0050", "元大台灣50(合成)", "2017-01-02", 1.0, 0.0, (1, 7), 0.012),
+    ("006208", "富邦台50(合成)", "2017-01-02", 1.0, 0.00001, (7, 11), 0.012),
+    ("0056", "元大高股息(合成)", "2017-01-02", 0.65, 0.0, (1, 4, 7, 10), 0.022),
+    ("00878", "國泰永續高股息(合成)", "2020-07-20", 0.7, 0.00005, (2, 5, 8, 11), 0.02),
+    ("00919", "群益台灣精選高息(合成)", "2022-10-20", 0.6, 0.0001, (3, 6, 9, 12), 0.025),
+    ("00929", "復華台灣科技優息(合成)", "2023-06-09", 0.9, 0.0, tuple(range(1, 13)), 0.009),
+    ("00927", "群益半導體收益(合成)", "2023-04-13", 1.2, 0.0, (1, 4, 7, 10), 0.03),
+    ("00881", "國泰台灣科技龍頭(合成)", "2020-12-10", 1.1, 0.0, (1, 8), 0.04),
+    ("00922", "國泰台灣領袖50(合成)", "2023-03-21", 1.0, 0.0, (3, 10), 0.015),
+    ("00406A", "主動中信台灣收益(合成)", "2026-06-11", 0.8, -0.0002, tuple(range(1, 13)), 0.0135),
+]
+
+
+def synthetic_etf(price: pd.DataFrame, seed: int = 11) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """v3.27 示範用 ETF 日行情與除息（由合成 0050 推出；高股息＝β 較低＋季配）。欄位同證交所 MI_INDEX 0099P 與除息表。"""
+    b = price[price["ticker"] == "0050"].drop_duplicates("date").set_index("date")["close"].sort_index()
+    rb = b.pct_change().fillna(0.0)
+    rng = np.random.default_rng(seed)
+    px, dv = [], []
+    for code, name, since, beta, alpha, months, q in SYN_ETF:
+        p, last = 20.0, None
+        for d, r0 in rb.items():
+            if d < pd.Timestamp(since):
+                continue
+            cash = 0.0
+            if d.month in months and d.day >= 16 and last != (d.year, d.month):
+                last = (d.year, d.month)
+                cash = round(p * q, 3)
+            ref = p - cash
+            new = max(round(ref * (1 + beta * r0 + alpha + rng.normal(0, 0.004)), 2), 0.5)
+            if cash:
+                dv.append({"date": d, "ticker": code, "name": name, "before": p, "ref": ref})
+            px.append({"date": d, "ticker": code, "board": "TWSE", "name": name, "open": new, "high": new, "low": new, "close": new,
+                       "volume": 5e6, "amount": 5e6 * new, "change": round(new - ref, 2), "event": ""})
+            p = new
+    return pd.DataFrame(px), pd.DataFrame(dv)
+
+
 def write_demo(store, n_stocks=600, seed=7, start="2017-01-02", end="2026-10-23") -> dict:
     tables = generate(n_stocks, start, end, seed)
+    tables["etf"], tables["etf_div"] = synthetic_etf(tables["price"])           # v3.27：示範模式的 ETF 頁也有資料
     for k, f in tables.items():
         if k.startswith("_"):
             f.to_parquet(store.root / f"{k.strip('_')}.parquet", index=False)

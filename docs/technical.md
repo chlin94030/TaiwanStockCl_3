@@ -888,3 +888,39 @@ v1.9 改為每個交易日 **21:40 一次更新全部**（融資融券約 21:00�
 * `cli.py research`：`room(need, what)` 時間預算（`research.time_budget_min` 預設 120 分，或環境變數 `KOSTO_RESEARCH_BUDGET_MIN`）；
   超過時略過選用研究、記在 `res["skipped"]`，今日選股頁註明。核心名單一定先算完。
 * 總覽「現在盤勢」標籤：成交金額前 300 大（原誤標為市值）。
+
+## v3.26 時效（名單先發布）、巴菲特式選股、參數高原、美股夜盤、301／232 情境（docs/v3.26_protocol.md、v3.26_notes.md；主模型不變）
+* `cli.py research` 兩段式：①核心（`run_all`、`log_picks`、母池狀態、`data_status`、快照、診斷、連動 IC）→ `save_results` →
+  `--publish CMD`（GitHub：`gh release upload …`）先發布；②`extras()`：換股日平移＋冠軍／挑戰者（`tournament.update`，`same_day` 不重複累加）、
+  參數高原、贏 0050、盤前日報模型、消息衝擊、觀察名單、擁擠、巴菲特、夜盤紀錄 → 再存檔（工作流程最後再上傳）。
+  `carry_extras`：先沿用上一次的選用研究（`EXTRA_KEYS`）；同一資料日、上一次完整、名單沒變（`picks_key`）→ 不重算。`res["extras"]`、`res["timing"]`。
+* `.github/workflows/pipeline.yml`：完整版 `13 13`（台北 21:13）、新增 `17 14`（22:17 備援）；init 先 `git fetch` 最新的 `status/status.json` 再判斷；
+  沒有比較檔就不建 `--compare-panel`；研究步驟 `timeout-minutes: 155`。`Builder._wait_today` 每 3 分鐘重試（原 5 分鐘）。
+* `freshness.margin_note(now, price_day, margin_day, running)`：融資券落後時依時間說明；`state_label` 仍判「部分完成」。
+  App `header()` 改成 `header_html()`＋盤中 30 秒 `st.fragment`；融資券還沒補上時也顯示「立即更新」。`extras_note()`（今日選股頁）。
+* `kosto/buffett.py`：`persist`（ROE 四個季點百分位取最低）、`score`、`picks_at`、`stock_strategy`（每 12 個換股日、等權 20 檔、漂移、成本）、
+  `fear_states`（距 252 日高 ≥15% 進、≤5% 出，p+2 生效）、`quality_mask`（W13）、`summary`（BF1～BF3＋R0／BF4／R2，`beat0050.gates`＋BH）。
+* `kosto/plateau.py`：由 `tournament.evaluate` 的 rows 算鄰居差（中位數、最差、排名、盲測排名）→ 高原／中等／尖峰。
+* `kosto/overnight.py`：`session(day)`（美東 21:00～04:00 → 台北）、`active()`、`parse_ext`／`fetch_ext`（Yahoo includePrePost）、`stats`、`live`、
+  `adr_premium`、`update_log`（`res["auto"]["overnight_log"]`）。App：`overnight_html`、`overnight_section`（消息衝擊頁）、總覽一行；美股頁 `us_slot` 盤後／夜盤也快。
+* `kosto/impact.py` `tariff_301`：依 11/25 USTR 提案與豁免清單更新（台灣 15% 含 MFN；伺服器／筆電／網通 −2→−1；驅動 IC −2；滑軌、BMC 0）。
+* `watch.py` W13；`review.V326_BUFFETT_NOTE`、`V326_TIMING`、IDEAS v3.26。
+
+## v3.27 存股配息檢驗（docs/v3.27_notes.md；模型不變）
+* `kosto/income.py`：`divs_frame`、`schedule`（近 12 個月除息月份、次數、合計、最近一次）、`check`（張數或金額 → 市值、近 12 月實領、最近一次 × 次數、
+  殖利率、入帳月份、對照說法的 `verdict`）、`need_capital`、`growth`（10 萬元成長、年化、最大回撤）、`price_path`（由含息淨值與除息金額往回推收盤價）、
+  `cash_mode`（配息領現金時的現金與股價市值；除息紀錄要涵蓋整段，`etf_div_from`）、`us_parse`／`us_net`（還原比例變化＝股利率，扣 30% 預扣稅）／`to_twd`／
+  `us_index`／`fetch_us`、`compare`（台股 ETF、選股模型 beat0050 nav R2、美股 ETF 同期間排名；`late`＝上市較晚）。`PRESETS`＝貼文與兩則留言。
+* `etf.pack`：除息紀錄保留整段含息淨值（約 5 年，原 800 天）＋`etf_div_from`。
+* App：ETF 頁新增「🧮 存股配息檢驗」（`income_section`、`claim_html`、`income_compare_html`、`us_income`（每天抓一次 10 年日線＋TWD=X）、
+  `income_live_prices`（盤中證交所即時價，超過 ±11% 不用）、`parse_holdings`），`?tab=income` 直接開。
+* 示範資料：`synthetic.synthetic_etf` 由合成 0050 產生 10 檔 ETF 行情與除息（名稱標「合成」），示範模式 ETF 頁也有資料。
+
+## v3.28 每日更新更即時（docs/v3.28_notes.md；模型不變）
+* `.github/workflows/pipeline.yml`：排程改為 15:13～20:43 每 30 分、21:07～22:47 每 20 分、23:17～00:47 每 30 分、06:23；
+  移除整個流程的 concurrency（排隊中的會被取消），改由 init 用 `gh run list` 算「別的更新在跑」數量傳給 fresh_check，資料與研究工作各自 job concurrency；
+  `workflow_dispatch` 加 `check`（App 自動補跑、外部排程用）；研究步驟 `KOSTO_DEFER_EXTRAS`；狀態步驟抓本次 jobs 時間（`KOSTO_JOBS_JSON`、`RUN_SCHEDULE`）。
+* `scripts/fresh_check.py` `decide(status, now, hol, busy)`：收盤 14:45、法人 16:00、融資券 21:00 後要求今天；busy>0 → 跳過。
+* `cli.py`：`defer_extras`（排程觸發、資料未到齊、台北 14～23 點 → 選用研究延後）；`tpe_now`（台北時間）；`write_status` 加 `last_run`（`freshness.run_timing`）。
+* `kosto/freshness.py`：`is_check`、`pick_run`、`should_dispatch`、`last_fire`、`run_timing`、`timing_text`；`status` 依 15:13／18:00／20:30 判斷。
+* `kosto/remote.latest_runs`：只抓 pipeline.yml 的執行。App：`auto_dispatch`（`_dispatch_box` 全使用者共用、45 分鐘一次）、`TOKEN_HOWTO`、展開區時間明細與「另有 N 次排程檢查」。

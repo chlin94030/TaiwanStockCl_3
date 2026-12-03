@@ -46,6 +46,8 @@ ITEMS = [
      "why": "v3.24：投信 60 日累計買超（占股本）最高 10%＝主動式 ETF／基金擁擠；大量買回時基金會賣這些股票"},
     {"key": "W12", "since": "2026-11-27", "hz": ("short", "mid", "long"), "kind": "balanced", "name": "急跌時才不新買投信擁擠最高的 10%",
      "why": "v3.24：同 W11，但只在急跌狀態（0050 近 20 日 ≤ −8% 或距 120 日高 ≥ 12%）避開"},
+    {"key": "W13", "since": "2026-12-03", "hz": ("mid", "long"), "kind": "balanced", "name": "巴菲特品質過濾：不新買 ROE 持續性最低的 30%",
+     "why": "v3.26：巴菲特「只買好公司」；ROE 持續性＝最近四個季點的 ROE 百分位取最低（buffett.py）。只擋新買進、已持有照模型續抱"},
 ]
 CROWD = "c_trust60"                                                    # v3.24 擁擠度：投信 60 日累計買超（占股本）
 MOM_GROUP = ("t_rs120", "t_mom120x20", "t_high252", "t_mom60", "t_high20", "t_rmom240")    # v3.18 動能群
@@ -134,6 +136,12 @@ def variant(R, key: str, h: str, rule: str, size: int, v, W: list, spec):
         if key == "W12":
             panic = R.panic_signals(PANIC)
             nn = nn & np.asarray(panic, bool)[:, None]
+        return W, dataclasses.replace(spec, no_new=nn)
+    if key == "W13":
+        from .buffett import quality_mask
+        nn = quality_mask(R, rule, size)
+        if nn is None:
+            return None
         return W, dataclasses.replace(spec, no_new=nn)
     if key in ("W8", "W9", "W10"):
         arr = news_arrays(R.B)

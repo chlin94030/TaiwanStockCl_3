@@ -253,7 +253,7 @@ def test_v19_freshness_status():
     # 週五 10:00：資料到週四 → 已是最新；週五 15:00 → 提示今日 21:40 更新
     assert F.status(T("2026-10-30 10:00"), pd.Timestamp("2026-10-29"), None)[0] == "green"
     lv, tx, _ = F.status(T("2026-10-30 15:00"), pd.Timestamp("2026-10-29"), None)
-    assert lv == "green" and "17:20" in tx
+    assert lv == "green" and "15:13" in tx                                       # v3.28：15:13 起每 30 分鐘檢查
     # 使用者回報的情況：週二 00:39，資料到上週五 10/30，最近一次執行是週六 → 週一的排程沒有啟動 → 紅燈
     lv, tx, _ = F.status(T("2026-11-03 00:39"), pd.Timestamp("2026-10-30"), run("2026-10-31T02:00:00Z"))
     assert lv == "red" and "11/02" in tx and "沒有啟動" in tx
@@ -268,9 +268,10 @@ def test_v19_freshness_status():
     assert F.status(T("2026-10-31 01:00"), pd.Timestamp("2026-10-22"), None)[0] == "red"
     assert "11/02 21:52" in F.run_desc(run("2026-11-02T13:52:00Z"))
     # v2.1：19:00 後應有今日初版；還沒有 → 黃燈（21:40 會補），23:30 後仍沒有 → 紅燈
-    lv, tx, _ = F.status(T("2026-11-04 21:04"), pd.Timestamp("2026-11-03"), run("2026-11-03T13:45:00Z"))
-    assert lv == "amber" and "初版" in tx
-    assert F.status(T("2026-11-04 18:00"), pd.Timestamp("2026-11-03"), run("2026-11-03T13:45:00Z"))[0] == "green"
+    lv, tx, _ = F.status(T("2026-11-04 19:04"), pd.Timestamp("2026-11-03"), run("2026-11-03T13:45:00Z"))
+    assert lv == "amber" and "還沒完成" in tx                                     # v3.28：18:00 後應有今天、20:30 後轉紅
+    assert F.status(T("2026-11-04 21:04"), pd.Timestamp("2026-11-03"), run("2026-11-03T13:45:00Z"))[0] == "red"
+    assert F.status(T("2026-11-04 17:50"), pd.Timestamp("2026-11-03"), run("2026-11-03T13:45:00Z"))[0] == "green"
     assert F.status(T("2026-11-04 23:40"), pd.Timestamp("2026-11-03"), run("2026-11-03T13:45:00Z"))[0] == "red"
     assert F.status(T("2026-11-04 19:30"), pd.Timestamp("2026-11-04"), run("2026-11-04T09:30:00Z"))[0] == "green"
 
