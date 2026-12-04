@@ -155,4 +155,4 @@ def test_docs_v328():
     from kosto import review as rv
     row = [x for x in rv.IDEAS if x[0] == "v3.28"][0]
     assert row[2] == "使用者提問" and not row[5].startswith("✅")
-    assert '__version__ = "3.28.0"' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")
+    assert '__version__ = "3.' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")

@@ -243,7 +243,7 @@ def test_app_overnight_html():
 
 
 def test_app_wiring_v326():
-    for s in ("def header_html(", "@st.fragment(run_every=30 if live else None)", "freshness.margin_note(", "late_margin",
+    for s in ("def header_html(", "@st.fragment(run_every=15 if live else None)", "freshness.margin_note(", "late_margin",          # v3.29：15 秒
               "def extras_note", "def overnight_section", "overnight_section()", "OVN.active()", "def buffett_html", "def plateau_html",
               "巴菲特式選股與最佳參數（v3.26）", 'us_slot(ph in ("pre", "regular", "post") or OVN.active())'):
         assert s in APP, s
@@ -297,4 +297,4 @@ def test_docs_and_review_v326():
     assert rv.V326_BUFFETT_NOTE and len(rv.V326_TIMING) >= 4
     row = [x for x in rv.IDEAS if x[0] == "v3.26"][0]
     assert row[2] == "使用者提問" and not row[5].startswith("✅")
-    assert '__version__ = "3.2' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")
+    assert '__version__ = "3.' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")

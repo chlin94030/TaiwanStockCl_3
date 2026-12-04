@@ -66,7 +66,7 @@ def test_action_board_and_schip():
 def test_app_wiring_v31():
     root = Path(__file__).resolve().parents[1]
     app = (root / "app.py").read_text(encoding="utf-8")
-    for s in ('"更多": [', "def heatmap_section", "ui.action_board(", "rank_invvol", "rv.V31_TESTS"):
+    for s in ('"📊 市場": [', "def heatmap_section", "ui.action_board(", "rank_invvol", "rv.V31_TESTS"):
         assert s in app
     proto = (root / "docs" / "v3.1_protocol.md").read_text(encoding="utf-8")
     assert "## 結果" in proto and "主模型維持 v3.0" in proto

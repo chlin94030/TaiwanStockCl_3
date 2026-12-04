@@ -95,11 +95,11 @@ def test_app_wiring():
     for s in ("def chain_live_section", "def home_live_strip", "def news_live_section", "def live_today", "def _heatmap_body",
               '"⚡ 盤中即時"', "chain_live_section()", "home_live_strip()", "news_live_section()", 'order.insert(1, "📰 消息衝擊")',
               "./insight?tab=news", 'st.query_params.get("tab", "") == "news"', "run_every=30 if auto else None",
-              "run_every=60 if auto else None", "run_every=30 if live_on else None"):
+              "run_every=60 if auto else None", "run_every=15 if live_on else None"):          # v3.29：總覽改 15 秒
         assert s in APP, s
     c = collections.Counter(n.name for n in ast.parse(APP).body if isinstance(n, ast.FunctionDef))
     assert not [k for k, v in c.items() if v > 1]
-    assert '__version__ = "3.2' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")
+    assert '__version__ = "3.' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")
     doc = (ROOT / "docs" / "v3.22_notes.md").read_text(encoding="utf-8")
     assert "選股模型不變" in doc and "盤中即時" in doc
 

@@ -924,3 +924,28 @@ v1.9 改為每個交易日 **21:40 一次更新全部**（融資融券約 21:00�
 * `cli.py`：`defer_extras`（排程觸發、資料未到齊、台北 14～23 點 → 選用研究延後）；`tpe_now`（台北時間）；`write_status` 加 `last_run`（`freshness.run_timing`）。
 * `kosto/freshness.py`：`is_check`、`pick_run`、`should_dispatch`、`last_fire`、`run_timing`、`timing_text`；`status` 依 15:13／18:00／20:30 判斷。
 * `kosto/remote.latest_runs`：只抓 pipeline.yml 的執行。App：`auto_dispatch`（`_dispatch_box` 全使用者共用、45 分鐘一次）、`TOKEN_HOWTO`、展開區時間明細與「另有 N 次排程檢查」。
+
+## v3.29 盤中報價中心（docs/v3.29_notes.md；模型不變）
+* `kosto/quotehub.py`：`QuoteHub(fetch, live_fn, clock)`——`request`／`get`（含 age）／`track`／`health`；`due`（最久沒更新、prefer 優先、每批 80）、
+  `allowed`（每 6 秒 2 個請求）、`tick`、`_fail`（20→300 秒退避）、`_ok`（快取＋盤中軌跡）、`start`（背景執行緒）、`fill`（第一次同步補）；
+  `status_text`（頁首燈號）、`merge_track`（軌跡接在 Yahoo 分時後，每 30 秒一點）、`code_of`。
+* `kosto/quotes.py`：`Quotes.get_batch`（單次請求、空回應丟例外）、`fugle_quotes`（富果行情 API，src＝fugle）。`intraday.SRC_ZH["fugle"]`。
+* App：`quote_hub`（cache_resource）、`live_quotes` 改讀 QuoteHub（不再 st.cache_data）、`fugle_live`（FUGLE_API_KEY）、`tw_intraday`／`taiex_intraday` 接軌跡、
+  頁首報價狀態、盤中監控報價健康；頁首、現在最值得買、盤中監控、總覽每 15 秒重畫。
+
+## v3.30 整體大改版（docs/v3.30_notes.md；模型不變）
+* `kosto/ui.py`：`pts_of`（現價−昨收，或由漲跌幅反推）、`pts_fmt`（依股價級距／digits 的小數位）、`chg(x, px=, prev=, digits=, etf=)` 漲跌點＋幅度、
+  `tile(..., px=, digits=)`；CSS 扁平化（無陰影、圓角 10px、迷你圖 64px、卡片 ≥300px）、`.kq-hub`／`.kq-pie`／`.kq-cal`／`.kq-bars`／快速切換分區。
+* `kosto/divcal.py`：`freq_of`、`events`、`cadence`（目前頻率、變更點、除息月份、近 12 月、下一次：公告＞一年前同次＋1 年＞最近＋中位間隔）、
+  `cadence_text`、`buy_hint`；`ex_study`／`pooled_study`／`study_verdict`（除息日收盤買進後 20／60 日超額、除息前 20 日、t 值）；
+  `principal_track`／`principal_summary`／`principal_verdict`／`rank_cash_mode`（配息領現金的本金＋累積配息）；
+  `compositions`、`best_mix`（2～4 檔、10% 一格、單檔 ≤60%，cagr／calmar，可要求 12 個月都有配息）、`mix_returns`、`walk_forward`（訓練 504 日、驗證 252 日）、
+  `universe`、`cash_calendar`（每月入帳，頻率變更後依新節奏補滿）、`nhi_note`。
+* `kosto/holdings.py`：`html_tables`（標準庫 HTMLParser）、`parse_moneydj`／`fetch_holdings`（Basic0007B，.TW→.TWO）、`split_name`、`kind_of`、`top_slices`、
+  `lookthrough`（組合穿透）、`overlap`；`parse_twt48u`／`fetch_twt48u`（rwd 與 exchangeReport 兩個網址）、`announced_map`。
+* `kosto/charts.py`：`cat_colors`（避開紅綠）、`donut`、`principal_figure`、`cash_bars`、`div_timeline`、`hbars`。
+* App：導覽分區（`pages` 四區、`QNAV` 分區、`HUB`／`hub_html`）；ETF 頁 `etf_best_section`、`etf_cash_rank_section`、`etf_calendar_section`、
+  `etf_holdings_section`、`etf_rank_section`、`etf_ctx`、`etf_cadences`、`etf_mix`（cache_data）、`etf_pooled_study`、`pie_html`、`bars_html`、`month_grid`；
+  `_neg_cached`（成功才長快取、失敗本次記 10 分鐘）、`etf_announce`、`etf_holdings`；今日選股 `picks_mix_html`、`holdings_return_chart`；資金配置圓餅；
+  產業鏈先畫全景圖、熱力圖最後；`live_quotes` 超過 160 檔最多等 1 秒；`wdig`／`wchg`／`mini_digits`。
+

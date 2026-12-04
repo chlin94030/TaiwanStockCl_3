@@ -126,7 +126,9 @@ def strip_html(idx: dict, otc: dict, br: dict, gl: pd.DataFrame | None, extra: l
     items = []
     for nm, d in (("加權", idx), ("櫃買", otc)):
         if d and np.isfinite(d.get("chg", np.nan)):
-            items.append(f"<span class='kq-item'>{nm}<b>{ui.num(d['px'], 2) if np.isfinite(d.get('px', np.nan)) else ''}</b> {ui.chg(d['chg'])}</span>")
+            px = d.get("px", np.nan)
+            items.append(f"<span class='kq-item'>{nm}<b>{ui.num(px, 2) if np.isfinite(px) else ''}</b> "
+                         f"{ui.chg(d['chg'], px=px if np.isfinite(px) else None, digits=2)}</span>")
     if br and br.get("n"):
         who = br.get("label") or f"{br['n']} 檔"
         items.append(f"<span class='kq-item'>{ui.esc(who)}<b style='color:#f0464b'>漲 {br['up']}</b>／<b style='color:#16a35f'>跌 {br['down']}</b>"

@@ -132,4 +132,4 @@ def test_v324_wiring_docs():
     for s in ("看任何結果之前", "W11", "W12", "主模型本版不改", "301", "照實註明"):
         assert s in doc, s
     assert rv.V324_NOTE and len(rv.V324_FACTS) >= 8 and any(x[0] == "v3.24" for x in rv.IDEAS)
-    assert '__version__ = "3.2' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")
+    assert '__version__ = "3.' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")

@@ -88,16 +88,16 @@ def pick_table(B: dict, h: str, q: pd.DataFrame | None = None, live: dict | None
         new = live is not None and h in live and t in live[h].get("new", [])
         tag = "<span class='kq-tag gold'>新進</span>" if new else ""
         rk = f"{i + 1}" + (f"<br><small class='kq-muted'>即時第 {live[h]['rank'].get(t, '–')} 名</small>" if live and h in live else "")
-        ext_html = (f"{money(ext)} {ui.chg(ext_chg)}<br><small class='kq-muted'>{ext_lab}</small>" if ui.ok(ext) else "–")
+        ext_html = (f"{money(ext)} {ui.chg(ext_chg, px=ext, digits=2)}<br><small class='kq-muted'>{ext_lab}</small>" if ui.ok(ext) else "–")
         why = reasons(B, t, model)
         flag = g1_flag(h, ext_chg) if ext_lab == "盤前" else ""
-        rows.append([rk, chip(B, t) + tag, ui.esc(r.get("sector", "") or "–"), money(px), ui.chg(chg), ext_html,
+        rows.append([rk, chip(B, t) + tag, ui.esc(r.get("sector", "") or "–"), money(px), ui.chg(chg, px=px, digits=2), ext_html,
                      ui.pct(r.get("r20"), color=True), ui.pct(r.get("r120"), color=True), ui.pct(r.get("hi52", np.nan) - 1, color=True),
                      f"{w[i] * 100:.1f}%", f"<small>{ui.esc(why)}</small>{('<br>' + flag) if flag else ''}"])
         mid = (f"<small class='kq-muted'>{ui.esc(r.get('sector', '') or '')}｜半年 {ui.pct(r.get('r120'), color=True)}"
                f"｜距一年高 {ui.pct(r.get('hi52', np.nan) - 1, color=True)}｜資金 {w[i] * 100:.1f}%</small>"
                f"<br><small>{ui.esc(why)}</small>" + (f"<br>{flag}" if flag else ""))
-        right = f"{money(px)} {ui.chg(chg)}" + (f"<br><small class='kq-muted'>{ext_lab} {money(ext)} {ui.chg(ext_chg)}</small>"
+        right = f"{money(px)} {ui.chg(chg, px=px, digits=2)}" + (f"<br><small class='kq-muted'>{ext_lab} {money(ext)} {ui.chg(ext_chg, px=ext, digits=2)}</small>"
                                                  if ui.ok(ext) else "")
         cards.append(ui.mcard(f"<b>{i + 1}.</b> {chip(B, t)}{tag}", right, mid))
     head = ["名次", "股票", "產業", "價格", "今日", "盤前／盤後", "近 20 日", "近半年", "距一年高", "資金", "入選理由"]
@@ -173,9 +173,9 @@ def set_table(B: dict, key: str, model: str, q: pd.DataFrame | None = None, n: i
         px = qq.get("price") if qq is not None else x.get("close", np.nan)
         chg = qq.get("chg") if qq is not None else x.get("r1", np.nan)
         why = reasons(B, t, model)
-        rows.append([f"{int(r['rank'])}", chip(B, t), ui.esc(x.get("sector", "") or "–"), money(px), ui.chg(chg),
+        rows.append([f"{int(r['rank'])}", chip(B, t), ui.esc(x.get("sector", "") or "–"), money(px), ui.chg(chg, px=px, digits=2),
                      ui.pct(x.get("r20"), color=True), ui.pct(x.get("r120"), color=True), f"<small>{ui.esc(why)}</small>"])
-        cards.append(ui.mcard(f"<b>{int(r['rank'])}.</b> {chip(B, t)}", f"{money(px)} {ui.chg(chg)}",
+        cards.append(ui.mcard(f"<b>{int(r['rank'])}.</b> {chip(B, t)}", f"{money(px)} {ui.chg(chg, px=px, digits=2)}",
                               f"<small class='kq-muted'>{ui.esc(x.get('sector', '') or '')}｜半年 {ui.pct(x.get('r120'), color=True)}</small>"
                               f"<br><small>{ui.esc(why)}</small>"))
     return ui.resp(ui.table(["名次", "股票", "產業", "價格", "今日", "近 20 日", "近半年", "排名理由"], rows, left=(1, 2, 7)), "".join(cards))
@@ -255,7 +255,7 @@ def sector_table(B: dict) -> str:
         items.append((c.iloc[-1] / c.iloc[-21] - 1, t, zh, c))
     if not items:
         return "<div class='kq-muted'>資料包沒有類股 ETF 資料。</div>"
-    rows = [[f"<b>{t}</b> {ui.esc(zh)}", ui.chg(c.iloc[-1] / c.iloc[-2] - 1), ui.pct(c.iloc[-1] / c.iloc[-6] - 1, color=True),
+    rows = [[f"<b>{t}</b> {ui.esc(zh)}", ui.chg(c.iloc[-1] / c.iloc[-2] - 1, px=c.iloc[-1], digits=2), ui.pct(c.iloc[-1] / c.iloc[-6] - 1, color=True),
              ui.pct(r20, color=True), ui.pct(c.iloc[-1] / c.iloc[-61] - 1, color=True)]
             for r20, t, zh, c in sorted(items, key=lambda x: -x[0])]
     return ui.table(["類股", "最近一日", "5 日", "20 日", "60 日"], rows, left=(0,))

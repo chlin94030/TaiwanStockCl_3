@@ -183,4 +183,4 @@ def test_docs_and_review_v327():
     assert len(rv.V327_DIVS) >= 6 and len(rv.V327_RETURNS) >= 3 and len(rv.V327_US) >= 3 and "含息總報酬" in rv.V327_NOTE
     row = [x for x in rv.IDEAS if x[0] == "v3.27"][0]
     assert row[2] == "使用者提問" and not row[5].startswith("✅")
-    assert '__version__ = "3.2' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")
+    assert '__version__ = "3.' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")

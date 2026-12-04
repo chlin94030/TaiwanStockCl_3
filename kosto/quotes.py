@@ -130,6 +130,61 @@ class Quotes:
                 break
         return pd.concat(out, ignore_index=True) if out else pd.DataFrame()
 
+    def get_batch(self, channels: list[str]) -> pd.DataFrame:
+        """v3.29 給 QuoteHub：一次請求（最多約 80 檔），失敗或空回應就丟例外（由 QuoteHub 統一退避、限流），這裡不重試。"""
+        self._warmup()
+        try:
+            r = self.s.get(f"{MIS}/api/getStockInfo.jsp",
+                           params={"ex_ch": "|".join(channels), "json": "1", "delay": "0", "_": int(time.time() * 1000)}, timeout=self.timeout)
+            r.raise_for_status()
+            js = r.json()
+        except (requests.RequestException, ValueError):
+            self.s = requests.Session()                      # 證交所偶爾斷掉閒置連線 → 下次換新連線、重新暖機
+            self.s.headers.update(UA)
+            self._warm = 0.0
+            raise
+        df = parse_mis(js)
+        if channels and df.empty:
+            raise RuntimeError(f"證交所沒有回傳報價（{js.get('rtmessage') or js.get('rtcode') or 'empty'}）")
+        return df
+
+
+FUGLE = "https://api.fugle.tw/marketdata/v1.0/stock"
+
+
+def fugle_quotes(tickers, key: str, timeout: float = 5.0, session=None) -> pd.DataFrame:
+    """v3.29 選用的第二個即時來源：富果行情 API（使用者自己的 FUGLE_API_KEY）。證交所被擋時，只補畫面上的幾檔（最多 30 檔）。
+    欄位：lastPrice／closePrice、previousClose／referencePrice、openPrice、highPrice、lowPrice、total.tradeVolume、lastUpdated（微秒）。"""
+    s = session or requests.Session()
+    rows = []
+    for t in list(dict.fromkeys(tickers))[:30]:
+        try:
+            r = s.get(f"{FUGLE}/intraday/quote/{t}", headers={"X-API-KEY": key}, timeout=timeout)
+            if r.status_code == 429:
+                break
+            r.raise_for_status()
+            j = r.json()
+        except (requests.RequestException, ValueError):
+            continue
+        last = _num(j.get("lastPrice") or j.get("closePrice"))
+        prev = _num(j.get("previousClose") or j.get("referencePrice"))
+        tot = j.get("total") or {}
+        tm = None
+        try:
+            tm = pd.Timestamp(int(j.get("lastUpdated")), unit="us", tz="UTC").tz_convert("Asia/Taipei") if j.get("lastUpdated") else None
+        except (TypeError, ValueError, OverflowError):
+            tm = None
+        bids, asks = j.get("bids") or [], j.get("asks") or []
+        rows.append({"ticker": str(t), "name": j.get("name", ""), "price": last, "src": "fugle", "prev": prev,
+                     "open": _num(j.get("openPrice")), "high": _num(j.get("highPrice")), "low": _num(j.get("lowPrice")),
+                     "volume": _num(tot.get("tradeVolume")), "bid": _num((bids[0] or {}).get("price")) if bids else np.nan,
+                     "ask": _num((asks[0] or {}).get("price")) if asks else np.nan, "limit_up": np.nan, "limit_down": np.nan,
+                     "lock": "up" if j.get("isLimitUpPrice") else ("down" if j.get("isLimitDownPrice") else ""),
+                     "time": f"{tm:%H:%M:%S}" if tm is not None else "",
+                     "date": f"{tm:%Y%m%d}" if tm is not None else str(j.get("date", "")).replace("-", ""),
+                     "chg": (last / prev - 1) if np.isfinite(last) and np.isfinite(prev) and prev > 0 else np.nan})
+    return pd.DataFrame(rows)
+
 
 def now_tw() -> pd.Timestamp:
     """台北現在時間（KOSTO_FAKE_NOW 只供測試／展示：例如 2026-11-24 10:30）。"""

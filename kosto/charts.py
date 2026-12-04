@@ -264,3 +264,111 @@ def intraday_figure(d: dict, height: int = 300, dark: bool = True, digits: int =
                       margin=dict(l=46, r=64, t=8, b=24), dragmode=False, showlegend=False,
                       hoverlabel=dict(bgcolor=BG, font=dict(color=TXT, size=12)))
     return fig
+
+
+# ------------------------------------------------------------------ v3.30 組合圓餅圖、本金＋配息、配息月曆、除息時間軸
+CAT = ["#4e9cf5", "#e9b949", "#9b7bf0", "#ec6fb0", "#2ec4d6", "#f08c3a", "#6b7cff", "#c9a26b", "#d6a3f5", "#8fb3d9", "#b07a4f", "#f5c2a0"]
+OTHER = "#94a3b8"
+
+
+def cat_colors(labels) -> list:
+    """類別色（避開紅綠，紅綠留給漲跌）；「其他」一律灰色。"""
+    out, k = [], 0
+    for lab in labels:
+        if str(lab).startswith("其他") or str(lab).startswith("（"):
+            out.append(OTHER)
+        else:
+            out.append(CAT[k % len(CAT)])
+            k += 1
+    return out
+
+
+def donut(labels, values, center: str = "", height: int = 300, dark: bool = True, pct: bool = True) -> go.Figure:
+    """組合圓餅（甜甜圈）圖：中間放總結文字，標籤＝名稱＋比重。"""
+    BG, GRID, TXT, MUTED = THEME[bool(dark)]
+    fig = go.Figure(go.Pie(labels=list(labels), values=list(values), hole=.58, sort=False, direction="clockwise",
+                           marker=dict(colors=cat_colors(labels), line=dict(color=BG, width=2)),
+                           textinfo="percent" if pct else "none", textposition="inside", insidetextorientation="horizontal",
+                           hovertemplate="%{label}<br>%{value:,.1f}（%{percent}）<extra></extra>"))
+    fig.update_layout(height=height, paper_bgcolor=BG, plot_bgcolor=BG, font=dict(color=TXT), margin=dict(l=4, r=4, t=4, b=4),
+                      showlegend=True, legend=dict(orientation="v", x=1.0, y=0.5, bgcolor="rgba(0,0,0,0)", font=dict(size=11)),
+                      annotations=[dict(text=center, x=0.5, y=0.5, xref="paper", yref="paper", showarrow=False,
+                                        font=dict(size=13, color=TXT))] if center else [])
+    return fig
+
+
+def principal_figure(pt: pd.DataFrame, height: int = 260, dark: bool = True, title: str = "") -> go.Figure:
+    """配息領現金：本金市值（藍）＋累積領到的配息（金，疊在上面）＝合計；虛線＝配息再投入。"""
+    BG, GRID, TXT, MUTED = THEME[bool(dark)]
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=pt.index, y=pt["principal"], name="本金（股價市值）", mode="lines", stackgroup="a",
+                             line=dict(width=1.4, color="#5aa9ff"), hovertemplate="%{y:,.0f}<extra>本金</extra>"))
+    fig.add_trace(go.Scatter(x=pt.index, y=pt["dividends"], name="累積領到的配息", mode="lines", stackgroup="a",
+                             line=dict(width=1.4, color="#e9b949"), hovertemplate="%{y:,.0f}<extra>累積配息</extra>"))
+    if "reinvest" in pt:
+        fig.add_trace(go.Scatter(x=pt.index, y=pt["reinvest"], name="配息再投入", mode="lines",
+                                 line=dict(width=1.2, color=MUTED, dash="dot"), hovertemplate="%{y:,.0f}<extra>再投入</extra>"))
+    fig.update_layout(height=height, paper_bgcolor=BG, plot_bgcolor=BG, font=dict(color=TXT), margin=dict(l=8, r=56, t=26 if title else 8, b=24),
+                      hovermode="x unified", legend=dict(orientation="h", y=1.08, x=0, bgcolor="rgba(0,0,0,0)"),
+                      title=dict(text=title, font=dict(size=13), x=0.01) if title else None)
+    lo = float(np.nanmin([pt["principal"].min()] + ([pt["reinvest"].min()] if "reinvest" in pt else [])))
+    hi = float(np.nanmax([pt["total"].max()] + ([pt["reinvest"].max()] if "reinvest" in pt else [])))
+    fig.update_xaxes(showgrid=False, tickfont=dict(color=MUTED))
+    fig.update_yaxes(gridcolor=GRID, tickfont=dict(color=MUTED), side="right", tickformat=",.0f",
+                     range=[lo - (hi - lo) * 0.08, hi + (hi - lo) * 0.05] if hi > lo else None)     # 不從 0 開始：看得出本金與配息的變化
+    return fig
+
+
+def cash_bars(cal: pd.DataFrame, height: int = 240, dark: bool = True, names: dict | None = None) -> go.Figure:
+    """每月入帳配息（堆疊：每檔 ETF 一色）。cal：列＝代號、欄＝1～12 月。"""
+    BG, GRID, TXT, MUTED = THEME[bool(dark)]
+    fig = go.Figure()
+    cols = cat_colors(list(cal.index))
+    for k, (c, row) in enumerate(cal.iterrows()):
+        fig.add_trace(go.Bar(x=[f"{m}月" for m in cal.columns], y=row.values, name=f"{c} {(names or {}).get(c, '')}".strip(),
+                             marker_color=cols[k], hovertemplate="%{x}：%{y:,.0f} 元<extra>%{fullData.name}</extra>"))
+    tot = cal.sum(axis=0)
+    fig.add_trace(go.Scatter(x=[f"{m}月" for m in cal.columns], y=tot.values, mode="text", text=[f"{v:,.0f}" if v > 0 else "" for v in tot.values],
+                             textposition="top center", textfont=dict(size=10, color=MUTED), showlegend=False, hoverinfo="skip"))
+    fig.update_layout(barmode="stack", height=height, paper_bgcolor=BG, plot_bgcolor=BG, font=dict(color=TXT),
+                      margin=dict(l=8, r=48, t=8, b=24), legend=dict(orientation="h", y=1.1, x=0, bgcolor="rgba(0,0,0,0)"), bargap=.25)
+    fig.update_xaxes(showgrid=False, tickfont=dict(color=MUTED))
+    fig.update_yaxes(gridcolor=GRID, tickfont=dict(color=MUTED), side="right", tickformat=",.0f")
+    return fig
+
+
+def div_timeline(ev: pd.DataFrame, nxt=None, nxt_cash=None, change_at=None, height: int = 220, dark: bool = True) -> go.Figure:
+    """每次除息的每單位金額（柱）；頻率變更處畫直線、下一次（公告／預估）用空心柱。"""
+    BG, GRID, TXT, MUTED = THEME[bool(dark)]
+    fig = go.Figure()
+    if len(ev):
+        fig.add_trace(go.Bar(x=pd.DatetimeIndex(ev["date"]), y=ev["cash"], name="每單位配息", marker_color="#e9b949", width=86400000 * 12,
+                             hovertemplate="%{x|%Y-%m-%d}：%{y:.3f} 元<extra></extra>"))
+    if nxt is not None:
+        y = nxt_cash if nxt_cash is not None and np.isfinite(nxt_cash) else (float(ev["cash"].iloc[-1]) if len(ev) else 0)
+        fig.add_trace(go.Bar(x=[pd.Timestamp(nxt)], y=[y], name="下一次", width=86400000 * 12,
+                             marker=dict(color="rgba(0,0,0,0)", line=dict(color="#5aa9ff", width=2)),
+                             hovertemplate="%{x|%Y-%m-%d}：約 %{y:.3f} 元<extra>下一次</extra>"))
+    if change_at is not None:
+        fig.add_vline(x=pd.Timestamp(change_at).value / 1e6, line=dict(color=MUTED, dash="dash", width=1))
+        fig.add_annotation(x=pd.Timestamp(change_at), y=1, yref="paper", text="頻率變更", showarrow=False, font=dict(size=10, color=MUTED),
+                           xanchor="left", yanchor="top")
+    fig.update_layout(height=height, paper_bgcolor=BG, plot_bgcolor=BG, font=dict(color=TXT), margin=dict(l=8, r=48, t=8, b=24),
+                      showlegend=False, bargap=.1)
+    fig.update_xaxes(showgrid=False, tickfont=dict(color=MUTED))
+    fig.update_yaxes(gridcolor=GRID, tickfont=dict(color=MUTED), side="right", tickformat=".2f")
+    return fig
+
+
+def hbars(labels, values, height: int = 260, dark: bool = True, fmt: str = "+.1%", signed: bool = True) -> go.Figure:
+    """橫條圖（貢獻度、報酬）：正紅負綠（signed）或單色。"""
+    BG, GRID, TXT, MUTED = THEME[bool(dark)]
+    vals = [float(v) if v is not None and np.isfinite(v) else 0.0 for v in values]
+    colors = [UP if v >= 0 else DOWN for v in vals] if signed else ["#5aa9ff"] * len(vals)
+    fig = go.Figure(go.Bar(y=list(labels), x=vals, orientation="h", marker_color=colors, texttemplate="%{x:" + fmt + "}",
+                           textposition="outside", cliponaxis=False, hovertemplate="%{y}：%{x:" + fmt + "}<extra></extra>"))
+    fig.update_layout(height=height, paper_bgcolor=BG, plot_bgcolor=BG, font=dict(color=TXT), margin=dict(l=8, r=40, t=8, b=8),
+                      showlegend=False, bargap=.3)
+    fig.update_yaxes(autorange="reversed", tickfont=dict(color=TXT), showgrid=False)
+    fig.update_xaxes(gridcolor=GRID, tickfont=dict(color=MUTED), tickformat=fmt.replace("+", ""), zeroline=True, zerolinecolor=MUTED)
+    return fig

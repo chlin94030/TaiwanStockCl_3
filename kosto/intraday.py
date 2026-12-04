@@ -160,7 +160,7 @@ def merge_live(d: dict | None, q: dict | None, now: pd.Timestamp | None = None) 
     if not q or not np.isfinite(_f(q.get("price"))):
         return d
     # 委買／委賣價不是成交價 → 不接在走勢上；漲跌停鎖住時成交都在漲跌停價 → 視同成交價
-    trade = str(q.get("src", "trade") or "trade") in ("trade", "pz", "limit_up", "limit_down")
+    trade = str(q.get("src", "trade") or "trade") in ("trade", "pz", "limit_up", "limit_down", "fugle")
     now = now if now is not None else pd.Timestamp.now(tz=TZ).tz_localize(None)
     try:
         day = pd.Timestamp(str(q.get("date") or now.date())).date()
@@ -269,7 +269,8 @@ def best_quote(q: dict | None, d: dict | None, close: float, chg: float, researc
     return out
 
 
-SRC_ZH = {"trade": "證交所成交", "trial": "證交所試撮", "bid": "證交所委買", "ask": "證交所委賣", "yahoo": "Yahoo 分時", "close": "收盤資料"}
+SRC_ZH = {"trade": "證交所成交", "trial": "證交所試撮", "bid": "證交所委買", "ask": "證交所委賣", "yahoo": "Yahoo 分時", "close": "收盤資料",
+          "fugle": "富果即時"}
 
 
 def source_line(bq: dict) -> str:

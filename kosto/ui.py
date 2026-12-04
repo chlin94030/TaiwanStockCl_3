@@ -18,14 +18,14 @@ PALETTE = {
            "hover": "#132036", "text": "#d5deec", "strong": "#f4f7fb", "muted": "#8391a8", "faint": "#5d6b82",
            "accent": "#e9b949", "accent2": "#5aa9ff", "tagbg": "#141f35", "tagline": "#24324f", "tagtx": "#b3c1d8",
            "gbg": "#10281d", "gtx": "#78d3a6", "gline": "#1d4632", "ybg": "#29200d", "ytx": "#f2c35a", "yline": "#4b3b16",
-           "shadow": "0 1px 0 rgba(255,255,255,.03) inset, 0 10px 30px -18px rgba(0,0,0,.8)",
+           "shadow": "none",
            "zone_buy": "rgba(90,169,255,.30)", "zone_chase": "rgba(233,185,73,.28)", "zone_alert": "rgba(240,70,75,.22)",
            "track": "#1a253b"},
     False: {"bg": "#f3f5f9", "bg2": "#eef1f6", "panel": "#ffffff", "panel2": "#ffffff", "line": "#e0e6ef", "line2": "#eef2f7",
             "hover": "#f5f8fc", "text": "#1f2a3c", "strong": "#0d1626", "muted": "#647086", "faint": "#94a0b4",
             "accent": "#b07612", "accent2": "#1f6fe5", "tagbg": "#eef2f8", "tagline": "#d7dfea", "tagtx": "#334155",
             "gbg": "#e7f6ee", "gtx": "#12704a", "gline": "#bde5cf", "ybg": "#fcf2dd", "ytx": "#87590a", "yline": "#efd7a3",
-            "shadow": "0 1px 2px rgba(16,24,40,.05), 0 8px 24px -16px rgba(16,24,40,.25)",
+            "shadow": "0 1px 1px rgba(16,24,40,.04)",
             "zone_buy": "rgba(31,111,229,.18)", "zone_chase": "rgba(176,118,18,.18)", "zone_alert": "rgba(220,38,38,.14)",
             "track": "#e9eef5"},
 }
@@ -54,7 +54,7 @@ h3 { font-size: 1.05rem !important; color: var(--strong); margin-top: .5rem !imp
 .stMarkdown p { line-height: 1.7; }
 /* ---------- top bar */
 .kq-bar { display:flex; flex-wrap:wrap; gap:6px 18px; align-items:center; background:var(--panel2); border:1px solid var(--line);
-  border-radius:14px; padding:10px 16px; margin-bottom:12px; box-shadow:var(--shadow); }
+  border-radius:10px; padding:10px 16px; margin-bottom:12px; box-shadow:var(--shadow); }
 .kq-brand { font-weight:700; font-size:17px; color:var(--accent); letter-spacing:2.5px; margin-right:4px; }
 .kq-brand small { color:var(--muted); font-weight:400; letter-spacing:.5px; margin-left:6px; font-size:12px; }
 .kq-item { color:var(--muted); font-size:12.5px; white-space:nowrap; }
@@ -69,12 +69,12 @@ h3 { font-size: 1.05rem !important; color: var(--strong); margin-top: .5rem !imp
 .kq-h .s { color:var(--muted); font-size:12.5px; }
 /* ---------- stat cards */
 .kq-cards { display:grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap:10px; margin: 4px 0 12px; }
-.kq-card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px 14px; box-shadow:var(--shadow); }
+.kq-card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px; box-shadow:var(--shadow); }
 .kq-card .l { color:var(--muted); font-size:12px; }
 .kq-card .v { font-family:'Inter', 'Noto Sans TC', sans-serif; font-variant-numeric: tabular-nums; letter-spacing:-.4px; font-size:24px; font-weight:700; color:var(--strong); margin-top:3px; }
 .kq-card .s { color:var(--muted); font-size:11.5px; margin-top:3px; }
 /* ---------- tables */
-.kq-wrap { overflow-x:auto; border:1px solid var(--line); border-radius:14px; background:var(--panel2); box-shadow:var(--shadow); }
+.kq-wrap { overflow-x:auto; border:1px solid var(--line); border-radius:10px; background:var(--panel2); box-shadow:var(--shadow); }
 table.kq { width:100%; border-collapse:collapse; font-size:13.5px; white-space:nowrap; }
 table.kq th { color:var(--muted); font-weight:500; font-size:12px; text-align:right; padding:9px 10px; border-bottom:1px solid var(--line);
   background:var(--panel2); position:sticky; top:0; }
@@ -94,7 +94,7 @@ table.kq td .sub, .kq-sub { color:var(--muted); font-size:11.5px; font-family:'N
 .kq-badge { display:inline-block; padding:2px 9px; border-radius:7px; font-size:12px; color:#fff; font-family:'Noto Sans TC', sans-serif;
   white-space:nowrap; }
 /* ---------- panels */
-.kq-panel { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px 16px; margin-bottom:10px;
+.kq-panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin-bottom:10px;
   box-shadow:var(--shadow); }
 .kq-panel h4 { margin:0 0 8px; font-size:14px; color:var(--accent); font-weight:600; letter-spacing:.3px; }
 .kq-panel ul { margin:0; padding-left:18px; } .kq-panel li { margin:3px 0; color:var(--text); font-size:13.5px; line-height:1.65; }
@@ -104,14 +104,14 @@ table.kq td .sub, .kq-sub { color:var(--muted); font-size:11.5px; font-family:'N
 .kq-muted { color:var(--muted); font-size:12.5px; }
 .kq-kv { display:flex; justify-content:space-between; gap:10px; padding:4px 0; border-bottom:1px dashed var(--line); font-size:13.5px; }
 .kq-kv:last-child { border-bottom:none; }
-.kq-step { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:14px 16px; height:100%; box-shadow:var(--shadow); }
+.kq-step { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:14px 16px; height:100%; box-shadow:var(--shadow); }
 .kq-step .n { color:var(--bg); background:var(--accent); border-radius:999px; width:24px; height:24px; display:inline-flex;
   align-items:center; justify-content:center; font-weight:700; font-size:13px; margin-right:8px; }
 .kq-step .t { font-weight:600; font-size:15px; color:var(--strong); }
 .kq-step p, .kq-step li { color:var(--text); font-size:13.5px; line-height:1.65; }
 /* ---------- world tiles */
 .kq-tiles { display:grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap:10px; margin:4px 0 12px; }
-.kq-tile { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:10px 13px; box-shadow:var(--shadow);
+.kq-tile { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:10px 13px; box-shadow:var(--shadow);
   position:relative; overflow:hidden; }
 .kq-tile .l { color:var(--muted); font-size:12px; display:flex; justify-content:space-between; gap:6px; }
 .kq-tile .v { font-family:'Inter', 'Noto Sans TC', sans-serif; font-variant-numeric: tabular-nums; letter-spacing:-.1px; font-size:19px; font-weight:600; color:var(--strong); margin-top:2px; }
@@ -138,8 +138,8 @@ table.kq td .sub, .kq-sub { color:var(--muted); font-size:11.5px; font-family:'N
 .kq-lad .lb { display:flex; justify-content:space-between; font-size:11px; color:var(--muted); font-family:'Inter', 'Noto Sans TC', sans-serif; font-variant-numeric: tabular-nums; letter-spacing:-.1px; gap:6px; }
 .kq-lad .lb b { color:var(--text); font-weight:600; }
 /* ---------- v1.8 pick cards grid (desktop & mobile, never scrolls sideways) */
-.kq-grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap:12px; margin:4px 0 10px; }
-.kq-pcard { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px 14px 11px; box-shadow:var(--shadow);
+.kq-grid { display:grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap:12px; margin:4px 0 10px; }
+.kq-pcard { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px 11px; box-shadow:var(--shadow);
   display:flex; flex-direction:column; gap:6px; min-width:0; }
 .kq-pcard:hover { border-color:var(--tagline); }
 .kq-pcard .hd { display:flex; justify-content:space-between; align-items:flex-start; gap:8px; }
@@ -179,7 +179,7 @@ table.kq td .sub, .kq-sub { color:var(--muted); font-size:11.5px; font-family:'N
 .kq-imini { display:flex; align-items:center; gap:8px; padding:5px 0; border-bottom:1px dashed var(--line); font-size:13px; }
 .kq-imini:last-child { border-bottom:0; }
 .kq-imini .n { flex:0 0 92px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text); }
-.kq-imini .c { flex:0 0 62px; text-align:right; font-family:'Inter', 'Noto Sans TC', sans-serif; font-variant-numeric: tabular-nums; font-weight:600; }
+.kq-imini .c { flex:0 0 auto; min-width:62px; text-align:right; font-family:'Inter', 'Noto Sans TC', sans-serif; font-variant-numeric: tabular-nums; font-weight:600; }
 .kq-imini .g { flex:1 1 auto; min-width:60px; }
 .kq-istat { display:flex; flex-wrap:wrap; gap:4px 16px; align-items:baseline; margin:2px 0 6px; font-size:12.5px; color:var(--muted); }
 .kq-istat .big { font-family:'Inter', 'Noto Sans TC', sans-serif; font-variant-numeric: tabular-nums; font-size:22px; font-weight:700; color:var(--strong); }
@@ -189,7 +189,7 @@ table.kq td .sub, .kq-sub { color:var(--muted); font-size:11.5px; font-family:'N
 table.kq td.l { white-space:normal; }
 /* ---------- mobile cards */
 .kq-mob { display:none; }
-.kq-mcard { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:12px 13px; margin-bottom:10px;
+.kq-mcard { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 13px; margin-bottom:10px;
   box-shadow:var(--shadow); }
 .kq-mcard .hd { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .kq-mcard .nm { font-weight:700; color:var(--strong); font-size:15.5px; }
@@ -198,7 +198,7 @@ table.kq td.l { white-space:normal; }
 .kq-mcard .px small { display:block; font-size:12px; }
 .kq-mcard .mid { margin:6px 0 2px; }
 .kq-mcard .ft { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:6px; font-size:12px; color:var(--muted); }
-[data-testid="stExpander"] { border:1px solid var(--line) !important; border-radius:14px !important; background:var(--panel2); }
+[data-testid="stExpander"] { border:1px solid var(--line) !important; border-radius:10px !important; background:var(--panel2); }
 div[data-testid="stMetricValue"] { font-family:'Inter', 'Noto Sans TC', sans-serif; font-variant-numeric: tabular-nums; letter-spacing:-.1px; }
 @media (max-width: 760px) {
   .block-container { padding-left: .55rem; padding-right: .55rem; padding-top: 3rem; }
@@ -222,7 +222,7 @@ div[data-testid="stMetricValue"] { font-family:'Inter', 'Noto Sans TC', sans-ser
   .kq-panel { padding:11px 12px; border-radius:12px; } .kq-panel li { font-size:13px; line-height:1.55; }
   .kq-warn, .kq-alert { font-size:12.5px; padding:8px 11px; } .kq-alert .t { font-size:15px; }
   .kq-istat { gap:2px 10px; font-size:12px; } .kq-istat .big { font-size:19px; }
-  .kq-imini .n { flex-basis:78px; font-size:12px; } .kq-imini .c { flex-basis:54px; font-size:12px; }
+  .kq-imini .n { flex-basis:78px; font-size:12px; } .kq-imini .c { min-width:54px; font-size:12px; } .kq-imini .c .kq-pc { display:none; }
   .kq-mcard { padding:10px 11px; margin-bottom:8px; }
   [data-testid="stTabs"] button p { font-size:13px; }
   [data-testid="stExpander"] summary p { font-size:13px; }
@@ -237,6 +237,7 @@ div[data-testid="stMetricValue"] { font-family:'Inter', 'Noto Sans TC', sans-ser
   .kq-qnav a { flex:0 0 auto; text-decoration:none; color:var(--muted); font-size:13px; padding:6px 12px; border-radius:999px;
     border:1px solid var(--line); background:var(--panel); white-space:nowrap; }
   .kq-qnav a.on { color:var(--strong); border-color:var(--accent); background:var(--tagbg); font-weight:600; }
+  .kq-qnav .sep { flex:0 0 auto; align-self:center; font-size:11px; color:var(--faint); padding:0 2px 0 8px; border-left:1px solid var(--line); }
 }
 @media (min-width: 761px) and (max-width: 1100px) {
   /* 平板：欄位太窄時自動換行（例：三欄面板 → 兩欄＋一欄；圖＋側欄 → 上下排） */
@@ -281,7 +282,7 @@ div[data-testid="stMetricValue"] { font-family:'Inter', 'Noto Sans TC', sans-ser
 [data-testid="stTabs"] [data-baseweb="tab-highlight"] { background:linear-gradient(90deg, var(--accent), var(--accent2)) !important; height:3px !important; border-radius:3px; }
 [data-testid="stTabs"] button[aria-selected="true"] p { color:var(--strong) !important; font-weight:600; }
 .kq-act { display:grid; grid-template-columns: 1.25fr 1fr 1fr; gap:10px; margin:6px 0 12px; }
-.kq-act .col { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:11px 13px; box-shadow:var(--shadow); }
+.kq-act .col { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:11px 13px; box-shadow:var(--shadow); }
 .kq-act .hd { display:flex; align-items:center; gap:8px; font-weight:700; color:var(--strong); font-size:14px; margin-bottom:8px; }
 .kq-act .hd .dot { width:10px; height:10px; border-radius:50%; }
 .kq-act .hd .n { margin-left:auto; font-size:12px; color:var(--muted); font-weight:500; }
@@ -296,7 +297,7 @@ a.kq-schip b { font-family:'Inter', sans-serif; font-variant-numeric: tabular-nu
 a.kq-schip small { color:var(--muted); font-size:11px; }
 /* ---------- v3.6 推薦順序步驟卡、新手總覽 */
 .kq-steps { display:flex; flex-direction:column; gap:10px; margin:6px 0 14px; }
-.kq-step { display:flex; gap:14px; padding:12px 16px; border:1px solid var(--line); border-radius:14px; background:var(--panel);
+.kq-step { display:flex; gap:14px; padding:12px 16px; border:1px solid var(--line); border-radius:10px; background:var(--panel);
   box-shadow:var(--shadow); }
 .kq-step .no { font-size:24px; font-weight:800; color:var(--accent); min-width:30px; line-height:1.1; }
 .kq-step .bd { flex:1; min-width:0; }
@@ -304,7 +305,7 @@ a.kq-schip small { color:var(--muted); font-size:11px; }
 .kq-step .hd a { color:var(--strong); text-decoration:none; }
 .kq-step .why { font-size:13px; line-height:1.6; color:var(--text); }
 .kq-home { display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap:12px; margin:8px 0 14px; }
-.kq-hcard { border:1px solid var(--line); border-radius:16px; padding:14px 16px; background:var(--panel); box-shadow:var(--shadow); }
+.kq-hcard { border:1px solid var(--line); border-radius:12px; padding:14px 16px; background:var(--panel); box-shadow:var(--shadow); }
 .kq-hcard .t { font-size:15px; font-weight:700; color:var(--strong); margin-bottom:6px; display:flex; gap:8px; align-items:center; }
 .kq-hcard .t .n { background:var(--accent); color:var(--panel); border-radius:999px; width:22px; height:22px; display:inline-flex;
   align-items:center; justify-content:center; font-size:13px; }
@@ -313,6 +314,36 @@ a.kq-schip small { color:var(--muted); font-size:11px; }
 .kq-hcard .go a { color:var(--accent); text-decoration:none; }
 @media (max-width: 760px) { .kq-home { grid-template-columns: 1fr; } .kq-step { padding:10px 12px; gap:10px; } }
 @media (max-width: 760px) { .kq-act { grid-template-columns: 1fr; gap:8px; } .kq-act .col { padding:10px 11px; } a.kq-schip { font-size:12.5px; } }
+
+/* ---------- v3.30 扁平化：漲跌點＋幅度、分區導覽、圓餅圖、配息日曆、成分股 */
+.kq-chg { white-space:nowrap; } .kq-chg .kq-pc { font-size:.86em; font-weight:500; opacity:.9; }
+.kq-pcard .px small .kq-pc, .kq-mcard .px small .kq-pc { font-size:1em; }
+.kq-tile .c { white-space:nowrap; font-size:12px; }
+[data-testid="stAppViewContainer"] { background: var(--bg) !important; }
+.kq-h .t { border-left-width:4px; }
+.kq-hub { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:10px; margin:6px 0 14px; }
+.kq-hub a { display:block; text-decoration:none !important; border:1px solid var(--line); border-radius:10px; padding:11px 13px;
+  background:var(--panel); color:var(--text) !important; }
+.kq-hub a:hover { border-color:var(--accent); }
+.kq-hub a b { display:block; color:var(--strong); font-size:14.5px; margin-bottom:2px; }
+.kq-hub a span { color:var(--muted); font-size:12.5px; line-height:1.5; }
+.kq-hub .sec { grid-column:1 / -1; color:var(--accent); font-weight:700; font-size:13px; letter-spacing:.5px; margin-top:4px; }
+.kq-pie { display:flex; flex-wrap:wrap; gap:14px; align-items:center; }
+.kq-pie .lg { display:flex; flex-direction:column; gap:4px; font-size:12.5px; min-width:180px; flex:1 1 200px; max-width:340px; }
+.kq-pie .lg div { display:flex; align-items:center; gap:6px; } .kq-pie .lg i { width:10px; height:10px; border-radius:3px; flex:0 0 10px; }
+.kq-pie .lg em { margin-left:auto; font-style:normal; font-variant-numeric:tabular-nums; color:var(--strong); font-weight:600; }
+.kq-cal { display:grid; grid-template-columns:repeat(12, minmax(0, 1fr)); gap:3px; }
+.kq-cal div { text-align:center; font-size:11px; border-radius:5px; padding:4px 0; background:var(--track); color:var(--faint); }
+.kq-cal div.on { background:color-mix(in srgb, var(--accent) 30%, transparent); color:var(--strong); font-weight:600; }
+.kq-cal div.nx { outline:2px solid var(--accent2); }
+.kq-bars { display:flex; flex-direction:column; gap:4px; }
+.kq-bars .r { display:flex; align-items:center; gap:8px; font-size:12.5px; }
+.kq-bars .r .n { flex:0 0 120px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.kq-bars .r .b { flex:1 1 auto; height:10px; border-radius:3px; background:var(--track); position:relative; overflow:hidden; }
+.kq-bars .r .b i { position:absolute; left:0; top:0; bottom:0; background:var(--accent2); border-radius:3px; }
+.kq-bars .r .v { flex:0 0 54px; text-align:right; font-variant-numeric:tabular-nums; font-weight:600; color:var(--strong); }
+@media (max-width: 760px) { .kq-hub { grid-template-columns:1fr 1fr; gap:8px; } .kq-hub a { padding:9px 10px; } .kq-bars .r .n { flex-basis:88px; }
+  .kq-cal { grid-template-columns:repeat(6, minmax(0, 1fr)); } }
 
 </style>
 """
@@ -350,12 +381,38 @@ def color_of(x) -> str:
     return FLAT if not ok(x) or float(x) == 0 else (UP if float(x) > 0 else DOWN)
 
 
-def chg(x, d=2) -> str:
-    """漲跌幅：紅漲綠跌。"""
+def pts_of(x, px=None, prev=None):
+    """漲跌點：有昨收就用 現價−昨收，否則由 現價 與 漲跌幅 反推（px − px/(1+x)）。"""
+    if not ok(px) or not ok(x):
+        return None
+    px, x = float(px), float(x)
+    if ok(prev) and float(prev) > 0:
+        return px - float(prev)
+    return px - px / (1 + x) if x > -1 else None
+
+
+def pts_fmt(p, px=None, digits=None, etf: bool = False, sign: bool = False) -> str:
+    """漲跌點的小數位：指數依 digits；股票依股價級距（<50 兩位、50–500 一位、≥500 整數；ETF 兩位）。"""
+    if not ok(p):
+        return "–"
+    p = float(p)
+    if digits is None:
+        lvl = abs(float(px)) if ok(px) else abs(p) * 50
+        digits = 2 if etf or lvl < 50 else (1 if lvl < 500 else 0)
+    s = f"{abs(p):,.{digits}f}"
+    return (("+" if p > 0 else "−" if p < 0 else "") + s) if sign else s
+
+
+def chg(x, d=2, *, px=None, prev=None, digits=None, etf: bool = False) -> str:
+    """漲跌幅：紅漲綠跌。v3.30 給 px（現價）或 prev（昨收）時同時顯示漲跌點：▲15 (1.01%)。"""
     if not ok(x):
         return "<span>–</span>"
     x = float(x)
     arrow = "▲" if x > 0 else ("▼" if x < 0 else "")
+    p = pts_of(x, px, prev)
+    if p is not None and ok(p):
+        return (f"<span class='kq-chg' style='color:{color_of(x)}'>{arrow}{pts_fmt(p, px, digits, etf)}"
+                f"<span class='kq-pc'> ({abs(x)*100:.{d}f}%)</span></span>")
     return f"<span style='color:{color_of(x)}'>{arrow}{abs(x)*100:.{d}f}%</span>"
 
 
@@ -532,8 +589,8 @@ def base_chart(xf, vals, base, *, h: int = 64, fluid: bool = True, w: int = 300,
            f"<path d='{area}' fill='url(#kgd{i})' clip-path='url(#kcd{i})'/>"
            f"<line x1='0' x2='{W}' y1='{by:.2f}' y2='{by:.2f}' style='stroke:var(--muted)' stroke-width='1' "
            f"stroke-dasharray='4 3' opacity='.8' {nse}/>"
-           f"<path d='{line}' fill='none' stroke='{UP}' stroke-width='1.7' stroke-linejoin='round' clip-path='url(#kcu{i})' {nse}/>"
-           f"<path d='{line}' fill='none' stroke='{DOWN}' stroke-width='1.7' stroke-linejoin='round' clip-path='url(#kcd{i})' {nse}/>"
+           f"<path d='{line}' fill='none' stroke='{UP}' stroke-width='1.5' stroke-linejoin='round' clip-path='url(#kcu{i})' {nse}/>"
+           f"<path d='{line}' fill='none' stroke='{DOWN}' stroke-width='1.5' stroke-linejoin='round' clip-path='url(#kcd{i})' {nse}/>"
            "</svg>")
     c = UP if v[-1] > base else (DOWN if v[-1] < base else FLAT)
     out = [f"<div class='kq-ch' style='height:{h}px;width:{'100%' if fluid else f'{W}px'}'>", svg]
@@ -567,7 +624,7 @@ def session_ticks(d) -> list:
     return out
 
 
-def intraday_mini(d, *, h: int = 84, fluid: bool = True, w: int = 300, labels: bool = True, digits=None,
+def intraday_mini(d, *, h: int = 64, fluid: bool = True, w: int = 300, labels: bool = True, digits=None,
                   title: str = "") -> str:
     """分時迷你圖：平盤虛線、紅漲綠跌，盤中未走完的時段留白。d：kosto.intraday 的資料。"""
     if not d or len(d.get("v", [])) < 2:
@@ -582,7 +639,7 @@ def intraday_mini(d, *, h: int = 84, fluid: bool = True, w: int = 300, labels: b
     return base_chart(x, y, d["prev"], h=h, fluid=fluid, w=w, sym=True, min_amp=0.003, ticks=session_ticks(d), labels=lab)
 
 
-def trend_mini(vals, *, h: int = 84, fluid: bool = True, w: int = 300, labels: bool = True, period: str = "",
+def trend_mini(vals, *, h: int = 64, fluid: bool = True, w: int = 300, labels: bool = True, period: str = "",
                digits=None) -> str:
     """多日迷你圖：以期初價為參考虛線（高於期初＝紅、低於＝綠），依高低點自動縮放。"""
     v = np.asarray([x for x in (vals if vals is not None else []) if ok(x)], float)
@@ -625,9 +682,15 @@ def mcard(head_left: str, head_right: str, middle: str = "", foot: str = "") -> 
             + (f"<div class='mid'>{middle}</div>" if middle else "") + (f"<div class='ft'>{foot}</div>" if foot else "") + "</div>")
 
 
-def tile(label: str, value: str, change=None, sub: str = "", sparkline: str = "", note: str = "") -> str:
-    ch = (f"<span class='c' style='color:{color_of(change)}'>{('▲' if change > 0 else '▼' if change < 0 else '')}"
-          f"{abs(change)*100:.2f}%</span>") if ok(change) else ""
+def tile(label: str, value: str, change=None, sub: str = "", sparkline: str = "", note: str = "", px=None,
+         digits=None) -> str:
+    """指標小卡。v3.30 給 px（現價）時，標題列同時顯示漲跌點與漲跌幅。"""
+    ch = ""
+    if ok(change):
+        p = pts_of(change, px)
+        pt = f"{pts_fmt(p, px, digits)} " if p is not None else ""
+        ch = (f"<span class='c' style='color:{color_of(change)}'>{('▲' if change > 0 else '▼' if change < 0 else '')}"
+              f"{pt}{'(' if pt else ''}{abs(change)*100:.2f}%{')' if pt else ''}</span>")
     return (f"<div class='kq-tile'><div class='l'><span>{esc(label)}</span>{ch}</div><div class='v'>{value}</div>"
             f"<div class='s'>{sub}</div>{sparkline}{note}</div>")
 
