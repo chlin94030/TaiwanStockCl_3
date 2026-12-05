@@ -40,7 +40,7 @@ def test_best_now_html_orders_and_explains():
 
 
 def test_wiring_budget_and_labels():
-    for s in ("def best_now(", "def best_now_section", "best_now_section(h)", 'best_now_html(best_now("mid"), compact=True)',
+    for s in ("def best_now(", "def best_now_section", "best_now_section(h)", 'rank_card(r, links, us) for r in top',   # v3.31 總覽改成儀表板卡片
               "def ref_flags", "def regime_line", "成交金額前 {len(top)} 大", '(RES or {}).get("skipped")'):
         assert s in APP, s
     assert "市值前 {len(top)} 大" not in APP

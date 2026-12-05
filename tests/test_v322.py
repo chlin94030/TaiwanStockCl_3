@@ -94,7 +94,7 @@ def test_quotes_test_overrides(monkeypatch):
 def test_app_wiring():
     for s in ("def chain_live_section", "def home_live_strip", "def news_live_section", "def live_today", "def _heatmap_body",
               '"⚡ 盤中即時"', "chain_live_section()", "home_live_strip()", "news_live_section()", 'order.insert(1, "📰 消息衝擊")',
-              "./insight?tab=news", 'st.query_params.get("tab", "") == "news"', "run_every=30 if auto else None",
+              "./insight?tab=news", '"📰 消息衝擊" if qt == "news"', "run_every=30 if auto else None",
               "run_every=60 if auto else None", "run_every=15 if live_on else None"):          # v3.29：總覽改 15 秒
         assert s in APP, s
     c = collections.Counter(n.name for n in ast.parse(APP).body if isinstance(n, ast.FunctionDef))

@@ -949,3 +949,26 @@ v1.9 改為每個交易日 **21:40 一次更新全部**（融資融券約 21:00�
   `_neg_cached`（成功才長快取、失敗本次記 10 分鐘）、`etf_announce`、`etf_holdings`；今日選股 `picks_mix_html`、`holdings_return_chart`；資金配置圓餅；
   產業鏈先畫全景圖、熱力圖最後；`live_quotes` 超過 160 檔最多等 1 秒；`wdig`／`wchg`／`mini_digits`。
 
+## v3.31 台美即時連動＋消息換算＋推薦儀表板（docs/v3.31_notes.md、v3.31_protocol.md；模型不變）
+* `kosto/xmarket.py`：`DRIVERS`／`LIVE_SYM`（指數用 SOXX、QQQ 代理夜盤）、`driver_returns`（WORLD 前一晚報酬）、`tw_arrays`（R、跳空、開盤→收盤）、
+  `horizon_series`、`_fit`（β、α、殘差、t、相關）、`transmission(B, groups, since, until)`（族群×指標×期間＋大消息平均）、`best_driver`、`timing_profile`、
+  `translate`（預期、80% 區間、上漲機率）、`direction_text`、`stock_links`／`top_linked`／`best_link_of`、`combine`、`live_status`、`live_rows`、
+  `forward_check`（只用前一晚 vs 加夜盤到 13:30 的 MAE，係數固定 `FROZEN`＝2026-12-04）、`NEWS_MAP`。
+* `kosto/overnight.py`：`SYMS` 12 檔（加 SOXX、QQQ、SMCI、DELL、VRT、ANET、AAPL）、`live` 並行抓、`stats` 加 `prev_ret`、`ext_ret`／`ext_time`、`spark`。
+* `kosto/plan.py`：`price_pos`（價位計 0～1）。`kosto/ui.py`：`gauge`、`kpi`、`meter`、`diverging` 與 `.kq-hero`／`.kq-kpi`／`.kq-top5`／`.kq-rcard`／`.kq-meter`／
+  `.kq-div`／`.kq-xtile`、全站換膚（標題膠囊、分頁膠囊、表格斑馬紋）。`kosto/charts.py`：`linkage_figure`、`timing_figure`、`pick_map`。
+* `kosto/sources/synthetic.py`：`SYN_WORLD`、`synthetic_world`；`write_demo(..., world=True)` 只在 App 示範模式使用。
+* App：`xm_trans`／`xm_trans_frozen`／`xm_links`（cache_data）、`xm_us_now`、`xm_rows`、`xm_tiles_html`、`xm_stock_rows`、`xmarket_section`、`news_converter_section`、
+  盤勢儀表板「🔗 台美連動」分頁（`?tab=link`）；`home_dashboard`、`dash_kpis`、`rank_card`、`pick_map_rows`、`ACT_COL`／`ACT_ZH`；今日選股卡片化。
+
+## v3.32 內部稽核＋精緻化（docs/v3.32_audit.md；模型不變，修正一處前視）
+* `kosto/audit.py`：`window_excess`（D+O 超額＝策略比值−基準比值）、`nw_t`（Newey–West，落後 O−1）、`block_boot_p`（循環區塊自助法、區塊 max(O,20)、單尾）、
+  `window_test`（全部進場日統計＋隨機抽 200 天分布）、`bh_q`（Benjamini–Hochberg）、`verdict`（`RULE`：勝率 ≥55%、t ≥1.96、p ≤0.05、q ≤0.10）、
+  `matrix`／`summary`、`data_checks`（基準 ±10.5%、0 報酬比例、0050 與加權相關、異常報酬、X 日、新舊、可交易檔數、因子覆蓋、訊號日、美股對齊）、`CODE_CHECKS`。
+* `kosto/factors.py`：`_listed_mask`、`_peer_rel`（同業中位數只用當天已上市、當天 ≥5 檔）；`_group_rel`、`_sector_rel` 改用它（修正 `f_rev_rel` 前視）。
+* `kosto/panel.py`：基準單日 |r| > 10.5% 視為資料錯誤（0 報酬），`P.quality["bench_bad_days"／"bench_bad_dates"]`。
+* `kosto/charts.py`：`audit_hist`；Plotly 範本 `plotly+kosto`（Inter／Noto Sans TC、色盤）。`kosto/ui.py`：v3.32 CSS（髮絲線標題、柔和陰影、圖表外框、名次徽章、`.kq-heat`、`.kq-chk2`）。
+* App：`tw_navs`、`us_mix_navs`、`us_audit_json`、`audit_series`、`audit_matrix`（cache_data）、`audit_heat_html`、`audit_checks_html`、`audit_conclusion`、`audit_section`
+  （模型驗證頁最上方，可切最近 3 年／最近 1 年）；`rank_card` 名次徽章。
+* `scripts/us_research.py --audit` → `artifacts/us_audit.json`（App 參考名單模型 vs SPY，最近 3 年＋2004～2021）；`us_audit_workflow_COPY.txt`（每週六）。
+* 測試：`tests/test_v332.py`（D+O 定義、偵測有／無超額、NW／自助法／BH、資料檢查、基準防護、同業只用已上市、走勢前進只用到期資料、全資料包截斷不偷看）。

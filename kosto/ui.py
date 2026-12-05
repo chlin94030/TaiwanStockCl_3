@@ -345,6 +345,162 @@ a.kq-schip small { color:var(--muted); font-size:11px; }
 @media (max-width: 760px) { .kq-hub { grid-template-columns:1fr 1fr; gap:8px; } .kq-hub a { padding:9px 10px; } .kq-bars .r .n { flex-basis:88px; }
   .kq-cal { grid-template-columns:repeat(6, minmax(0, 1fr)); } }
 
+/* ---------- v3.31 儀表板化：英雄區、半圓儀表、KPI、前 5 名推薦卡、價位計、正負條、連動晶片 */
+.kq-hero { position:relative; border-radius:16px; padding:16px 18px 14px; margin:4px 0 14px; border:1px solid var(--line);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent2) 16%, var(--panel)) 0%, var(--panel) 45%, color-mix(in srgb, var(--accent) 12%, var(--panel)) 100%); }
+.kq-hero .ttl { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 14px; margin-bottom:10px; }
+.kq-hero .ttl b { font-size:22px; color:var(--strong); letter-spacing:.5px; }
+.kq-hero .ttl span { color:var(--muted); font-size:13px; }
+.kq-hgrid { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:12px; }
+.kq-kpi { background:color-mix(in srgb, var(--panel) 80%, transparent); border:1px solid var(--line); border-radius:12px; padding:10px 12px 8px;
+  border-top:4px solid var(--kc, var(--accent)); min-width:0; }
+.kq-kpi .l { color:var(--muted); font-size:12.5px; display:flex; justify-content:space-between; gap:6px; }
+.kq-kpi .v { font-size:30px; font-weight:800; color:var(--strong); line-height:1.15; margin-top:2px; font-variant-numeric:tabular-nums; letter-spacing:-.5px; }
+.kq-kpi .v small { font-size:14px; font-weight:600; color:var(--muted); margin-left:4px; }
+.kq-kpi .s { color:var(--muted); font-size:12px; margin-top:2px; line-height:1.45; }
+.kq-gauge { display:flex; flex-direction:column; align-items:center; }
+.kq-gauge svg { display:block; }
+.kq-top5 { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:12px; margin:6px 0 14px; }
+.kq-rcard { position:relative; border-radius:16px; padding:12px 13px 11px; border:1px solid var(--line); min-width:0; overflow:hidden;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--rc) 14%, var(--panel)) 0%, var(--panel) 55%); border-top:4px solid var(--rc); }
+.kq-rcard .medal { position:absolute; right:10px; top:8px; font-size:30px; font-weight:900; color:color-mix(in srgb, var(--rc) 55%, transparent);
+  font-variant-numeric:tabular-nums; line-height:1; }
+.kq-rcard .nm { font-size:17px; font-weight:800; color:var(--strong); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding-right:34px; }
+.kq-rcard .cd { color:var(--accent); font-weight:700; font-size:13px; margin-right:6px; }
+.kq-rcard .act { display:inline-block; margin:6px 0 4px; padding:3px 10px; border-radius:999px; font-size:13px; font-weight:700; color:#fff; background:var(--rc); }
+.kq-rcard .px { font-size:22px; font-weight:800; color:var(--strong); font-variant-numeric:tabular-nums; line-height:1.2; }
+.kq-rcard .px small { font-size:13px; font-weight:600; margin-left:6px; }
+.kq-rcard .row { display:flex; justify-content:space-between; gap:6px; font-size:12px; color:var(--muted); margin-top:5px; }
+.kq-rcard .why { font-size:12px; color:var(--text); margin-top:6px; line-height:1.5; }
+.kq-meter { position:relative; height:10px; border-radius:6px; background:linear-gradient(90deg, #16a35f 0%, #16a35f 35%, #4e9cf5 35%, #4e9cf5 65%, #e9a23b 65%, #f0464b 100%);
+  opacity:.9; margin:8px 0 3px; }
+.kq-meter i { position:absolute; top:-5px; width:4px; height:20px; border-radius:2px; background:var(--strong); box-shadow:0 0 0 2px var(--panel); transform:translateX(-2px); }
+.kq-meter + .lb { display:flex; justify-content:space-between; font-size:10.5px; color:var(--faint); }
+.kq-sbar { height:6px; border-radius:4px; background:var(--track); overflow:hidden; margin-top:4px; }
+.kq-sbar i { display:block; height:100%; border-radius:4px; background:linear-gradient(90deg, var(--accent2), var(--accent)); }
+.kq-link { display:block; margin-top:6px; padding:3px 8px; border-radius:8px; font-size:11.5px; line-height:1.45;
+  border:1px solid var(--line); background:var(--panel2); color:var(--text); }
+.kq-div { display:flex; flex-direction:column; gap:5px; }
+.kq-div .r { display:grid; grid-template-columns:minmax(120px, 38%) 1fr 1fr 56px; align-items:center; gap:6px; font-size:12.5px; }
+.kq-div .r .n { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text); }
+.kq-div .r .neg, .kq-div .r .pos { height:12px; position:relative; }
+.kq-div .r .neg i { position:absolute; right:0; top:0; bottom:0; background:#16a35f; border-radius:3px 0 0 3px; }
+.kq-div .r .pos i { position:absolute; left:0; top:0; bottom:0; background:#f0464b; border-radius:0 3px 3px 0; }
+.kq-div .r .v { text-align:right; font-weight:700; font-variant-numeric:tabular-nums; }
+.kq-sec2 { display:grid; grid-template-columns:1.25fr 1fr; gap:12px; margin-bottom:12px; }
+.kq-sec3 { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:12px; margin-bottom:12px; }
+.kq-box { border:1px solid var(--line); border-radius:12px; padding:12px 14px; background:var(--panel); min-width:0; }
+.kq-box h5 { margin:0 0 8px; font-size:15px; color:var(--strong); font-weight:800; display:flex; gap:8px; align-items:center; }
+.kq-box h5 small { font-weight:500; color:var(--muted); font-size:12px; }
+.kq-xtile { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; }
+.kq-xtile > div { border:1px solid var(--line); border-radius:12px; padding:8px 10px; background:var(--panel); border-left:4px solid var(--xc, var(--line)); }
+.kq-xtile .n { font-size:12.5px; color:var(--muted); display:flex; justify-content:space-between; gap:4px; }
+.kq-xtile .v { font-size:20px; font-weight:800; font-variant-numeric:tabular-nums; }
+.kq-xtile .s { font-size:11px; color:var(--faint); }
+@media (max-width: 1200px) { .kq-top5 { grid-template-columns:repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 900px) { .kq-hgrid { grid-template-columns:repeat(2, minmax(0, 1fr)); } .kq-sec2, .kq-sec3 { grid-template-columns:1fr; }
+  .kq-top5 { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .kq-top5 { grid-template-columns:1fr; } .kq-kpi .v { font-size:24px; } .kq-hero .ttl b { font-size:19px; }
+  .kq-div .r { grid-template-columns:88px 1fr 1fr 48px; } }
+
+/* ---------- v3.31 全站換膚：標題膠囊、分頁膠囊、表格斑馬紋、頁首漸層、卡片大字 */
+.kq-h { margin:20px 0 10px; }
+.kq-h .t { padding:5px 14px 5px 12px; border-left:0 !important; border-radius:10px; font-size:17.5px; -webkit-text-fill-color:var(--strong);
+  background:linear-gradient(90deg, color-mix(in srgb, var(--accent) 22%, transparent), color-mix(in srgb, var(--accent2) 10%, transparent));
+  box-shadow: inset 3px 0 0 var(--accent); }
+[data-testid="stTabs"] [data-baseweb="tab-list"] { gap:6px; flex-wrap:wrap; }
+[data-testid="stTabs"] button[role="tab"] { border:1px solid var(--line); border-radius:999px; padding:4px 14px !important; background:var(--panel); }
+[data-testid="stTabs"] button[aria-selected="true"] { background:color-mix(in srgb, var(--accent) 20%, var(--panel)); border-color:var(--accent); }
+[data-testid="stTabs"] [data-baseweb="tab-highlight"], [data-testid="stTabs"] [data-baseweb="tab-border"] { display:none; }
+table.kq tbody tr:nth-child(even) td { background:color-mix(in srgb, var(--accent2) 4%, transparent); }
+table.kq th { background:color-mix(in srgb, var(--accent2) 10%, var(--panel2)); color:var(--text); font-weight:600; }
+.kq-top { background:linear-gradient(90deg, color-mix(in srgb, var(--accent) 14%, var(--panel2)), var(--panel2) 40%, color-mix(in srgb, var(--accent2) 12%, var(--panel2))) !important; }
+.kq-card .v { font-size:27px; font-weight:800; }
+.kq-card { border-top:3px solid color-mix(in srgb, var(--accent2) 60%, var(--line)); }
+.kq-panel h4 { font-size:15px; }
+.kq-pcard { border-top:3px solid color-mix(in srgb, var(--accent) 60%, var(--line)); }
+
+/* ---------- v3.32 精緻化：更安靜的層次、細框、柔和陰影、一致的圓角與字級（覆蓋 v3.31 較重的漸層膠囊） */
+:root { --r-lg:16px; --r-md:12px; --r-sm:8px; --ease:cubic-bezier(.2,.7,.2,1);
+  --elev: 0 1px 2px rgba(15,23,42,.04), 0 6px 18px -8px rgba(15,23,42,.10); }
+.block-container { max-width:1400px; padding-left:2.2rem; padding-right:2.2rem; }
+.stMarkdown p { line-height:1.75; }
+/* 區塊標題：細色條＋大字＋下方髮絲線，不再用整塊漸層膠囊 */
+.kq-h { margin:26px 0 12px; padding-bottom:8px; border-bottom:1px solid var(--line2); gap:6px 12px; }
+.kq-h .t { background:none !important; box-shadow:none !important; padding:0 0 0 12px !important; border-radius:0 !important;
+  font-size:18px; font-weight:750; letter-spacing:.2px; position:relative; color:var(--strong); }
+.kq-h .t::before { content:""; position:absolute; left:0; top:2px; bottom:2px; width:4px; border-radius:4px;
+  background:linear-gradient(180deg, var(--accent), var(--accent2)); }
+.kq-h .s { font-size:12.5px; color:var(--muted); }
+/* 卡片、面板：同一套圓角與柔和陰影，滑過微微浮起 */
+.kq-panel, .kq-box, .kq-card, .kq-kpi, .kq-tile, .kq-step, .kq-verdict, .kq-wrap { border-radius:var(--r-md); box-shadow:var(--elev); }
+.kq-card { border-top:1px solid var(--line); }
+.kq-card .v { font-size:25px; font-weight:750; letter-spacing:-.6px; }
+.kq-card .l, .kq-kpi .l { text-transform:none; letter-spacing:.3px; font-weight:500; }
+.kq-panel h4 { font-size:15px; font-weight:700; color:var(--strong); letter-spacing:.2px; }
+.kq-panel h4::before { content:""; display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--accent); margin:0 8px 2px 0; vertical-align:middle; }
+.kq-hero { border-radius:var(--r-lg); padding:18px 20px 16px; box-shadow:var(--elev);
+  background: radial-gradient(900px 220px at 0% 0%, color-mix(in srgb, var(--accent2) 11%, transparent), transparent 60%),
+              radial-gradient(700px 220px at 100% 0%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 60%), var(--panel); }
+.kq-hero .ttl b { font-size:21px; font-weight:750; letter-spacing:.3px; }
+.kq-kpi { border-top:0; position:relative; padding:12px 14px 10px; background:var(--panel); overflow:hidden; }
+.kq-kpi::before { content:""; position:absolute; left:0; top:0; right:0; height:3px; background:var(--kc, var(--accent)); opacity:.85; }
+.kq-kpi .v { font-size:28px; font-weight:750; letter-spacing:-.8px; }
+.kq-rcard { border-radius:var(--r-lg); border-top:1px solid var(--line); box-shadow:var(--elev); transition:transform .18s var(--ease), box-shadow .18s var(--ease);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--rc) 9%, var(--panel)) 0%, var(--panel) 42%); }
+.kq-rcard::before { content:""; position:absolute; left:0; top:0; right:0; height:3px; background:var(--rc); }
+
+.kq-rcard:hover { transform:translateY(-2px); box-shadow:0 2px 4px rgba(15,23,42,.05), 0 14px 28px -12px rgba(15,23,42,.22); }
+.kq-rcard .medal { top:10px; right:10px; font-size:0; }
+.kq-rcard .medal .rk { display:inline-flex; align-items:center; justify-content:center; width:28px; height:28px; border-radius:50%;
+  font-size:13px; font-weight:800; font-variant-numeric:tabular-nums; color:var(--strong); background:var(--track); border:1px solid var(--line); }
+.kq-rcard .medal .rk.r1 { background:linear-gradient(135deg, #f7d774, #c9962b); color:#3d2b00; border-color:#d8ad45; }
+.kq-rcard .medal .rk.r2 { background:linear-gradient(135deg, #e6ebf2, #a9b4c4); color:#253040; border-color:#b9c3d1; }
+.kq-rcard .medal .rk.r3 { background:linear-gradient(135deg, #f0c3a0, #b8754a); color:#3b1f0c; border-color:#c98a5f; }
+.kq-rcard .act { font-weight:650; font-size:12.5px; padding:2px 10px; color:var(--rc); background:color-mix(in srgb, var(--rc) 14%, transparent);
+  border:1px solid color-mix(in srgb, var(--rc) 40%, transparent); }
+.kq-rcard .nm { font-weight:750; }
+.kq-box h5 { font-weight:750; }
+/* 表格：細表頭、極淡斑馬紋 */
+table.kq th { background:var(--panel2); color:var(--muted); font-weight:600; font-size:11.5px; letter-spacing:.4px; border-bottom:1px solid var(--line); }
+table.kq tbody tr:nth-child(even) td { background:color-mix(in srgb, var(--accent2) 2.5%, transparent); }
+table.kq td { padding:10px 11px; }
+/* 分頁、分段按鈕、展開區 */
+[data-testid="stTabs"] button[role="tab"] { border-radius:var(--r-sm); padding:5px 14px !important; border-color:transparent; background:transparent; }
+[data-testid="stTabs"] [data-baseweb="tab-list"] { border-bottom:1px solid var(--line); padding-bottom:6px; }
+[data-testid="stTabs"] button[aria-selected="true"] { background:var(--panel); border-color:var(--line); box-shadow:var(--elev); }
+[data-testid="stTabs"] button[aria-selected="true"] p { color:var(--strong); font-weight:700; }
+[data-testid="stExpander"] details { border-radius:var(--r-md); border-color:var(--line); background:var(--panel); box-shadow:var(--elev); }
+[data-testid="stExpander"] summary p { font-weight:600; }
+/* 圖表：外框、圓角、留白，像卡片一樣 */
+[data-testid="stPlotlyChart"] { border:1px solid var(--line); border-radius:var(--r-md); background:var(--panel); padding:8px 6px 2px; box-shadow:var(--elev); overflow:hidden; }
+/* 稽核熱圖表 */
+.kq-heat { width:100%; border-collapse:separate; border-spacing:4px; font-size:13px; }
+.kq-heat th { color:var(--muted); font-weight:600; font-size:12px; text-align:center; padding:4px 6px; white-space:nowrap; }
+.kq-heat th.l { text-align:left; color:var(--strong); font-size:13px; min-width:170px; }
+.kq-heat th.l .kq-sub { display:block; font-weight:400; }
+.kq-heat td { text-align:center; padding:7px 6px; border-radius:var(--r-sm); min-width:84px; font-variant-numeric:tabular-nums; cursor:help; }
+.kq-heat td b { display:block; font-size:15px; font-weight:750; letter-spacing:-.3px; }
+.kq-heat td span { display:block; font-size:11px; opacity:.85; }
+.kq-heat td em { display:block; font-style:normal; font-size:11px; font-weight:650; margin-top:1px; }
+.kq-heat td.sig { background:color-mix(in srgb, #16a35f 20%, var(--panel)); color:var(--strong); box-shadow:inset 0 0 0 1px color-mix(in srgb, #16a35f 45%, transparent); }
+.kq-heat td.sig em { color:#16a35f; }
+.kq-heat td.pos { background:color-mix(in srgb, #d39b1f 15%, var(--panel)); color:var(--strong); box-shadow:inset 0 0 0 1px color-mix(in srgb, #d39b1f 35%, transparent); }
+.kq-heat td.pos em { color:#b98512; }
+.kq-heat td.neg { background:color-mix(in srgb, #e5484d 13%, var(--panel)); color:var(--strong); box-shadow:inset 0 0 0 1px color-mix(in srgb, #e5484d 32%, transparent); }
+.kq-heat td.neg em { color:#e5484d; }
+.kq-heat td.na { background:var(--track); color:var(--faint); font-size:11.5px; }
+.kq-chklist { display:flex; flex-direction:column; gap:2px; }
+.kq-chk2 { display:flex; gap:10px; align-items:flex-start; padding:7px 4px; border-bottom:1px dashed var(--line2); font-size:13px; line-height:1.5; }
+.kq-chk2:last-child { border-bottom:0; }
+.kq-chk2 .i { flex:0 0 20px; font-size:14px; }
+.kq-chk2 b { display:block; color:var(--strong); font-weight:650; }
+.kq-chk2 span { color:var(--text); }
+.kq-chk2 small { display:block; color:var(--muted); font-size:11.5px; }
+.kq-chk2.warn b { color:#b98512; } .kq-chk2.fail b { color:#e5484d; }
+@media (max-width: 760px) { .block-container { padding-left:1rem; padding-right:1rem; }
+  .kq-heat td { min-width:64px; padding:5px 3px; } .kq-heat td b { font-size:13px; } .kq-heat th.l { min-width:120px; } }
+
 </style>
 """
 
@@ -716,3 +872,49 @@ def action_board(title: str, note: str, cols) -> str:
                    f"{esc(head)}<span class='n'>{len(chips)} 檔</span></div>{body}</div>")
     out.append("</div>")
     return "".join(out)
+
+
+# ---------------------------------------------------------------------------------------------- v3.31 儀表板元件
+def gauge(frac: float, big: str, label: str = "", color: str = "#4e9cf5", w: int = 150) -> str:
+    """半圓儀表：frac 0～1（超出就夾住）；中間大字 big、下方 label。"""
+    f = float(np.clip(frac if ok(frac) else 0.0, 0, 1))
+    r, cx, cy = 60, 75, 72
+    import math
+    a = math.pi * (1 - f)
+    x, y = cx + r * math.cos(a), cy - r * math.sin(a)
+    large = 0
+    arc = f"M {cx - r} {cy} A {r} {r} 0 {large} 1 {x:.2f} {y:.2f}" if f > 0.001 else ""
+    return (f"<div class='kq-gauge'><svg width='{w}' height='{int(w * 0.6)}' viewBox='0 0 150 86'>"
+            f"<path d='M {cx - r} {cy} A {r} {r} 0 0 1 {cx + r} {cy}' fill='none' stroke='var(--track)' stroke-width='12' stroke-linecap='round'/>"
+            + (f"<path d='{arc}' fill='none' stroke='{color}' stroke-width='12' stroke-linecap='round'/>" if arc else "")
+            + f"<text x='{cx}' y='{cy - 8}' text-anchor='middle' font-size='22' font-weight='800' fill='currentColor'>{esc(big)}</text>"
+            f"<text x='{cx}' y='{cy + 12}' text-anchor='middle' font-size='11' fill='currentColor' opacity='.65'>{esc(label)}</text></svg></div>")
+
+
+def kpi(label: str, big: str, sub: str = "", color: str = "", right: str = "") -> str:
+    """大數字 KPI 小卡（上緣色條）；big／sub／right 可含 HTML。"""
+    st_ = f" style='--kc:{color}'" if color else ""
+    return f"<div class='kq-kpi'{st_}><div class='l'><span>{esc(label)}</span><span>{right}</span></div><div class='v'>{big}</div><div class='s'>{sub}</div></div>"
+
+
+def meter(pos: float) -> str:
+    """價位計：0＝便宜（拉回買點）… 0.5＝買進區中間 … 1＝偏高；白線＝現價位置。"""
+    p = float(np.clip(pos if ok(pos) else 0.5, 0, 1)) * 100
+    return f"<div class='kq-meter'><i style='left:{p:.1f}%'></i></div><div class='lb'><span>便宜</span><span>買進區</span><span>偏高</span></div>"
+
+
+def diverging(rows, scale: float | None = None) -> str:
+    """[(名稱 html, 數值)] → 正紅負綠的左右條（族群熱度、預期 vs 實際）。"""
+    vals = [float(v) for _, v in rows if ok(v)]
+    m = scale or (max(abs(v) for v in vals) if vals else 1.0) or 1.0
+    out = ["<div class='kq-div'>"]
+    for nm, v in rows:
+        x = float(v) if ok(v) else 0.0
+        w = min(abs(x) / m, 1) * 100
+        neg = f"<i style='width:{w:.1f}%'></i>" if x < 0 else ""
+        pos = f"<i style='width:{w:.1f}%'></i>" if x > 0 else ""
+        out.append(f"<div class='r'><span class='n'>{nm}</span><span class='neg'>{neg}</span><span class='pos'>{pos}</span>"
+                   f"<span class='v' style='color:{color_of(x)}'>{x * 100:+.1f}%</span></div>")
+    out.append("</div>")
+    return "".join(out)
+

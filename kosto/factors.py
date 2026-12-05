@@ -427,17 +427,37 @@ def _ret(c):
     return c.get("ret_tr", lambda: c.P["ret"].astype(float).where(c.P["tradable"]))
 
 
-def _group_rel(c, x: pd.DataFrame) -> pd.DataFrame:
-    """x 減去同產業鏈族群（≥5 檔）的當日中位數。"""
-    g = c.get("chain_groups", lambda: chain_groups(c.P))
-    out = x.copy()
-    for grp, cols in g.groupby(g).groups.items():
-        if len(cols) < 5:
-            out[cols] = np.nan
+def _listed_mask(c):
+    """v3.32 稽核：當天「已經上市（櫃）交易過」的股票。未上市前的資料（例如興櫃時期的月營收）不能當同業。
+    沒有上市天數資料（例如單元測試的簡化物件）→ None＝全部視為已上市。"""
+    if hasattr(c, "get"):
+        return c.get("listed_mask", lambda: c.P["listed_days"].astype(float) > 0)
+    try:
+        return c.P["listed_days"].astype(float) > 0
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _peer_rel(x: pd.DataFrame, groups: pd.Series, listed: pd.DataFrame, min_n: int = 5) -> pd.DataFrame:
+    """x 減去同組「當天已上市且有值」的中位數；當天同組有值的股票 < min_n 檔 → 缺值。
+    v3.32 修正：原本用「整段資料期間出現過的股票」決定同組有幾檔、也把之後才上市公司的營收算進中位數（前視）。"""
+    xx = x.where(listed) if listed is not None else x
+    out = pd.DataFrame(np.nan, index=x.index, columns=x.columns)
+    for grp, cols in groups.groupby(groups).groups.items():
+        cols = list(cols)
+        if grp == "NA":
             continue
-        sub = x[cols]
-        out[cols] = sub.sub(sub.median(axis=1), axis=0)
+        sub = xx[cols]
+        n = sub.notna().sum(axis=1)
+        med = sub.median(axis=1).where(n >= min_n)
+        out[cols] = sub.sub(med, axis=0)
     return out
+
+
+def _group_rel(c, x: pd.DataFrame) -> pd.DataFrame:
+    """x 減去同產業鏈族群（當天已上市且有值 ≥5 檔）的當日中位數。"""
+    g = c.get("chain_groups", lambda: chain_groups(c.P))
+    return _peer_rel(x, g.reindex(c.P.tickers).fillna("NA").astype(str), _listed_mask(c))
 
 
 @factor("t_max20", "T", 1, ("short", "mid"), "近20日無暴漲(MAX效應)")
@@ -486,15 +506,7 @@ def _sector_rel(c, x: pd.DataFrame) -> pd.DataFrame:
     取代原本用 2026 年產業鏈族群（事後依題材整理，有前視風險；同儕評審 3.1）。"""
     sec = c.P.info["sector"] if c.P.info is not None and "sector" in c.P.info else pd.Series("NA", index=c.P.tickers)
     sec = sec.reindex(c.P.tickers).fillna("NA").astype(str)
-    out = x.copy()
-    for grp, cols in sec.groupby(sec).groups.items():
-        cols = list(cols)
-        if len(cols) < 5 or grp == "NA":
-            out[cols] = np.nan
-            continue
-        sub = x[cols]
-        out[cols] = sub.sub(sub.median(axis=1), axis=0)
-    return out
+    return _peer_rel(x, sec, _listed_mask(c))                 # v3.32：同業＝當天已上市、每天至少 5 檔有值
 
 
 @factor("f_rev_rel", "F", 1, ("mid", "long"), "營收年增率相對同業（官方產業別）")

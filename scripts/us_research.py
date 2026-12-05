@@ -2,6 +2,7 @@
 下載標普 500 時點成分股資料集 → 4 母池 × 9 模型 × 3 期間 → 對 SPY 的驗收規則；並跑 5 個 ETF 策略。
 
     python scripts/us_research.py            # 下載約 240 MB、計算約 10 分鐘
+    python scripts/us_research.py --audit    # v3.32：App 用的參考名單模型做隨機進場（D+O）檢驗 → artifacts/us_audit.json
 資料：GitHub Johnbrick123/sp500-data（含被剔除、下市的成分股；1996 年後逐日核對）。只供研究，不影響 App。
 （第一輪 v3.4 用的是 eshaanmattoo/us_stocks，只有目前仍掛牌的股票，結論見 docs/v3.4_us_protocol.md。）
 """
@@ -83,5 +84,45 @@ def main():
     print("開發期與驗證期都通過的組合：", df[df.period.isin(["dev", "val"])].groupby(["h", "uni", "model"])["pass"].all().sum())
 
 
+def audit(out: str = "artifacts/us_audit.json"):
+    """v3.32 內部稽核（docs/v3.32_audit.md）：App 實際用的美股參考名單模型（engine.REFERENCE）與動能觀察名單，
+    對 SPY 做隨機進場（D+O）檢驗；「最近 3 年」與「2004～2021 開發期」分開列，App 讀 us_audit.json 顯示。"""
+    import json
+    from kosto import audit as AU
+    from kosto.us import engine as UE
+    C, O, DV, mem, NT = panel()
+    spy = C.pop("SPY").pct_change()
+    O, DV, mem, NT = (x.drop(columns="SPY", errors="ignore") for x in (O, DV, mem, NT))
+    F = M.factors(C, None)
+    start = int(np.searchsorted(C.index, pd.Timestamp("2003-01-02")))
+    plan = dict(UE.REFERENCE)
+    plan["watch"] = UE.WATCH
+    hz = {"short": "短線", "mid": "中線", "long": "長線", "watch": "動能觀察"}
+    ser_recent, ser_dev = {}, {}
+    bn = (1 + spy.fillna(0)).cumprod()
+    for h, (m, top) in plan.items():
+        U = M.sp_universe(C, DV, mem, top=top, no_trade=NT)
+        S = M.score(F, U, M.MODELS[m])
+        days = M.HORIZONS.get(h, M.HORIZONS["mid"])
+        r = BT.run(C, O, S, U, days["days"], k=M.TOP_K, hyst=days["hyst"], cost=0.001, start=start)
+        nav = (1 + r.fillna(0)).cumprod()
+        nm = f"美股個股・{hz[h]}（{m}）"
+        ser_recent[nm + "・最近 3 年"] = (nav, bn, "SPY", "美股個股")
+        ser_dev[nm + "・開發期 2004–2021"] = (nav, bn, "SPY", "美股個股")
+        print("audit", h, m, top, flush=True)
+    a = AU.matrix(ser_recent, years=3.0)
+    b = AU.matrix(ser_dev, years=18.0, end="2021-12-31")
+    df = pd.concat([a, b], ignore_index=True).drop(columns=["sample", "sample_dates"], errors="ignore")
+    df["q"] = AU.bh_q(df["p_boot"].tolist())
+    v = [AU.verdict(r) for r in df.to_dict("records")]
+    df["code"], df["verdict"] = [x for x, _ in v], [y for _, y in v]
+    js = {"built": pd.Timestamp.now(tz="Asia/Taipei").strftime("%Y-%m-%d %H:%M"), "asof": str(C.index[-1].date()),
+          "source": "Johnbrick123/sp500-data（標普 500 時點成分股、含已下市）", "rule": AU.RULE,
+          "cells": json.loads(df.replace({np.nan: None}).to_json(orient="records", force_ascii=False))}
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    Path(out).write_text(json.dumps(js, ensure_ascii=False), encoding="utf-8")
+    print(df[["name", "O", "mean", "win", "t", "p_boot", "q", "verdict"]].round(3).to_string())
+
+
 if __name__ == "__main__":
-    main()
+    audit() if "--audit" in sys.argv else main()

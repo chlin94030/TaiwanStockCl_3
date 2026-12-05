@@ -130,7 +130,11 @@ def build_panel(store: Store, start=None, end=None, min_names_per_day: int = 50)
         if bex is not None:
             bref = bref.where(bex.isna(), bex)
         bref = bref.fillna(b["close"].ffill().shift(1))      # 'X' without a dividend → previous close
-        P.bench = (b["close"] / bref - 1).fillna(0).clip(-0.2, 0.2)
+        br = (b["close"] / bref - 1).fillna(0)
+        badb = br.abs() > 0.105                               # v3.32 稽核：0050 一天最多漲跌 10%，超過＝分割／除息沒處理好或資料錯誤
+        P.quality["bench_bad_days"] = int(badb.sum())
+        P.quality["bench_bad_dates"] = [str(x.date()) for x in br.index[badb]][:10]
+        P.bench = br.where(~badb, 0.0)
     t = price[price["ticker"] == "TAIEX"].set_index("date").reindex(dates)
     if not t.empty and t["close"].notna().any():
         P.taiex = t["close"].ffill()

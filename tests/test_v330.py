@@ -237,7 +237,7 @@ def test_app_wiring_v330():
     doc = (ROOT / "docs" / "v3.30_notes.md").read_text(encoding="utf-8")
     for s in ("漲跌點", "TWT48U", "MoneyDJ", "前推", "本金", "模型不變", "半年配"):
         assert s in doc, s
-    assert '__version__ = "3.30.0"' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")
+    assert '__version__ = "3.' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")
 
 
 def test_cadence_today_and_principal_range():

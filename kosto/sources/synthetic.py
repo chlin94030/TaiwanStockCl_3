@@ -264,9 +264,11 @@ def synthetic_etf(price: pd.DataFrame, seed: int = 11) -> tuple[pd.DataFrame, pd
     return pd.DataFrame(px), pd.DataFrame(dv)
 
 
-def write_demo(store, n_stocks=600, seed=7, start="2017-01-02", end="2026-10-23") -> dict:
+def write_demo(store, n_stocks=600, seed=7, start="2017-01-02", end="2026-10-23", world: bool = False) -> dict:
     tables = generate(n_stocks, start, end, seed)
     tables["etf"], tables["etf_div"] = synthetic_etf(tables["price"])           # v3.27：示範模式的 ETF 頁也有資料
+    if world:                                                                   # v3.31：App 示範模式加上合成美股（測試預設不加，結果不變）
+        tables["world"] = synthetic_world(tables["price"])
     for k, f in tables.items():
         if k.startswith("_"):
             f.to_parquet(store.root / f"{k.strip('_')}.parquet", index=False)
@@ -274,3 +276,34 @@ def write_demo(store, n_stocks=600, seed=7, start="2017-01-02", end="2026-10-23"
         store.append(k, f)
     (store.root / "SYNTHETIC_DEMO_DATA").write_text("synthetic demo data — not real market data\n", encoding="utf-8")
     return {k: len(v) for k, v in tables.items()}
+
+SYN_WORLD = {  # v3.31 示範用美股：美國 d 日報酬＝b×台股隔天大盤＋c×某一群台股隔天報酬＋雜訊（合成，不是真實數字）
+    "SOX": (1.6, 0.6, 0.010), "IXIC": (1.0, 0.3, 0.008), "GSPC": (0.8, 0.2, 0.006), "NVDA": (1.8, 1.2, 0.020),
+    "TSM": (1.5, 1.0, 0.012), "AMD": (1.6, 0.9, 0.022), "AVGO": (1.4, 0.9, 0.018), "MU": (1.5, 1.1, 0.022), "NQF": (1.0, 0.3, 0.008),
+}
+
+
+def synthetic_world(price: pd.DataFrame, seed: int = 31) -> pd.DataFrame:
+    """v3.31 示範模式的國際市場收盤（date, ticker, close）：美股領先台股一天，各指標各自帶一群台股（讓連動、傳導係數有東西可算）。"""
+    rng = np.random.default_rng(seed)
+    px = price.pivot_table(index="date", columns="ticker", values="close").sort_index()
+    r = px.pct_change(fill_method=None).where(lambda x: x.abs() < 0.11)
+    mkt = r.mean(axis=1).fillna(0.0)
+    tw_days = r.index
+    us_days = pd.bdate_range(tw_days[0] - pd.Timedelta(days=3), tw_days[-1] - pd.Timedelta(days=1))
+    nxt = tw_days.searchsorted(us_days, side="right")                     # 美國 d 日收盤 → 之後第一個台股交易日
+    ok = nxt < len(tw_days)
+    cols = list(r.columns)
+    rows = []
+    for k, (b, c, e) in SYN_WORLD.items():
+        grp = rng.choice(cols, size=min(25, len(cols)), replace=False)
+        sub = r[grp].mean(axis=1).fillna(0.0) - mkt
+        m_n = np.where(ok, mkt.to_numpy()[np.clip(nxt, 0, len(tw_days) - 1)], 0.0)
+        s_n = np.where(ok, sub.to_numpy()[np.clip(nxt, 0, len(tw_days) - 1)], 0.0)
+        ret = b * m_n + c * s_n + rng.normal(0, e, len(us_days))
+        lvl = 100 * np.cumprod(1 + np.clip(ret, -0.2, 0.2))
+        rows.append(pd.DataFrame({"date": us_days, "ticker": k, "close": lvl}))
+    vix = 18 * np.exp(-np.cumsum(rng.normal(0, 0.05, len(us_days))) * 0.1)
+    rows.append(pd.DataFrame({"date": us_days, "ticker": "VIX", "close": np.clip(vix, 10, 60)}))
+    rows.append(pd.DataFrame({"date": us_days, "ticker": "TWD", "close": 31 + np.cumsum(rng.normal(0, 0.03, len(us_days)))}))
+    return pd.concat(rows, ignore_index=True)

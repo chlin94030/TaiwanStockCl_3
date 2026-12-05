@@ -1,6 +1,7 @@
 """v3.26 美股夜盤（Nasdaq 23 小時交易）：台股盤中就看得到美股個股的成交價。
 
-事實（2026-12）：Nasdaq 夜盤 21:00～04:00（美東）＝台北冬令 10:00～17:00（夏令 09:00～16:00），2026-12-07（台北週一）起；
+事實（2026-12）：Nasdaq／NYSE Arca 夜盤 21:00～03:55（美東；03:55～04:00 暫停後接盤前）＝台北冬令 10:00～16:55（夏令 09:00～15:55），
+2026-12-07（台北週一）起；美國時間 21:00～24:00 的成交算隔天的交易日；只收限價單、價格區間＝參考價 ±20%（至少 ±3 美元）；
 主要限制：成交量薄、價差大、多半只能下限價單；ETF 夜盤沒有盤中淨值參考（iNAV）、申購買回只在正規時段 → 價格容易偏離。
 所以本版「只顯示、只紀錄」：
 * App：輝達、台積電 ADR、超微、博通、美光的夜盤價（相對前一個美股正規收盤），台積電 ADR 相對 2330 的即時溢價。
@@ -20,7 +21,9 @@ import requests
 from .intraday import UA, YAHOO, _f
 
 START = "2026-12-07"
-SYMS = [("NVDA", "輝達"), ("TSM", "台積電 ADR"), ("AMD", "超微"), ("AVGO", "博通"), ("MU", "美光")]
+SYMS = [("NVDA", "輝達"), ("TSM", "台積電 ADR"), ("AMD", "超微"), ("AVGO", "博通"), ("MU", "美光"),
+        ("SOXX", "費半 ETF"), ("QQQ", "那斯達克 100 ETF"), ("SMCI", "美超微"), ("DELL", "戴爾"), ("VRT", "Vertiv"),
+        ("ANET", "Arista"), ("AAPL", "蘋果")]            # v3.31 加上費半／那指 ETF（指數本身沒有夜盤）與 AI 伺服器、蘋果供應鏈
 ET, TPE = ZoneInfo("America/New_York"), ZoneInfo("Asia/Taipei")
 TW_CUT = (13, 30)                     # 台股收盤
 KEEP = 500
@@ -84,7 +87,8 @@ def fetch_ext(sym: str, timeout: float = 6, session_=None, rng: str = "5d") -> d
 def stats(d: dict | None, day, now: pd.Timestamp | None = None) -> dict:
     """台北日期 day 的夜盤：基準＝夜盤開始前最後一筆正規時段成交（前一個美股收盤）；
     ret＝目前（或夜盤結束）最後一筆 ÷ 基準 − 1；ret_1330＝台股收盤 13:30 以前最後一筆；n＝夜盤時段內的 5 分鐘 K 數。"""
-    out = {"day": str(pd.Timestamp(day).date()), "n": 0, "ret": np.nan, "ret_1330": np.nan, "price": np.nan, "base": np.nan, "time": None}
+    out = {"day": str(pd.Timestamp(day).date()), "n": 0, "ret": np.nan, "ret_1330": np.nan, "price": np.nan, "base": np.nan, "time": None,
+           "prev_ret": np.nan, "spark": [], "ext_ret": np.nan, "ext_time": None}
     if not d or not len(d["c"]):
         return out
     a, b = session(day)
@@ -96,13 +100,26 @@ def stats(d: dict | None, day, now: pd.Timestamp | None = None) -> dict:
         in_reg |= (ts >= s_) & (ts < e_ + 60)
     before = np.where((t < a) & in_reg)[0] if in_reg.any() else np.where(t < a)[0]
     base = float(c[before[-1]]) if len(before) else _f(d["meta"].get("previousClose"))
+    if in_reg.any():                                   # v3.31 前一個正規時段的漲跌（最後一個正規收盤 ÷ 再前一個正規收盤）
+        rb = np.where((t < a) & in_reg)[0]
+        if len(rb):
+            et = pd.to_datetime(ts[rb], unit="s", utc=True).tz_convert("America/New_York").date
+            cl = pd.Series(c[rb], index=range(len(rb))).groupby(np.asarray(et)).last()
+            if len(cl) >= 2 and cl.iloc[-2] > 0:
+                out["prev_ret"] = float(cl.iloc[-1] / cl.iloc[-2] - 1)
     w = np.where((t >= a) & (t <= b))[0]
     out["base"] = base
+    if len(before) and np.isfinite(base) and base > 0:                # v3.31 正規收盤之後到現在（盤後＋夜盤）的最新價
+        aft = np.where((t > t[before[-1]]) & (t <= b) & ~in_reg)[0] if in_reg.any() else np.where((t > t[before[-1]]) & (t <= b))[0]
+        if len(aft):
+            out["ext_ret"], out["ext_time"] = float(c[aft[-1]] / base - 1), str(t[aft[-1]])[:16]
     if not len(w) or not np.isfinite(base) or base <= 0:
         return out
     cut = pd.Timestamp.combine(pd.Timestamp(day).date(), dt.time(*TW_CUT))
     w13 = w[t[w] <= cut]
+    step = max(1, len(w) // 60)
     out.update({"n": int(len(w)), "price": float(c[w[-1]]), "ret": float(c[w[-1]] / base - 1), "time": str(t[w[-1]])[:16],
+                "spark": [float(x) for x in c[w][::step]] + ([float(c[w[-1]])] if (len(w) - 1) % step else []),
                 "ret_1330": float(c[w13[-1]] / base - 1) if len(w13) else np.nan})
     return out
 
@@ -114,14 +131,16 @@ def live(day=None, fetch=None, now=None) -> list[dict]:
     now = now.tz_convert("Asia/Taipei").tz_localize(None) if now.tzinfo else now
     day = pd.Timestamp(day or now.date())
     sess = requests.Session()
-    out = []
-    for sym, nm in SYMS:
+
+    def one(sym):
         try:
-            d = fetch(sym) if fetch else fetch_ext(sym, session_=sess)
+            return fetch(sym) if fetch else fetch_ext(sym, session_=sess)
         except Exception:  # noqa: BLE001
-            d = None
-        out.append({"sym": sym, "name": nm, **stats(d, day, now)})
-    return out
+            return None
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=6) as ex:                   # v3.31 12 檔並行抓（約 1 秒）
+        got = list(ex.map(one, [s for s, _ in SYMS]))
+    return [{"sym": sym, "name": nm, **stats(d, day, now)} for (sym, nm), d in zip(SYMS, got)]
 
 
 def adr_premium(adr_usd: float, fx: float, tw_px: float, ratio: float = 5.0) -> float:

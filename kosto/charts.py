@@ -8,6 +8,17 @@ from plotly.subplots import make_subplots
 
 from .ta import MA_LINES
 
+try:   # v3.32 全部圖表統一字型與色盤（各圖仍各自設定背景、格線）
+    import plotly.io as pio
+    pio.templates["kosto"] = go.layout.Template(layout=dict(
+        font=dict(family="Inter, 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif", size=12),
+        hoverlabel=dict(font=dict(family="Inter, 'Noto Sans TC', sans-serif", size=12), bordercolor="rgba(0,0,0,0)"),
+        colorway=["#4e9cf5", "#e9b949", "#16a35f", "#f0464b", "#a78bfa", "#22c1c3", "#f472b6", "#94a3b8"],
+        title=dict(font=dict(size=13))))
+    pio.templates.default = "plotly+kosto"
+except Exception:  # noqa: BLE001
+    pass
+
 UP, DOWN = "#f0464b", "#16a35f"
 THEME = {True: ("#0f1726", "#1e2a3f", "#d6deeb", "#8a97ad"), False: ("#ffffff", "#e5eaf1", "#1e293b", "#64748b")}
 MA_COLOR = {5: "#f5b942", 10: "#e879f9", 20: "#38bdf8", 50: "#a3e635", 60: "#a3e635", 120: "#fb923c", 200: "#c084fc", 240: "#c084fc"}
@@ -371,4 +382,99 @@ def hbars(labels, values, height: int = 260, dark: bool = True, fmt: str = "+.1%
                       showlegend=False, bargap=.3)
     fig.update_yaxes(autorange="reversed", tickfont=dict(color=TXT), showgrid=False)
     fig.update_xaxes(gridcolor=GRID, tickfont=dict(color=MUTED), tickformat=fmt.replace("+", ""), zeroline=True, zerolinecolor=MUTED)
+    return fig
+
+
+# ------------------------------------------------------------------ v3.31 台美連動雷達、消息反應時間軸、推薦地圖、儀表
+def linkage_figure(rows: list, height: int | None = None, dark: bool = True) -> go.Figure:
+    """每個族群一列：灰線＝預期 80% 區間、空心圈＝預期當天漲跌（β × 美股衝擊）、實心菱形＝台股現在的實際漲跌。"""
+    BG, GRID, TXT, MUTED = THEME[bool(dark)]
+    rows = [r for r in rows if np.isfinite(r.get("exp", np.nan))][:14]
+    names = [f"{r['name']}（{r['driver_zh']}）" for r in rows]
+    fig = go.Figure()
+    for k, r in enumerate(rows):
+        if np.isfinite(r.get("lo", np.nan)) and np.isfinite(r.get("hi", np.nan)):
+            fig.add_trace(go.Scatter(x=[r["lo"] * 100, r["hi"] * 100], y=[names[k]] * 2, mode="lines", line=dict(color=MUTED, width=6),
+                                     opacity=.35, showlegend=False, hoverinfo="skip"))
+    fig.add_trace(go.Scatter(x=[r["exp"] * 100 for r in rows], y=names, mode="markers", name="預期（依美股）",
+                             marker=dict(symbol="circle-open", size=13, line=dict(width=2.5), color=[UP if r["exp"] >= 0 else DOWN for r in rows]),
+                             hovertemplate="%{y}<br>預期 %{x:+.2f}%<extra></extra>"))
+    act = [r for r in rows if np.isfinite(r.get("actual", np.nan))]
+    if act:
+        fig.add_trace(go.Scatter(x=[r["actual"] * 100 for r in act], y=[names[rows.index(r)] for r in act], mode="markers", name="台股實際（即時）",
+                                 marker=dict(symbol="diamond", size=11, color=[UP if r["actual"] >= 0 else DOWN for r in act],
+                                             line=dict(color=BG, width=1)),
+                                 hovertemplate="%{y}<br>實際 %{x:+.2f}%<extra></extra>"))
+    fig.add_vline(x=0, line=dict(color=MUTED, width=1, dash="dot"))
+    fig.update_layout(height=height or max(220, 30 * len(rows) + 70), paper_bgcolor=BG, plot_bgcolor=BG, font=dict(color=TXT),
+                      margin=dict(l=10, r=16, t=30, b=24), legend=dict(orientation="h", y=1.08, x=0, bgcolor="rgba(0,0,0,0)"), hovermode="closest")
+    fig.update_yaxes(autorange="reversed", tickfont=dict(color=TXT, size=12), showgrid=False, automargin=True, type="category")
+    fig.update_xaxes(gridcolor=GRID, tickfont=dict(color=MUTED), ticksuffix="%", zeroline=False)
+    return fig
+
+
+def timing_figure(share: dict, height: int = 120, dark: bool = True) -> go.Figure:
+    """消息反應時間軸：5 日總反應中，開盤／盤中／隔天／之後 3 天各占多少（一條堆疊橫條）。"""
+    BG, GRID, TXT, MUTED = THEME[bool(dark)]
+    cols = {"開盤": "#e9b949", "盤中": "#4e9cf5", "隔天": "#9b7bf0", "之後 3 天": "#94a3b8"}
+    fig = go.Figure()
+    for k, v in share.items():
+        if v is None or not np.isfinite(v):
+            continue
+        fig.add_trace(go.Bar(y=["反應"], x=[v * 100], name=k, orientation="h", marker_color=cols.get(k, MUTED),
+                             text=[f"{k} {v * 100:.0f}%"], textposition="inside", insidetextanchor="middle",
+                             hovertemplate=f"{k}：%{{x:.0f}}%<extra></extra>"))
+    fig.update_layout(barmode="relative", height=height, paper_bgcolor=BG, plot_bgcolor=BG, font=dict(color=TXT), showlegend=False,
+                      margin=dict(l=8, r=16, t=8, b=24))
+    fig.update_yaxes(visible=False)
+    fig.update_xaxes(gridcolor=GRID, tickfont=dict(color=MUTED), ticksuffix="%", zeroline=True, zerolinecolor=MUTED)
+    return fig
+
+
+def pick_map(rows: list, height: int = 360, dark: bool = True) -> go.Figure:
+    """推薦地圖：橫軸＝模型排名（越右越好）、縱軸＝價位（現價在買進區的位置，越上越便宜），泡泡＝資金比重；右上＝現在最值得買。"""
+    BG, GRID, TXT, MUTED = THEME[bool(dark)]
+    fig = go.Figure()
+    fig.add_shape(type="rect", x0=0.5, x1=1.05, y0=0.5, y1=1.08, fillcolor="rgba(22,163,95,.10)", line=dict(width=0), layer="below")
+    fig.add_annotation(x=1.03, y=1.06, text="現在最值得買", showarrow=False, xanchor="right", yanchor="top", font=dict(size=12, color="#16a35f"))
+    fig.add_annotation(x=1.03, y=0.02, text="排名高・等拉回", showarrow=False, xanchor="right", yanchor="bottom", font=dict(size=11, color=MUTED))
+    fig.add_annotation(x=0.02, y=1.06, text="便宜但排名較後", showarrow=False, xanchor="left", yanchor="top", font=dict(size=11, color=MUTED))
+    fig.add_trace(go.Scatter(x=[r["x"] for r in rows], y=[r["y"] for r in rows], mode="markers+text", text=[r["label"] for r in rows],
+                             textposition="top center", textfont=dict(size=12, color=TXT),
+                             marker=dict(size=[max(16, r["w"] * 260) for r in rows], color=[r["col"] for r in rows], opacity=.85,
+                                         line=dict(color=BG, width=2)),
+                             customdata=[[r["hover"]] for r in rows], hovertemplate="%{customdata[0]}<extra></extra>"))
+    fig.add_vline(x=0.5, line=dict(color=GRID, width=1, dash="dot"))
+    fig.add_hline(y=0.5, line=dict(color=GRID, width=1, dash="dot"))
+    fig.update_layout(height=height, paper_bgcolor=BG, plot_bgcolor=BG, font=dict(color=TXT), showlegend=False, margin=dict(l=52, r=12, t=12, b=36))
+    fig.update_xaxes(range=[-0.08, 1.1], showgrid=False, zeroline=False, tickvals=[0, 0.5, 1], ticktext=["排名較後", "", "第 1 名"],
+                     tickfont=dict(color=MUTED))
+    fig.update_yaxes(range=[-0.04, 1.1], showgrid=False, zeroline=False, tickvals=[0, 0.5, 1], ticktext=["偏高", "買進區", "便宜"],
+                     tickfont=dict(color=MUTED))
+    return fig
+
+
+# ------------------------------------------------------------------ v3.32 內部稽核：隨機進場（D+O）超額分布
+def audit_hist(sample, mean: float, title: str = "", height: int = 260, dark: bool = True) -> go.Figure:
+    """隨機進場日的超額報酬直方圖：右邊（贏）紅、左邊（輸）綠（台股配色），平均與 0 各一條線。"""
+    BG, GRID, TXT, MUTED = THEME[bool(dark)]
+    x = np.asarray([v for v in (sample or []) if v is not None and np.isfinite(v)], float) * 100
+    fig = go.Figure()
+    if len(x):
+        lo, hi = float(np.nanmin(x)), float(np.nanmax(x))
+        w = max((hi - lo) / 28, 0.05)
+        edges = np.arange(np.floor(lo / w) * w, hi + w * 1.01, w)
+        cnt, ed = np.histogram(x, bins=edges)
+        mid = (ed[:-1] + ed[1:]) / 2
+        fig.add_trace(go.Bar(x=mid, y=cnt, width=w * 0.92, marker_color=np.where(mid >= 0, UP, DOWN), marker_line_width=0,
+                             hovertemplate="超額 %{x:.1f}%：%{y} 次<extra></extra>", showlegend=False))
+        fig.add_vline(x=0, line=dict(color=MUTED, width=1))
+        if mean is not None and np.isfinite(mean):
+            fig.add_vline(x=mean * 100, line=dict(color="#4e9cf5", width=2, dash="dash"),
+                          annotation_text=f"平均 {mean * 100:+.2f}%", annotation_position="top",
+                          annotation_font=dict(color="#4e9cf5", size=11), annotation_bgcolor=BG)
+    fig.update_layout(height=height, paper_bgcolor=BG, plot_bgcolor=BG, font=dict(color=TXT, size=11), bargap=0.02,
+                      margin=dict(l=8, r=30, t=34, b=30), title=dict(text=title, font=dict(size=12, color=TXT), x=0, xanchor="left", y=0.97))
+    fig.update_xaxes(showgrid=False, tickfont=dict(color=MUTED), ticksuffix="%", zeroline=False)
+    fig.update_yaxes(gridcolor=GRID, tickfont=dict(color=MUTED), title=None)
     return fig

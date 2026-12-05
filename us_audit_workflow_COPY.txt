@@ -1,0 +1,46 @@
+name: Kosto 美股稽核（每週）
+
+# v3.32 內部稽核（docs/v3.32_audit.md）：
+#  * 每週六台北 10:23 下載標普 500 時點成分股資料集（含已下市，約 240 MB），
+#    對 App 用的美股參考名單模型做「隨機進場 D+O」檢驗（最近 3 年、2004～2021 開發期分開列）
+#  * 產生 us_audit.json 上傳到 kosto-research（App「模型驗證 → 內部稽核 → 美股個股模型」自動讀取）
+#  * 只做檢驗，不改模型、不改名單
+# 安裝：把本檔內容存成 .github/workflows/us_audit.yml（和其他工作流程放在一起）
+
+on:
+  schedule:
+    - cron: "23 2 * * 6"     # 台北週六 10:23
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: kosto-us-audit
+  cancel-in-progress: true
+
+env:
+  PYTHONUNBUFFERED: "1"
+  RESEARCH_TAG: kosto-research
+
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-pipeline.txt
+      - run: pip install -r requirements-pipeline.txt
+      - name: 美股隨機進場檢驗
+        run: python scripts/us_research.py --audit
+      - name: 發布到 App
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$RESEARCH_TAG" >/dev/null 2>&1 || gh release create "$RESEARCH_TAG" --title "Kosto research" \
+            --notes "最新研究結果與完整報告（每日自動更新）" --latest=false || true
+          gh release upload "$RESEARCH_TAG" artifacts/us_audit.json --clobber

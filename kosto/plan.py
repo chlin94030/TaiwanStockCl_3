@@ -125,6 +125,24 @@ def live_status(price: float, plan: Plan | None, role: str = "pick", limit_up: f
     return "buy", "可進場（小量）"
 
 
+def price_pos(price: float, plan: Plan | None) -> float:
+    """v3.31 價位計的位置 0～1：0～0.35＝警戒價到買進區下緣（便宜）、0.35～0.65＝買進區、0.65～0.85＝到追價上限、0.85～1＝追價上限之上。"""
+    p = _f(price)
+    if plan is None or not np.isfinite(p):
+        return np.nan
+    lo, b0, b1, ch = float(plan.alert), float(plan.buy_low), float(plan.buy_high), float(plan.chase)
+
+    def seg(x, a, b):
+        return float(np.clip((x - a) / (b - a), 0, 1)) if b > a else 0.5
+    if p <= b0:
+        return 0.35 * seg(p, lo, b0)
+    if p <= b1:
+        return 0.35 + 0.30 * seg(p, b0, b1)
+    if p <= ch:
+        return 0.65 + 0.20 * seg(p, b1, ch)
+    return 0.85 + 0.15 * seg(p, ch, ch * 1.05)
+
+
 FIT = {"buy": ("適合（買進區內）", "#15803d"), "dip": ("便宜（拉回買點）", "#15803d"), "buy_s": ("略高・可小量", "#a16207"),
        "wait": ("偏高・等拉回", "#b45309"), "warn": ("跌破警戒", "#b91c1c"), "lock": ("漲停不追", "#b91c1c"), "none": ("無報價", "#64748b")}
 
