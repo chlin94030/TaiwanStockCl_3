@@ -417,7 +417,8 @@ def taiex_trend() -> dict | None:
             return None
         return {"date": str(s.index[-1].date()), "close": float(s.iloc[-1]), "high250": float(s.tail(250).max()),
                 "dd250": float(s.iloc[-1] / s.tail(250).max() - 1), "dd120": float(s.iloc[-1] / s.tail(120).max() - 1),
-                "r20": float(s.iloc[-1] / s.iloc[-21] - 1)}
+                "r20": float(s.iloc[-1] / s.iloc[-21] - 1), "r5": float(s.iloc[-1] / s.iloc[-6] - 1),          # v3.33 週報：近 5 日
+                "spark": [float(x) for x in s.tail(60)]}                                                   # v3.33 封面插圖
     except Exception:  # noqa: BLE001
         return None
 
@@ -850,6 +851,17 @@ def build(model: dict | None, live: dict, res: dict | None = None, now: pd.Times
     if ns:
         rep["analysis"].setdefault("paragraphs", []).insert(0, {"title": "重大消息", "text": ns, "ev": "ref"})
         rep["analysis"]["news_shock"] = True
+    rep["movers"] = [{"key": k, "name": (ADR.get(k) or (None, PEERS.get(k, k)))[1], "price": q[k].get("price"), "chg": q[k].get("chg"),
+                      "spark": (q[k].get("spark") or [])[-20:]} for k in ("TSM", "NVDA", "AVGO", "AMD", "MU", "AAPL") if k in q]
+    rep["edition"] = edition(now)                                       # v3.33 週一版（美股週五收盤後產出）
+    rep["taiex"] = {k: (live.get("taiex") or {}).get(k) for k in ("date", "close", "r5", "r20", "dd250", "spark")} if live.get("taiex") else {}
+    rep["picks"] = picks_of(res)
+    rep["stance"] = stance(rep)
+    rep["focus"] = focus_points(rep, now)
+    rep["facts"] = facts(rep)
+    if rep["edition"] == "weekly":
+        rep["week"] = {"review": week_review(q, live.get("taiex") or {}), "ahead": week_ahead(now)}
+        rep["week"]["focus"] = week_focus(rep, now)
     gt = rep["groups"].get("text")
     if gt:
         for p_ in rep["analysis"].get("paragraphs") or []:
@@ -922,3 +934,151 @@ def append_hist(hist: list | None, rep: dict, keep: int = 400) -> list:
 
 def dumps(o) -> str:
     return json.dumps(_clean(o), ensure_ascii=False, indent=1)
+
+
+# ================================================================== v3.33 開盤報：週一版、今日態度、觀盤重點、冷知識（docs/v3.33_notes.md）
+def edition(now: pd.Timestamp) -> str:
+    """weekly＝週一版：週六、週日產出（美股週五收盤後），以及週一清晨那一份；其餘＝daily。"""
+    now = now.tz_convert(TZ) if now.tzinfo else now.tz_localize(TZ)
+    return "weekly" if now.weekday() >= 5 or (now.weekday() == 0 and now.hour * 60 + now.minute < 13 * 60 + 30) else "daily"
+
+
+def picks_of(res: dict | None, h: str = "mid", n: int = 8) -> list[dict]:
+    lt = ((((res or {}).get("horizons") or {}).get(h) or {}).get("latest") or {})
+    return [{"ticker": p["ticker"], "name": p.get("name", ""), "kept": bool(p.get("kept"))} for p in (lt.get("picks") or [])[:n]]
+
+
+STANCE_ZH = {"watch": ("空手觀望", "#5a6f96"), "add": ("分批加碼", "#16a35f"), "trim": ("減碼避險", "#e5484d"),
+             "hold_up": ("續抱・不追高", "#2f7dd1"), "plan": ("照計畫執行", "#2f7dd1")}
+
+
+def stance(rep: dict) -> dict:
+    """今日態度（一個印章）：依預估開盤與市況。規則對應盤前評析與操作建議裡已回測的「開高不追、開低不殺」。"""
+    g = ((rep.get("link") or {}).get("pred") or {}).get("gap")
+    code_r = ((rep.get("analysis") or {}).get("regime") or ["normal", "正常"])[0]
+    big = g is not None and np.isfinite(g)
+    if code_r == "crash":
+        code = "trim" if big and g >= 0.01 else "watch"
+        why = ("急跌中的反彈日：趁開高調節急跌風險高、連續跌停過的持股" if code == "trim" else
+               "急跌延續：不搶開盤、不在跌停價殺出、不用融資；現金最多動用一份")
+    elif code_r == "correction":
+        code = "watch" if big and g <= -0.01 else ("hold_up" if big and g >= 0.01 else "plan")
+        why = {"watch": "修正期又預估開低：開盤先觀望 30 分鐘，不殺低", "hold_up": "修正期的開高：續抱不追，名單新進股掛買進區",
+               "plan": "修正期：照名單執行但不追高，現金分批、優先 0050"}[code]
+    else:
+        code = "add" if big and g <= -0.01 else ("hold_up" if big and g >= 0.01 else "plan")
+        why = {"add": "市況正常、預估開低：名單股回到買進區可分 2～3 批承接（開低後盤中平均回升，已回測）",
+               "hold_up": "市況正常、預估開高：不追開盤價，新買進掛買進區或等開盤 30 分鐘後（已回測）",
+               "plan": "市況正常、開盤平穩：照名單與價位尺執行"}[code]
+    zh, col = STANCE_ZH[code]
+    return {"code": code, "zh": zh, "color": col, "why": why, "ev": "tested" if code in ("add", "hold_up") and big else "ref"}
+
+
+def focus_points(rep: dict, now: pd.Timestamp) -> list[dict]:
+    """今天的三個觀盤重點（數字＋要看什麼）。"""
+    from . import events as EV
+    out = []
+    pr = (rep.get("link") or {}).get("pred") or {}
+    if pr.get("gap") is not None:
+        out.append({"title": f"開盤 {pr['gap'] * 100:+.1f}% 附近", "text": f"預估區間 {pr['lo'] * 100:+.1f}%～{pr['hi'] * 100:+.1f}%；"
+                    + ("開高的日子盤中常回落：不追開盤價。" if pr["gap"] >= 0.01 else "開低的日子盤中常回升：開盤不殺。" if pr["gap"] <= -0.01
+                       else "平盤附近：照計畫、不必搶開盤。"), "ev": "tested" if pr.get("tested") else "ref"})
+    gs = ((rep.get("groups") or {}).get("groups") or [])
+    if gs:
+        top, bot = gs[0], gs[-1]
+        out.append({"title": f"最強 {top['group']}、最弱 {bot['group']}", "text": f"族群預估開盤 {top['pred'] * 100:+.1f}%／{bot['pred'] * 100:+.1f}%；"
+                    "族群跳空多在開盤一次反映，之後幾乎不延續（已回測）。", "ev": "tested"})
+    day = pd.Timestamp(rep.get("date") or now.date())
+    evs = [e for e in EV.all_events() if e["t"].date() == day.date() and e["imp"] >= 2]
+    if evs:
+        e = evs[0]
+        out.append({"title": f"{e['t']:%H:%M} {e['name']}", "text": e["why"] + "；公布前後 10 分鐘最容易急漲急跌，快訊頁會即時提醒。", "ev": "ref"})
+    else:
+        nx = EV.next_event(day.tz_localize(TZ) if day.tzinfo is None else day)
+        if nx:
+            out.append({"title": f"下一個大事：{EV.when_text(nx['t'])}", "text": f"{nx['name']}：{nx['why']}", "ev": "ref"})
+    q = {r["key"]: r for r in (rep.get("us") or {}).get("rows", [])}
+    if len(out) < 3 and "VIX" in q and q["VIX"].get("price") is not None:
+        v = q["VIX"]["price"]
+        out.append({"title": f"VIX {v:.1f}", "text": "恐慌" if v >= 30 else "偏高：個股部位放慢" if v >= 20 else "平穩", "ev": "ref"})
+    return out[:3]
+
+
+def facts(rep: dict) -> list[str]:
+    """冷知識：把已回測的統計寫成一句話（開高不追、開低不殺、開盤預估命中率）。"""
+    lk = rep.get("link") or {}
+    out = []
+    m3, m4 = lk.get("m3") or {}, lk.get("m4") or {}
+    if m3.get("n") and m3.get("oc300") is not None:
+        out.append(f"2024 年後預估開高 ≥1% 的 {m3['n']} 天，大型股從開盤到收盤平均 {m3['oc300'] * 100:+.2f}%，"
+                   f"{(m3.get('neg') or 0):.0%} 收在開盤價之下 → 開高不追。")
+    if m4.get("n") and m4.get("oc300") is not None:
+        out.append(f"預估開低 ≤−1% 的 {m4['n']} 天，大型股開盤→收盤平均 {m4['oc300'] * 100:+.2f}% → 開盤恐慌賣出最吃虧。")
+    t1 = ((lk.get("m1") or {}).get("test") or {})
+    if t1.get("hit") is not None:
+        out.append(f"開盤預估 2024 年後方向命中 {t1['hit']:.0%}（|跳空|≥0.3% 的 {t1.get('n_hit', 0)} 天）：方向可信、幅度看區間。")
+    l2 = (rep.get("groups") or {}).get("l2") or {}
+    if l2.get("spread") is not None:
+        out.append(f"個股開盤預估最強 10% 比最弱 10% 平均多開 {l2['spread'] * 100:.1f} 個百分點，但開盤後幾乎沒有延續。")
+    return out[:3]
+
+
+def _wchg(r: dict | None) -> float | None:
+    sp = (r or {}).get("spark") or []
+    return float(sp[-1] / sp[-6] - 1) if len(sp) >= 6 and sp[-6] else None
+
+
+def week_review(q: dict, taiex: dict) -> list[dict]:
+    """上週回顧：加權、費半、那指、標普、台積電 ADR、輝達、10 年債、美元的近 5 個交易日漲跌（美股用週五收盤）。"""
+    rows = []
+    if taiex.get("r5") is not None:
+        rows.append({"key": "TWII", "name": "加權指數", "chg": taiex["r5"], "price": taiex.get("close"), "spark": (taiex.get("spark") or [])[-20:]})
+    for k, nm in (("SOX", "費城半導體"), ("IXIC", "那斯達克"), ("GSPC", "標普500"), ("TSM", "台積電ADR"), ("NVDA", "輝達"), ("TNX", "美10年債殖利率"),
+                  ("DXY", "美元指數"), ("VIX", "VIX")):
+        r = q.get(k)
+        w = _wchg(r)
+        if w is not None:
+            row = {"key": k, "name": nm, "chg": w, "price": r.get("price"), "spark": (r.get("spark") or [])[-20:]}
+            if k == "TNX":                                             # 殖利率看差幾個基點
+                sp = r["spark"]
+                f = 10 if sp[-1] > 20 else 100
+                row["bp"] = float((sp[-1] - sp[-6]) * f)
+            rows.append(row)
+    return rows
+
+
+def week_ahead(now: pd.Timestamp) -> list[dict]:
+    """下週（下一個週一～週五，台北時間）的重大事件。"""
+    from . import events as EV
+    d = report_date(now)
+    mon = d - pd.Timedelta(days=d.weekday())
+    a = mon.tz_localize(TZ) if mon.tzinfo is None else mon
+    evs = EV.between(a, a + pd.Timedelta(days=6, hours=6), min_imp=1)
+    return [{"t": e["t"].isoformat(), "when": EV.when_text(e["t"]), "name": e["name"], "imp": e["imp"], "why": e["why"]} for e in evs]
+
+
+def week_focus(rep: dict, now: pd.Timestamp) -> list[dict]:
+    """下週觀盤重點（3～5 點）：大事、費半週線、市況、名單。"""
+    out = []
+    wk = rep.get("week") or {}
+    big = [e for e in wk.get("ahead") or [] if e["imp"] >= 2]
+    if big:
+        out.append({"title": "事件週：" + "、".join(f"{e['when']} {e['name']}" for e in big[:3]),
+                    "text": "公布前不追高、公布後 10 分鐘最容易急漲急跌；快訊頁會即時提醒並推測原因。", "ev": "ref"})
+    rv = {r["key"]: r for r in wk.get("review") or []}
+    if "SOX" in rv:
+        s = rv["SOX"]["chg"]
+        gs = [g["group"] for g in ((rep.get("groups") or {}).get("groups") or [])[:3]]
+        out.append({"title": f"費半上週 {s * 100:+.1f}%", "text": ("半導體週線轉弱：電子權值股週一容易跟跌，名單裡的電子股先不加碼。" if s <= -0.03 else
+                                                                  "半導體週線強勢：電子族群仍是資金主軸，開高不追、拉回買進區再進。" if s >= 0.03 else
+                                                                  "半導體週線持平：族群輪動為主。")
+                    + (f"連動最高：{'、'.join(gs)}。" if gs else ""), "ev": "ref"})
+    tx = rv.get("TWII")
+    reg = ((rep.get("analysis") or {}).get("regime") or ["normal", "正常"])
+    if tx:
+        out.append({"title": f"加權上週 {tx['chg'] * 100:+.1f}%｜市況「{reg[1]}」", "text": (rep.get("analysis") or {}).get("oneliner", ""), "ev": "ref"})
+    pk = rep.get("picks") or []
+    if pk:
+        out.append({"title": "週一照中線名單執行", "text": "、".join(f"{p['ticker']} {p['name']}" for p in pk[:5]) + "（模型排名已回測；新進股掛買進區）。",
+                    "ev": "tested"})
+    return out[:5]

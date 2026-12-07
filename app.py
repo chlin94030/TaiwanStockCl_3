@@ -71,6 +71,8 @@ def _is_mobile() -> bool:
 
 IS_MOBILE = _is_mobile()
 st.markdown(ui.css(DARK), unsafe_allow_html=True)
+from kosto.paper import PAPER_CSS as _PAPER_CSS  # noqa: E402
+st.markdown(f"<style>{_PAPER_CSS}</style>", unsafe_allow_html=True)    # v3.33 開盤報（編輯式版面）
 
 HZ = {"short": "短線", "mid": "中線", "long": "長線"}
 HZ_SUB = {"short": "每週調整・持有約 1–4 週", "mid": "每週換 1/4 資金・持有約 1–2 個月", "long": "每 4 週換 1/3 資金・持有約 3 個月"}
@@ -919,6 +921,7 @@ def header(world: bool = True):
     def bar():
         st.markdown(header_html(world), unsafe_allow_html=True)
     bar()
+    flash_header()                                                      # v3.33 即時快訊列＋顯示設定
     lvl, txt, url, tip = data_status()
     late_margin = lvl == "green" and ("還沒補上" in txt or "待補" in txt)
     auto_dispatch(lvl, txt)                                             # v3.28：有權杖時，該更新卻沒在跑 → 自動請 GitHub 開始
@@ -976,12 +979,23 @@ def header_html(world: bool = True) -> str:
     if B.meta.get("synthetic"):
         html.append("<span class='kq-pill' style='background:#7c2d12;color:#fff'>示範資料</span>")
     html.append("</div>")
-    return "".join(html) + quick_nav()
+    return "".join(html) + quick_nav() + tab_bar()
 
 
-QNAV = [("home", "🏠", "總覽"), ("picks", "📋", "選股"), ("live", "⏱️", "盤中"), ("stock", "🔍", "個股"), ("|", "", "市場"),
+QNAV = [("home", "🏠", "總覽"), ("daily", "📰", "開盤報"), ("flash", "⚡", "快訊"), ("picks", "📋", "選股"), ("live", "⏱️", "盤中"), ("stock", "🔍", "個股"), ("|", "", "市場"),
         ("insight", "🎛️", "儀表板"), ("market", "📈", "大盤"), ("chain", "🗺️", "產業鏈"), ("world", "🌏", "國際"), ("us", "🗽", "美股"),
         ("|", "", "ETF・配置"), ("etf", "💰", "ETF"), ("alloc", "⚖️", "配置"), ("|", "", "研究"), ("validate", "🧪", "驗證"), ("guide", "📖", "指南")]
+
+
+TABBAR = [("home", "🏠", "總覽"), ("daily", "📰", "開盤報"), ("flash", "⚡", "快訊"), ("picks", "📋", "選股"), ("live", "⏱️", "盤中")]
+
+
+def tab_bar() -> str:
+    """v3.33 手機底部分頁列（寬度 ≤760px 才顯示，像 App 一樣固定在螢幕下方）。"""
+    cur = globals().get("CUR_PAGE", "home") or "home"
+    return ("<nav class='kq-tabbar'>" + "".join(
+        f"<a class='{'on' if k == cur else ''}' href='./{'' if k == 'home' else k}' target='_self'><i>{ic}</i><span>{nm}</span></a>"
+        for k, ic, nm in TABBAR) + "</nav>")
 
 
 def quick_nav() -> str:
@@ -2315,7 +2329,8 @@ def beat_alloc_html() -> str:
 
 def page_alloc():
     header()
-    st.markdown(ui.section("資金配置", "輸入金額 → 每檔張數；可選擇是否包含 0050"), unsafe_allow_html=True)
+    money_section()                                                     # v3.34 我有 X 元怎麼買（個股＋ETF 綜合推薦順序）
+    st.markdown(ui.section("資金配置（進階：自選比例）", "輸入金額 → 每檔張數；可選擇是否包含 0050"), unsafe_allow_html=True)
     st.markdown(beat_alloc_html(), unsafe_allow_html=True)                  # v3.23
     c1, c2, c3 = st.columns([1, 2, 1])
     cap = c1.number_input("投資金額（元）", min_value=50_000, max_value=1_000_000_000, value=1_000_000, step=50_000)
@@ -3778,8 +3793,14 @@ def home_dashboard():
             us = xm_us_now()
         except Exception:  # noqa: BLE001
             us = {}
+        try:                                                           # v3.33 盤勢天氣插圖（加權指數今日漲跌）
+            tx = taiex_now() or {}
+            wx = ART.weather_of(tx.get("chg"), 0.012, 0.004)
+            wx_html = f"<span class='kq-herowx'>{ART.weather_icon(wx, 40)}<em>台股天氣<br><b>{ART.WEATHER_ZH[wx]}</b></em></span>"
+        except Exception:  # noqa: BLE001
+            wx_html = ""
         st.markdown(f"<div class='kq-hero'><div class='ttl'><b>🏆 今日推薦儀表板</b><span>中線模型名單 × 即時價位 × 美股連動｜"
-                    f"{now_tw():%m/%d %H:%M} 更新｜名單日 {ui.esc((b or {}).get('date', ''))}</span></div>{dash_kpis(b, us)}</div>",
+                    f"{now_tw():%m/%d %H:%M} 更新｜名單日 {ui.esc((b or {}).get('date', ''))}</span>{wx_html}</div>{dash_kpis(b, us)}</div>",
                     unsafe_allow_html=True)
         rows = (b or {}).get("rows") or []
         if not rows:
@@ -4579,7 +4600,7 @@ def morning_now() -> dict:
     """今天的日報：GitHub 排程產出的那一份；沒有或不是今天的 → 用本頁「立即產生」的那一份。"""
     from kosto import morning as M
     rep, _ = morning_files()
-    day = str(M.report_date(pd.Timestamp.now(tz="Asia/Taipei")).date())
+    day = str(M.report_date(now_tw()).date())
     live = st.session_state.get("kq_morning_live") or {}
     if live.get("date") == day and (rep.get("date") != day or live.get("generated_at", "") > rep.get("generated_at", "")):
         return live
@@ -7009,6 +7030,7 @@ def page_validate():
     header()
     st.markdown(ui.section("🧪 模型驗證", "這份名單是哪一版、模型到底有沒有用、哪些證據還不夠（v3.14～v3.15 回應三份獨立評審）"), unsafe_allow_html=True)
     st.markdown(snapshot_html(), unsafe_allow_html=True)
+    checkup_section()                                                   # v3.34 模型全面體檢（推薦組合）
     audit_section()
     st.markdown(f"<div class='kq-muted' style='margin:4px 0'>證據徽章：{ui.evidence('tested')} 經過歷史回測與門檻的核心訊號（選股排名）；"
                 f"{ui.evidence('ref')} 輔助資訊（價位尺、價格適合度、環境卡、標籤、持股建議）；{ui.evidence('observe')} 影子模型每天追蹤、尚未進模型</div>",
@@ -7492,8 +7514,11 @@ def page_chain():
     lead = cm.lead_names(B, met)
     picks, rmid = picks_all(), rank_mid_map()
     cell = lambda t: stock_cell(t) if t in TIDX else ui.esc(t)          # noqa: E731
-    names_t = ["⚡ 盤中即時", "🗺️ 全景圖・細族群", "🔥 熱力圖", "🧩 AI 伺服器拆解", "🚀 題材地圖", "⚡ 消息衝擊評估", "📏 族群敏感度"]
-    t_all = st.tabs(names_t, default=names_t[1] if st.query_params.get("g", "") in S.SUBGROUPS else None)   # 點族群連結 → 直接看拆解
+    names_t = ["⚡ 盤中即時", "🗺️ 全景圖・細族群", "🔥 熱力圖", "🧩 AI 伺服器拆解", "🚀 題材地圖", "⚡ 消息衝擊評估", "📏 族群敏感度", "🛡️ 資安股"]
+    t_all = st.tabs(names_t, default=names_t[1] if st.query_params.get("g", "") in S.SUBGROUPS else
+                    (names_t[-1] if st.query_params.get("tab", "") == "cyber" else None))   # 點族群連結 → 直接看拆解；?tab=cyber → 資安股
+    with t_all[-1]:                                                      # v3.34 資安股地圖
+        st.markdown(cyber_html(), unsafe_allow_html=True)
     tabs = list(t_all[1:])                                               # v3.30 先畫輕的分頁（全景圖），即時、熱力圖最後畫 → 不會一直空白
     heat_tab = tabs[1]
     tabs = [tabs[0], *tabs[2:]]
@@ -8195,12 +8220,16 @@ def home_live_strip():
     body()                                                              # v3.31「現在最值得買」改由下方儀表板呈現
 
 
-HUB = [("每天用", [("picks", "📋 今日選股", "明天開盤要買／賣／續抱什麼（短、中、長線）；收盤後 15:13 起"),
+HUB = [("每天用", [("daily", "📰 開盤報", "開盤前 5 分鐘讀完：今日態度、三個觀盤重點、族群天氣、路線圖；週一版在美股週五收盤後出刊"),
+                  ("flash", "⚡ 即時快訊", "指數 10 分鐘急漲急跌就提醒：可能原因（聯準會、川普、地緣、半導體）與空手觀望／加碼／減碼"),
+                  ("picks", "📋 今日選股", "明天開盤要買／賣／續抱什麼（短、中、長線）；收盤後 15:13 起"),
+                  ("alloc", "💵 我有 X 元怎麼買", "個股＋ETF 綜合推薦順序、比重與零股股數（依模型全面體檢選出的推薦組合）"),
                   ("live", "⏱️ 盤中監控", "即時價（每 15 秒）、能不能進場、價位提醒；9:00–13:30"),
                   ("stock", "🔍 個股診斷", "任一台股的評分、K 線、買進區與警戒價")]),
        ("📊 市場", [("insight", "🎛️ 盤勢儀表板", "盤前日報、📰 消息衝擊、燈號、急跌應變"),
                    ("market", "📈 大盤", "加權指數分時與 K 線、成交金額、法人與融資"),
                    ("chain", "🗺️ 產業鏈地圖", "細族群即時強弱、熱力圖、上下游、題材"),
+                   ("chain?tab=cyber", "🛡️ 資安股地圖", "資安是不是顯學、分類、台股 20 檔與模型排名、和世界級公司的距離"),
                    ("insight?tab=link", "🔗 台美即時連動", "美股夜盤（台北 10:00 起）× 台股族群：預期 vs 實際、消息→股價換算器"),
                    ("world", "🌏 國際盤", "費半、那指期、台積電 ADR、日韓、匯率"),
                    ("us", "🗽 美股選股", "美股 ETF 推薦順序、盤前／即時名單")]),
@@ -8208,7 +8237,7 @@ HUB = [("每天用", [("picks", "📋 今日選股", "明天開盤要買／賣�
                        ("etf?tab=calendar", "📅 ETF 配息日曆", "確切除息日與金額、頻率變更、下一次除息、剛除息該不該買"),
                        ("etf?tab=holdings", "🔎 ETF 成分股", "持股與比重、組合穿透（實際買到哪些股票、重疊多少）"),
                        ("alloc", "⚖️ 資金配置", "ETF 核心＋個股衛星的比例")]),
-       ("🧪 研究與說明", [("validate", "🧪 模型驗證", "名單版本、證據等級、成本壓力、統計檢定"),
+       ("🧪 研究與說明", [("validate", "🩺 模型驗證・全面體檢", "模型 vs 0050 vs 台積電一檔、推薦組合、內部稽核、統計檢定"),
                        ("guide", "📖 操作指南", "使用說明"), ("lab", "🔬 研究室", "研究方法與完整驗證")])]
 
 
@@ -8222,9 +8251,685 @@ def hub_html() -> str:
     return "".join(out)
 
 
+# ================================================================== v3.33 顯示設定、即時快訊、開盤報（docs/v3.33_notes.md）
+from kosto import art as ART  # noqa: E402
+from kosto import events as EVT  # noqa: E402
+from kosto import flash as FL  # noqa: E402
+from kosto import paper as PP  # noqa: E402
+
+PREF_DEFAULT = {"fs": "標準", "density": "舒適", "width": "標準", "fwin": 10, "fsens": "標準", "fbar": "一直顯示", "paper": "米白紙本"}
+PREF_OPTS = {"fs": ["小", "標準", "大", "特大"], "density": ["舒適", "精簡"], "width": ["窄", "標準", "寬"], "fwin": [5, 10, 15, 30],
+             "fsens": list(FL.SENS), "fbar": ["一直顯示", "只在有快訊時"], "paper": ["米白紙本", "夜間版"]}
+
+
+def paper_night() -> bool:
+    """開盤報的紙張：預設米白紙本（暗色主題下像一份放在桌上的報紙），可改夜間版。"""
+    return prefs().get("paper") == "夜間版"
+FS_ZOOM = {"小": 0.92, "標準": 1.0, "大": 1.1, "特大": 1.22}
+
+
+def prefs() -> dict:
+    """顯示設定：這次瀏覽（session）＞瀏覽器 cookie（記住一年）＞預設。"""
+    import json
+    from urllib.parse import unquote
+    p = dict(PREF_DEFAULT)
+    try:
+        ck = st.context.cookies.get("kq_prefs", "") or ""
+        if ck:
+            p.update({k: v for k, v in json.loads(unquote(ck)).items() if k in PREF_OPTS and v in PREF_OPTS[k]})
+    except Exception:  # noqa: BLE001
+        pass
+    p.update({k: v for k, v in (st.session_state.get("kq_prefs") or {}).items() if k in PREF_OPTS and v in PREF_OPTS[k]})
+    return p
+
+
+def save_prefs(p: dict):
+    import json
+    from urllib.parse import quote
+
+    import streamlit.components.v1 as components
+    st.session_state["kq_prefs"] = dict(p)
+    v = quote(json.dumps(p, ensure_ascii=False))
+    ck = f"kq_prefs={v}; path=/; max-age=31536000; SameSite=Lax"
+    components.html(f"<script>try{{document.cookie='{ck}';}}catch(e){{}}try{{parent.document.cookie='{ck}';}}catch(e){{}}</script>", height=0)
+
+
+def prefs_css(p: dict) -> str:
+    z = FS_ZOOM.get(p["fs"], 1.0)
+    css = "<style>"
+    if z != 1.0:
+        css += (f"[data-testid='stMarkdownContainer'] {{ zoom:{z}; }} "
+                f"[data-testid='stWidgetLabel'] p, .stButton button p, [data-testid='stExpander'] summary p, [data-baseweb='tab'] p {{ font-size:{z:.2f}em !important; }}")
+    if p["density"] == "精簡":
+        css += (".block-container { padding-top:2.6rem !important; } .kq-panel, .kq-box, .kq-kpi, .kq-card { padding:8px 10px !important; } "
+                ".kq-h { margin:14px 0 6px !important; } [data-testid='stVerticalBlock'] { gap:.6rem !important; }")
+    css += {"窄": ".block-container { max-width:1120px !important; }", "寬": ".block-container { max-width:none !important; }"}.get(p["width"], "")
+    return css + "</style>"
+
+
+def prefs_popover():
+    """⚙️ 顯示設定：字級、版面密度、版寬、快訊時間窗與敏感度、快訊列（記在瀏覽器）。"""
+    p = prefs()
+    with st.popover("⚙️ 顯示設定", width="content"):
+        st.markdown("<div class='kq-muted'>依裝置自動調整版面（手機一欄、平板兩欄、電腦三欄）；這裡可以再依習慣微調，會記在這個瀏覽器。</div>",
+                    unsafe_allow_html=True)
+        q = dict(p)
+        q["fs"] = st.segmented_control("字級", PREF_OPTS["fs"], default=p["fs"], key="pf_fs") or p["fs"]
+        q["density"] = st.segmented_control("版面密度", PREF_OPTS["density"], default=p["density"], key="pf_den") or p["density"]
+        q["width"] = st.segmented_control("版面寬度（電腦）", PREF_OPTS["width"], default=p["width"], key="pf_w") or p["width"]
+        q["fwin"] = st.segmented_control("快訊時間窗（分鐘）", PREF_OPTS["fwin"], default=p["fwin"], key="pf_fw") or p["fwin"]
+        q["fsens"] = st.segmented_control("快訊敏感度", PREF_OPTS["fsens"], default=p["fsens"], key="pf_fs2",
+                                          help="標準：指數 10 分鐘 1%＝警示、2%＝重大；敏感＝門檻 ×0.7；只看大事＝×1.5") or p["fsens"]
+        q["fbar"] = st.segmented_control("頁首快訊列", PREF_OPTS["fbar"], default=p["fbar"], key="pf_fb") or p["fbar"]
+        q["paper"] = st.segmented_control("開盤報紙張", PREF_OPTS["paper"], default=p["paper"], key="pf_pp") or p["paper"]
+        st.caption("亮色／暗色主題：右上角 ⋮ → Settings → Theme（由 Streamlit 控制）。")
+        if q != p:
+            save_prefs(q)
+            st.rerun()
+
+
+def flash_slot(sec: int = 30) -> str:
+    n = now_tw()
+    return f"{n:%Y%m%d%H%M}{n.second // sec}"
+
+
+@st.cache_data(ttl=25, show_spinner=False, max_entries=4)
+def flash_data(slot: str) -> dict:
+    """12 個指標的 1 分 K（Yahoo，含盤前盤後與期貨近 23 小時）；全站共用、每 30 秒一個快取槽。"""
+    try:
+        return FL.fetch_all(timeout=3.5)
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+@st.cache_resource(show_spinner=False)
+def flash_log() -> FL.AlertLog:
+    return FL.AlertLog()
+
+
+@st.cache_data(ttl=240, show_spinner=False, max_entries=6)
+def flash_news(slot: str) -> list:
+    try:
+        return FL.fetch_news(hours=3)
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def flash_live_now(now=None) -> bool:
+    """美股期貨／夜盤或台股有在交易：台北週六 06:00 到週一 07:00 之外都算（快訊列每 30 秒更新）。"""
+    n = now or now_tw()
+    wd, hm = n.weekday(), n.hour * 60 + n.minute
+    return not (wd == 6 or (wd == 5 and hm >= 6 * 60) or (wd == 0 and hm < 7 * 60))
+
+
+def flash_groups(key: str) -> list:
+    drv = {"NQF": "IXIC", "ESF": "IXIC", "YMF": "IXIC", "SOXX": "SOX", "NVDA": "NVDA", "TSM": "TSM"}.get(key)
+    if not drv:
+        return []
+    try:
+        t = xm_trans(BID)
+        t = t[(t["driver"] == drv) & (t["b_day"] > 0)].sort_values("c_day", ascending=False).head(4)
+        return [xm_group_name(g) for g in t["group"]]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def flash_ctx(al: list) -> dict:
+    ph = market_phase()
+    reg, tone, m4 = "normal", "amber", {}
+    try:
+        rep = morning_now()
+        reg = ((rep.get("analysis") or {}).get("regime") or ["normal"])[0]
+        m4 = ((rep.get("link") or {}).get("m4")) or ((RES or {}).get("morning_model") or {}).get("m4") or {}
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        _, _, sto = insight_frame(BID)
+        tone = (sto or {}).get("tone", "amber")
+    except Exception:  # noqa: BLE001
+        pass
+    main = FL.main_alert(al) if al else None
+    nxt = "下一個交易日 09:00"
+    try:
+        from kosto import morning as M
+        d = M.report_date(now_tw())
+        nxt = f"{d:%m/%d}（{'一二三四五六日'[d.weekday()]}）09:00"
+    except Exception:  # noqa: BLE001
+        pass
+    return {"phase": ph, "regime": reg, "tone": tone, "m4": m4, "groups": flash_groups(main["key"]) if main else [], "next_open": nxt}
+
+
+def flash_state() -> dict:
+    """快訊的完整狀態：各指標掃描、達門檻的快訊、可能原因、怎麼做、觀盤重點。"""
+    p = prefs()
+    now = now_tw()
+    data = flash_data(flash_slot())
+    sc = FL.scan(data, int(p["fwin"]), FL.SENS.get(p["fsens"], 1.0), now)
+    al = FL.alerts(sc)
+    out = {"scan": sc, "alerts": al, "now": now, "prefs": p, "data": data, "near": EVT.near(now, 30, 90),
+           "next": EVT.next_event(now), "live": [k for k, v in sc.items() if not v["stale"]]}
+    if al:
+        news = flash_news(f"{now:%Y%m%d%H}{now.minute // 4}")
+        cs = FL.causes(sc, now, news, out["near"])
+        ctx = {**flash_ctx(al), "scan": sc, "now": now}
+        stc = FL.stance(al, ctx)
+        hd = FL.headline(al, cs)
+        flash_log().add(al, now, {"headline": hd, "stance": stc["zh"]})
+        out.update({"news": news, "causes": cs, "stance": stc, "headline": hd})
+    return out
+
+
+def flash_strip_html(fs: dict) -> str:
+    """頁首下方的快訊列：有快訊＝醒目色帶（等級、標題、可能原因、怎麼做）；沒有＝監看中＋主要指標＋下一個大事。"""
+    al = fs.get("alerts") or []
+    if al:
+        a = FL.main_alert(al)
+        stc = fs.get("stance") or {}
+        lv = a["level"]
+        return (f"<a class='kq-flash lv{lv}' href='./flash' target='_self'><span class='fb'>{ART.icon('bolt', 16, 'currentColor', 2.4)}"
+                f"{FL.LEVEL_ZH[lv]}快訊</span><span class='ft'>{fs['now']:%H:%M}</span><b class='fh'>{ui.esc(fs.get('headline', ''))}</b>"
+                f"<span class='fa' style='--c:{stc.get('color', '#4e9cf5')}'>{ui.esc(stc.get('zh', ''))}</span><span class='fm'>看原因與怎麼做 →</span></a>")
+    if fs["prefs"].get("fbar") == "只在有快訊時":
+        return ""
+    sc = fs.get("scan") or {}
+    live = [k for k in ("NQF", "TWII", "SOXX", "NVDA", "TSM", "VIX", "TNX") if k in sc and not sc[k]["stale"]][:4]
+    w = int(fs["prefs"].get("fwin", 10))
+    items = "".join(f"<span class='fi'>{ui.esc(FL.ZH[k])}<b class='{'u' if sc[k]['move'] > 0 else 'd' if sc[k]['move'] < 0 else ''}'>{FL.fmt_move(sc[k])}</b></span>"
+                    for k in live)
+    nx = fs.get("next")
+    nxt = f"<span class='fn'>下一個大事：{ui.esc(EVT.when_text(nx['t'], fs['now']))} {ui.esc(nx['name'])}</span>" if nx else ""
+    state = (f"<span class='fb'><i class='pulse'></i>快訊監看中</span><span class='fw'>{w} 分鐘漲跌</span>{items}" if live else
+             "<span class='fb'><i class='pulse off'></i>市場休息中</span><span class='fw'>美股期貨週一 07:00（台北）恢復交易</span>")
+    return f"<a class='kq-flash calm' href='./flash' target='_self'>{state}{nxt}</a>"
+
+
+def flash_header():
+    """快訊列（每 30 秒自動更新，只重畫這一列）＋顯示設定。"""
+    c1, c2 = st.columns([12, 1.6], vertical_alignment="center")
+    with c1:
+        @st.fragment(run_every=30 if flash_live_now() else None)
+        def strip():
+            try:
+                st.markdown(flash_strip_html(flash_state()), unsafe_allow_html=True)
+            except Exception:  # noqa: BLE001
+                pass
+        strip()
+    with c2:
+        prefs_popover()
+
+
+# ------------------------------------------------------------------ ⚡ 即時快訊頁
+def flash_chart(d: dict, a: dict, minutes: int = 90):
+    """最近 90 分鐘的 1 分 K 走勢；時間窗以色塊標出（紅漲綠跌）。"""
+    import plotly.graph_objects as go
+    s = d["s"]
+    s = s[s.index >= s.index[-1] - pd.Timedelta(minutes=minutes)]
+    up = a["move"] >= 0
+    col = ui.UP if up else ui.DOWN
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=s.index, y=s.values, mode="lines", line=dict(color=col, width=2.2), fill="tozeroy",
+                             fillcolor="rgba(240,70,75,.08)" if up else "rgba(22,163,95,.08)", hovertemplate="%{x|%H:%M}　%{y:,.2f}<extra></extra>"))
+    fig.add_vrect(x0=a["t0"], x1=a["t1"], fillcolor=col, opacity=0.10, line_width=0)
+    fig.add_hline(y=a["base"], line=dict(color="#94a3b8", width=1, dash="dot"))
+    lo, hi = float(s.min()), float(s.max())
+    pad = (hi - lo) * 0.15 or abs(hi) * 0.002
+    BG = "#0f1726" if DARK else "#ffffff"
+    fig.update_layout(height=230, margin=dict(l=8, r=40, t=8, b=24), paper_bgcolor=BG, plot_bgcolor=BG, showlegend=False,
+                      yaxis=dict(range=[lo - pad, hi + pad], side="right", gridcolor="rgba(148,163,184,.18)"),
+                      xaxis=dict(showgrid=False, tickformat="%H:%M"))
+    return fig
+
+
+def flash_tiles_html(fs: dict) -> str:
+    sc, data = fs["scan"], fs["data"]
+    out = []
+    for k, _, zh, kd, dg in FL.INSTR:
+        v = sc.get(k)
+        d = data.get(k)
+        if not v or not d:
+            out.append(f"<div class='kq-ftile na'><div class='n'>{ui.esc(zh)}</div><div class='v'>–</div><div class='s'>沒有資料</div></div>")
+            continue
+        th = v["thr"]
+        frac = min(abs(v["move"]) / th[2], 1.0) * 100
+        lvc = FL.LEVEL_COL[v["level"]]
+        last = v["last"]
+        px = f"{last:,.{dg}f}" + ("%" if kd == "yield" else "")
+        tail = d["s"][d["s"].index >= d["s"].index[-1] - pd.Timedelta(minutes=120)].tolist()
+        out.append(f"<div class='kq-ftile lv{v['level']}{' stale' if v['stale'] else ''}' style='--lc:{lvc}'>"
+                   f"<div class='n'>{ui.esc(zh)}<span>{'休市' if v['stale'] else v['level_zh']}</span></div>"
+                   f"<div class='v'>{px}</div><div class='m'><b class='{'u' if v['move'] > 0 else 'd' if v['move'] < 0 else ''}'>{FL.fmt_move(v)}</b>"
+                   f"<small>{int(v['window'])} 分｜今日 {FL.fmt_day(v)}</small></div>"
+                   f"<div class='meter'><i style='width:{frac:.0f}%'></i><em style='left:{th[0] / th[2] * 100:.0f}%'></em><em style='left:{th[1] / th[2] * 100:.0f}%'></em></div>"
+                   f"{ui.spark(tail, w=200, h=30, fluid=True)}</div>")
+    return "<div class='kq-ftiles'>" + "".join(out) + "</div>"
+
+
+def flash_detail_html(fs: dict) -> str:
+    al, cs, stc = fs["alerts"], fs.get("causes") or [], fs.get("stance") or {}
+    a = FL.main_alert(al)
+    lv = a["level"]
+    others = "".join(f"<span class='kq-chip'>{ui.esc(x['zh'])} {FL.fmt_move(x)}（{FL.LEVEL_ZH[x['level']]}）</span>" for x in al if x is not a)
+    cause_html = ""
+    for k, c in enumerate(cs):
+        nw = "".join(f"<li><a href='{ui.esc(x['link'])}' target='_blank' rel='noopener'>{ui.esc(x['title'])}</a>"
+                     f"<span class='kq-sub'>　{ui.esc(x.get('source') or '')} {x['time']:%H:%M}</span></li>" if x.get("time") is not None else ""
+                     for x in c.get("news") or [])
+        cause_html += (f"<div class='kq-cause'><div class='h'><b>{k + 1}</b><span class='c conf{c['conf']}'>{c['conf']}</span>{ui.esc(c['zh'])}</div>"
+                       f"<div class='kq-muted'>{ui.esc(c['why'])}</div>" + (f"<ul>{nw}</ul>" if nw else "") + "</div>")
+    if not cause_html:
+        cause_html = "<div class='kq-muted'>跨資產沒有明顯指紋、附近也沒有排定的數據：看下方同時段新聞，或等 10～30 分鐘新聞跟上。</div>"
+    nxt = "".join(f"<li>{ui.esc(x)}</li>" for x in stc.get("next") or [])
+    return (f"<div class='kq-falert lv{lv}'><div class='top'><span class='badge'>{ART.icon('bolt', 18, 'currentColor', 2.4)}{FL.LEVEL_ZH[lv]}快訊</span>"
+            f"<span class='t'>{now_tw():%m/%d %H:%M}</span></div><div class='big'><span class='nm'>{ui.esc(a['zh'])}</span>"
+            f"<b class='{'u' if a['move'] > 0 else 'd'}'>{FL.fmt_move(a)}</b><span class='w'>最近 {int(a['window'])} 分鐘｜今日 {FL.fmt_day(a)}｜"
+            f"收復 {a.get('rec', 0):.0%}</span></div>" + (f"<div class='oth'>同時：{others}</div>" if others else "") + "</div>"
+            f"<div class='kq-fgrid'><div class='kq-box'><h5>{ART.icon('radar', 18)}可能原因 <small>只是推測：跨資產指紋＋行事曆＋同時段新聞</small></h5>{cause_html}</div>"
+            f"<div class='kq-box kq-fact-box'><h5>{ART.icon('compass', 18)}接下來怎麼做 <small>{ui.evidence('ref')} 規則參考，未回測</small></h5>"
+            f"<div class='kq-fstance'>{ART.stamp(stc.get('zh', ''), stc.get('color', '#4e9cf5'), '快訊建議', 112)}<div><b>{ui.esc(stc.get('why', ''))}</b>"
+            f"<p>{ui.esc(stc.get('short', ''))}</p><p>{ui.esc(stc.get('long', ''))}</p></div></div>"
+            f"<div class='kq-fnext'><b>接下來觀盤重點</b><ol>{nxt}</ol></div></div></div>")
+
+
+def page_flash():
+    header()
+    st.markdown(ui.section("⚡ 即時快訊", "美股幾乎 23 小時交易：指數、期貨、半導體、VIX、殖利率、美元、黃金、原油，任何一個短時間急漲急跌就提醒，"
+                           "並推測可能原因與接下來怎麼做（每 30 秒更新）"), unsafe_allow_html=True)
+    p = prefs()
+    c1, c2, c3 = st.columns([1.2, 1.4, 2])
+    w = c1.segmented_control("時間窗", PREF_OPTS["fwin"], default=int(p["fwin"]), format_func=lambda x: f"{x} 分", key="fl_w") or int(p["fwin"])
+    s = c2.segmented_control("敏感度", PREF_OPTS["fsens"], default=p["fsens"], key="fl_s") or p["fsens"]
+    c3.markdown(f"<div class='kq-muted' style='margin-top:26px'>指數門檻（{w} 分鐘）：注意 {FL.thresholds('index', w, FL.SENS[s])[0] * 100:.1f}%｜"
+                f"警示 {FL.thresholds('index', w, FL.SENS[s])[1] * 100:.1f}%｜重大 {FL.thresholds('index', w, FL.SENS[s])[2] * 100:.1f}%</div>", unsafe_allow_html=True)
+    if w != p["fwin"] or s != p["fsens"]:
+        save_prefs({**p, "fwin": w, "fsens": s})
+
+    @st.fragment(run_every=30 if flash_live_now() else None)
+    def body():
+        fs = flash_state()
+        if fs["alerts"]:
+            st.markdown(flash_detail_html(fs), unsafe_allow_html=True)
+            a = FL.main_alert(fs["alerts"])
+            if a["key"] in fs["data"]:
+                st.plotly_chart(flash_chart(fs["data"][a["key"]], a), width="stretch", theme=None, key="fl_chart",
+                                config={"displaylogo": False, "displayModeBar": False})
+        else:
+            nx = fs.get("next")
+            calm = ("目前沒有指標超過門檻" if fs["live"] else "市場休息中（週末）") + "：照原本的名單與計畫執行。"
+            st.markdown(f"<div class='kq-fcalm'>{ART.weather_icon('sunny' if fs['live'] else 'cloudy', 56)}<div><b>{calm}</b>"
+                        f"<div class='kq-muted'>每 30 秒檢查一次；超過門檻時，這裡和每一頁上方的快訊列都會變色，並列出可能原因與建議。"
+                        + (f"下一個重大事件：<b>{ui.esc(EVT.when_text(nx['t'], fs['now']))} {ui.esc(nx['name'])}</b>（{ui.esc(nx['why'])}）。" if nx else "")
+                        + "</div></div></div>", unsafe_allow_html=True)
+        st.markdown(ui.section("監看中的 12 個指標", f"最近 {int(fs['prefs']['fwin'])} 分鐘漲跌、今日漲跌、門檻刻度（注意｜警示｜重大）、近 2 小時走勢"),
+                    unsafe_allow_html=True)
+        st.markdown(flash_tiles_html(fs), unsafe_allow_html=True)
+        log = flash_log().recent(fs["now"])
+        if log:
+            items = "".join(
+                f"<div class='kq-flog' style='--lc:{FL.LEVEL_COL[r['level']]}'><span class='t'>{pd.Timestamp(r['time']).tz_convert('Asia/Taipei'):%m/%d %H:%M}</span>"
+                f"<span class='lv'>{FL.LEVEL_ZH[r['level']]}</span><b>{ui.esc(r['zh'])} {FL.fmt_move(r)}<small>／{int(r['window'])} 分</small></b>"
+                f"<span class='st'>{ui.esc(r.get('stance', ''))}</span><span class='h'>{ui.esc(r.get('headline', ''))}</span></div>" for r in log[:30])
+            st.markdown(ui.section("今天的快訊紀錄", "同一指標同方向：等級升高或間隔 30 分鐘以上才再記一筆"), unsafe_allow_html=True)
+            st.markdown(f"<div class='kq-flogs'>{items}</div>", unsafe_allow_html=True)
+    body()
+    now = now_tw()
+    st.markdown(ui.section("今天的路線圖與接下來的大事", "台北時間；聯準會、CPI、非農等官方公布時間（來源見最下方）"), unsafe_allow_html=True)
+    st.markdown(f"<div class='kp{' night' if paper_night() else ''} kp-lite'>" + PP.route_block({"date": str(now.date())}, now)
+                + "<section class='kp-grid2'>" + PP.cal_block(now, 10, "未來 10 天行事曆") + PP.cal_block(now + pd.Timedelta(days=10), 21, "再之後 3 週")
+                + "</section></div>", unsafe_allow_html=True)
+    with st.expander("門檻怎麼定、可能原因怎麼推測、限制（點開）"):
+        rows = [[ui.esc(zh), {"index": "指數／期貨", "stock": "個股", "vix": "VIX", "yield": "殖利率", "fx": "美元", "gold": "黃金", "oil": "原油"}[kd]]
+                + [(f"{x:.0f}bp" if kd == "yield" else f"{x * 100:.1f}%") for x in FL.thresholds(kd, int(p["fwin"]), FL.SENS[p["fsens"]])]
+                for _, _, zh, kd, _ in FL.INSTR]
+        st.markdown(ui.table(["指標", "性質", "注意", "警示", "重大"], rows, left=(0, 1)), unsafe_allow_html=True)
+        st.markdown(ui.bullets([
+            "門檻：指數 10 分鐘 1%＝警示、2%＝重大（你提的 1～2%）；時間窗越長門檻越高（約 √時間）；敏感度 ×0.7／×1／×1.5。",
+            "可能原因＝三種線索加分：①跨資產指紋（例如股跌＋殖利率升＋美元強＝偏鷹；股跌＋VIX 升＋黃金漲＝避險；半導體跌得比大盤多很多＝產業消息）；"
+            "②行事曆（CPI、非農、聯準會在前後 90 分鐘內）；③同時段新聞標題的關鍵字（川普／關稅、聯準會、地緣政治、半導體、能源）。",
+            "<b>只是推測</b>：價格常比新聞早幾分鐘反應；新聞和價格同時段不代表因果。重大決定前請看原始新聞。",
+            "建議規則（空手觀望、分批加碼、減碼避險、續抱不追高）是參考、未回測：1 分 K 只有近幾週資料，無法做長期檢驗；"
+            "引用的「開低不殺、開高不追」來自盤前日報已回測的統計。",
+            "資料：Yahoo Finance 1 分 K（期貨近 23 小時、個股含盤前盤後）；Yahoo 若沒有夜盤成交，個股會顯示休市，期貨仍有。"]), unsafe_allow_html=True)
+        st.markdown("<div class='kq-muted'>行事曆來源：" + "、".join(f"<a href='{u}' target='_blank' rel='noopener'>{ui.esc(n)}</a>" for n, u in EVT.SOURCES)
+                    + "</div>", unsafe_allow_html=True)
+
+
+# ------------------------------------------------------------------ 📰 開盤報
+def daily_report(auto: bool = True) -> dict:
+    """今天（或週一版）的開盤報：GitHub 排程那份 → 本次瀏覽產生的那份 → 都沒有且已過美股收盤 → 自動產生一次。"""
+    from kosto import morning as M
+    rep = morning_now()
+    now = now_tw()
+    day = str(M.report_date(now).date())
+    if rep.get("date") == day or not auto:
+        return rep
+    hm = now.hour * 60 + now.minute
+    after_us_close = hm >= 5 * 60 + 5 or now.weekday() >= 5               # 美股收盤（台北清晨 04:00～05:00）之後
+    key = f"kq_daily_auto_{day}"
+    if after_us_close and not st.session_state.get(key):
+        st.session_state[key] = True
+        with st.spinner("開盤報還沒出刊：正在用最新的美股收盤、期貨、ADR 與新聞即時產生（約 20～40 秒）…"):
+            try:
+                st.session_state["kq_morning_live"] = M.build((RES or {}).get("morning_model") or {}, M.fetch_live(now), RES or {}, now)
+            except Exception:  # noqa: BLE001
+                pass
+        rep = morning_now()
+    return rep
+
+
+def page_daily():
+    from kosto import morning as M
+    header()
+    now = now_tw()
+    rep = daily_report()
+    day = M.report_date(now)
+    weekly = M.edition(now) == "weekly"
+    c1, c2, c3 = st.columns([2.2, 1.3, 1.3], vertical_alignment="center")
+    c1.markdown(f"<div class='kq-muted'>{'週一版：美股週五收盤後（台北週六清晨）出刊，含上週回顧與下週觀盤重點' if weekly else '每個交易日台北 05:43 出刊（06:13、06:38 備援）'}；"
+                f"本頁對應 {day:%m/%d}（{'一二三四五六日'[day.weekday()]}）。</div>", unsafe_allow_html=True)
+    if c2.button("🔄 用最新資料重新產生", key="kq_daily_regen", help="抓最新的美股、期貨、ADR 與新聞（約 20～40 秒；只在這次瀏覽使用）"):
+        with st.spinner("抓取美股、期貨、ADR 與新聞…"):
+            st.session_state["kq_morning_live"] = M.build((RES or {}).get("morning_model") or {}, M.fetch_live(now), RES or {}, now)
+        rep = morning_now()
+    if rep:
+        c3.download_button("⬇️ 下載開盤報（HTML，可轉傳）", PP.document(rep, night=False).encode("utf-8"),
+                           file_name=f"KOSTO開盤報_{rep.get('date', '')}.html", mime="text/html", key="kq_daily_dl")
+        if not rep.get("picks"):                                         # 沒有研究結果檔時（本機、示範）用 App 目前的中線名單
+            try:
+                rep = {**rep, "picks": [{"ticker": p_["ticker"], "name": p_.get("name", ""), "kept": bool(p_.get("kept"))}
+                                        for p_ in (latest("mid").get("picks") or [])[:8]]}
+            except Exception:  # noqa: BLE001
+                pass
+        if rep.get("date") != str(day.date()):
+            st.info(f"{day:%m/%d} 的開盤報還沒出刊，以下是最近一份（{rep.get('date')}）。")
+        st.markdown(PP.paper_html(rep, night=paper_night(), now=now), unsafe_allow_html=True)
+        _, hist = morning_files()
+        with st.expander("完整原始數據（美股收盤、夜盤、權值股、新聞、開盤預估分級、族群與個股預估）"):
+            st.markdown(morning_html(rep, hist), unsafe_allow_html=True)
+    else:
+        st.info("還沒有任何開盤報：請按上方「用最新資料重新產生」，或到 GitHub Actions 執行「Kosto 盤前日報」。")
+
+
+def daily_teaser() -> str:
+    """總覽最上方的開盤報封面卡。"""
+    try:
+        rep = morning_now()
+        if not rep:
+            from kosto import morning as M
+            d = M.report_date(now_tw())
+            return PP.teaser_placeholder(night=paper_night(), when=f"{'週一版' if M.edition(now_tw()) == 'weekly' else '每日版'}・{d:%m/%d}")
+        return PP.teaser_html(rep, night=paper_night())
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+# ================================================================== v3.34 模型全面體檢、我有 X 元怎麼買、資安股地圖（docs/v3.34_protocol.md、v3.34_notes.md）
+from kosto import allocator as AL  # noqa: E402
+from kosto import checkup as CK  # noqa: E402
+from kosto import cyber as CY  # noqa: E402
+
+CK_NAMES = {"short": "短線模型", "mid": "中線模型", "long": "長線模型"}
+
+
+@st.cache_data(show_spinner="體檢：整理模型、0050、台積電的淨值（約 5～15 秒）…", max_entries=4)
+def checkup_data(bid) -> dict:
+    navs = tw_navs(bid)
+    if not navs or "mid" not in navs:
+        return {}
+    model = {h: v[0].dropna() for h, v in navs.items()}
+    bench = navs["mid"][1].dropna()
+    tk, j = CK.anchor(B)
+    tsmc = CK.stock_nav(B, j)
+    ex_r, w_a = CK.cap_index(B, 50, exclude=j)
+    ex = CK.nav_from_returns(ex_r)
+    start = CK.active_start(model["mid"]) or model["mid"].index[0]
+    cut = lambda s: (s[s.index >= start] / s[s.index >= start].iloc[0]) if len(s[s.index >= start]) else s   # noqa: E731
+    end = min(model["mid"].index[-1], bench.index[-1])
+    cands = CK.candidates({h: cut(v) for h, v in model.items()}, cut(bench), cut(tsmc))
+    ev = CK.evaluate(cands, cut(bench))
+    pick = CK.choose(ev)
+    pick["weights"] = CK.weights_of(pick["key"], model["mid"], bench)
+    series = {**{CK_NAMES[h]: cut(model[h]) for h in ("short", "mid", "long") if h in model},
+              "0050": cut(bench), f"{NAMES[j]}（{tk}）一檔": cut(tsmc), "0050 去掉台積電（前 50 大市值加權近似）": cut(ex)}
+    if "K2" in cands:
+        series["穩健型配置"] = cands["K2"]
+    if pick["key"] in cands and pick["key"] not in ("K1", "K2"):
+        series[f"推薦組合（{pick['key']}）"] = cands[pick["key"]]
+    wins = {k: CK.window_stats(v[v.index <= end]) for k, v in series.items()}
+    d = pd.DatetimeIndex(B.days)
+    attr = {k: CK.attribution(B, j, since=d[-1] - pd.Timedelta(days=n)) for k, n in (("1y", 365), ("3y", 365 * 3))}
+    roll = CK.rolling_excess(model["mid"], bench).dropna()
+    return {"series": series, "wins": wins, "cands": cands, "ev": ev, "pick": pick, "attr": attr, "roll": roll, "anchor": (tk, NAMES[j]),
+            "w_now": float(w_a.dropna().iloc[-1]) if w_a.notna().any() else np.nan, "start": str(start.date()), "end": str(end.date())}
+
+
+def checkup_pick() -> dict:
+    try:
+        return (checkup_data(BID) or {}).get("pick") or CK.choose(None)
+    except Exception:  # noqa: BLE001
+        return CK.choose(None)
+
+
+def checkup_section():
+    """🩺 模型全面體檢：模型、0050、台積電一檔、0050 去台積電；0050 報酬有多少來自台積電；8 種組合用預先寫好的規則選推薦組合。"""
+    from kosto.charts import nav_figure
+    st.markdown(ui.section("🩺 模型全面體檢（v3.34）", "最近 0050 比較好、模型是不是不行？是不是都買台積電就好？同一份資料一起比；"
+                           "組合調整用預先寫好的規則選（docs/v3.34_protocol.md）"), unsafe_allow_html=True)
+    cd = checkup_data(BID)
+    if not cd:
+        st.info("還沒有回測淨值（每日研究完成後就會出現）。")
+        return
+    w, series = cd["wins"], cd["series"]
+    tk, tn = cd["anchor"]
+    a1 = cd["attr"]["1y"]
+    mid_w, b_w = w.get("中線模型", {}), w.get("0050", {})
+    ts_name = f"{tn}（{tk}）一檔"
+    ts_w = w.get(ts_name, {})
+    ex_w = w.get("0050 去掉台積電（前 50 大市值加權近似）", {})
+    g = lambda d, k, f="ret": (d.get(k) or {}).get(f, np.nan)        # noqa: E731
+    pick = cd["pick"]
+    st.markdown("<div class='kq-hgrid' style='margin-bottom:12px'>"
+                + ui.kpi("近 1 年：中線模型", ui.pct(g(mid_w, "1y"), 1), f"最大回撤 {ui.pct(g(mid_w, '1y', 'mdd'), 1)}", "#4e9cf5")
+                + ui.kpi("近 1 年：0050", ui.pct(g(b_w, "1y"), 1), f"最大回撤 {ui.pct(g(b_w, '1y', 'mdd'), 1)}", "#d4a72c")
+                + ui.kpi(f"近 1 年：{tn}一檔", ui.pct(g(ts_w, "1y"), 1), f"最大回撤 {ui.pct(g(ts_w, '1y', 'mdd'), 1)}", "#e5484d")
+                + ui.kpi("推薦組合（規則選出）", f"{pick['key']}", ui.esc(pick["zh"]), "#16a35f" if pick.get("passed") else "#8a94a6")
+                + "</div>", unsafe_allow_html=True)
+    # 結論
+    lines = []
+    if ui.ok(a1.get("total")) and ui.ok(a1.get("anchor_share")):
+        sh = a1["anchor_share"]
+        head = "大半來自" if sh >= 0.5 else "有不少來自" if sh >= 0.3 else "主要不是來自"
+        lines.append(f"<b>0050 的報酬{head}{ui.esc(tn)}</b>：近一年 0050（前 50 大市值加權近似）{ui.pct(a1['total'], 1)}，其中約 "
+                     f"<b>{sh:.0%}</b> 是{ui.esc(tn)}貢獻（目前權重約 {a1['w_now']:.0%}）；其他 49 檔合計貢獻 {ui.pct(a1['rest'], 1)}。")
+    if ui.ok(g(mid_w, "1y")) and ui.ok(g(ex_w, "1y")):
+        gap_b, gap_ex = g(mid_w, "1y") - g(b_w, "1y"), g(mid_w, "1y") - g(ex_w, "1y")
+        lines.append(f"<b>模型落後的原因</b>：中線模型近一年比 0050 {'多' if gap_b >= 0 else '少'} {abs(gap_b) * 100:.1f} 個百分點；"
+                     f"但和「0050 去掉{ui.esc(tn)}」比，{'多' if gap_ex >= 0 else '少'} {abs(gap_ex) * 100:.1f} 個百分點"
+                     + ("——選股本身仍有優勢，落後主要是沒有像 0050 一樣重壓單一權值股。" if gap_ex >= 0 and gap_b < 0 else
+                        "——連扣掉權值股的部分也落後，代表最近的選股因子本身表現不佳，需要更長的觀察。" if gap_ex < 0 else "。"))
+    if ui.ok(g(ts_w, "3y")) and ui.ok(g(b_w, "3y")):
+        tn_ = ui.esc(tn)
+        lines.append(f"<b>只買{tn_}？</b>近 3 年{tn_}一檔 {ui.pct(g(ts_w, '3y'), 0)}（期間最大回撤 {ui.pct(g(ts_w, '3y', 'mdd'), 0)}），"
+                     f"0050 {ui.pct(g(b_w, '3y'), 0)}（{ui.pct(g(b_w, '3y', 'mdd'), 0)}）。0050 裡已經有約 {cd['w_now']:.0%} 是{tn_}，"
+                     f"全押一檔多賺或少賺的只是「另外 {1 - cd['w_now']:.0%}」的差額，代價是單一公司風險（地緣政治、景氣循環、客戶集中）全部自己扛"
+                     + ("；2026 年 2 月到 12 月初就是台積電落後 0050 的例子（外部統計：台積電 +29.5%、0050 +34.2%）。" if tk == "2330" else "。"))
+    lines.append(f"<b>調整</b>：{ui.esc(pick['why'])} 選股因子不變（要改因子必須經過每日研究的走勢前進檢驗）；"
+                 "改的是「組合怎麼配」——推薦組合會用在資金配置頁「我有 X 元怎麼買」。每次每日研究更新都會重算、規則不變。")
+    st.markdown("<div class='kq-panel'><h4>體檢結論（依最新資料自動產生）</h4>" + ui.bullets(lines) + "</div>", unsafe_allow_html=True)
+    # 各期間報酬
+    order = ["中線模型", "短線模型", "長線模型", "穩健型配置"] + [k for k in series if k.startswith("推薦組合")] + ["0050", ts_name, "0050 去掉台積電（前 50 大市值加權近似）"]
+    rows = []
+    for k in order:
+        if k not in w:
+            continue
+        cells = []
+        for wk, _, _ in CK.WINDOWS:
+            x = w[k].get(wk)
+            cells.append(f"{ui.pct(x['ret'], 1, color=True)}<span class='sub'><br>回撤 {ui.pct(x['mdd'], 0)}</span>" if x else "–")
+        rows.append([f"<b>{ui.esc(k)}</b>"] + cells)
+    st.markdown("<div class='kq-muted' style='margin:6px 0 4px'><b style='color:var(--strong)'>各期間報酬與期間內最大回撤</b>　"
+                f"資料 {cd['start']}～{cd['end']}（模型從走勢前進回測開始動的那天起）</div>", unsafe_allow_html=True)
+    st.markdown(ui.table(["", *[zh for _, zh, _ in CK.WINDOWS]], rows, left=(0,)), unsafe_allow_html=True)
+    c1, c2 = st.columns([1.5, 1])
+    with c1:
+        show = {k: series[k] for k in ["中線模型", "0050", ts_name] + [x for x in series if x.startswith("推薦組合")] if k in series}
+        cut = pd.Timestamp(cd["end"]) - pd.Timedelta(days=365 * 3)
+        show = {k: v[v.index >= cut] for k, v in show.items()}
+        st.plotly_chart(nav_figure(show, height=280, log=False, dark=DARK), width="stretch", theme=None, key="ck_nav",
+                        config={"displaylogo": False, "displayModeBar": False})
+    with c2:
+        import plotly.graph_objects as go
+        r = cd["roll"]
+        r = r[r.index >= pd.Timestamp(cd["end"]) - pd.Timedelta(days=365 * 3)]
+        fig = go.Figure(go.Bar(x=r.index, y=r.values * 100, marker_color=np.where(r.values >= 0, ui.UP, ui.DOWN), marker_line_width=0,
+                               hovertemplate="%{x|%Y-%m-%d}　%{y:+.1f}%<extra></extra>"))
+        BG = "#0f1726" if DARK else "#ffffff"
+        fig.update_layout(height=280, margin=dict(l=8, r=30, t=34, b=24), paper_bgcolor=BG, plot_bgcolor=BG, bargap=0,
+                          title=dict(text="中線模型 − 0050（滾動半年，%）", font=dict(size=12), x=0, xanchor="left"),
+                          yaxis=dict(side="right", gridcolor="rgba(148,163,184,.18)", ticksuffix="%"), xaxis=dict(showgrid=False))
+        st.plotly_chart(fig, width="stretch", theme=None, key="ck_roll", config={"displaylogo": False, "displayModeBar": False})
+    ev = cd["ev"]
+    if len(ev):
+        rows = []
+        for _, x in ev.iterrows():
+            mark = "✅" if x["pass"] and not x["ref_only"] else ("—" if x["ref_only"] else "✗")
+            star = " ⭐" if x["key"] == pick["key"] else ""
+            rows.append([f"<b>{x['key']}{star}</b> {ui.esc(x['zh'])}" + (" <span class='sub'>（只當參考）</span>" if x["ref_only"] else ""),
+                         ui.pct(x["cagr"], 1, color=True), ui.pct(x["mdd"], 1), ui.num(x["sharpe"]), ui.num(x["calmar"]),
+                         ui.pct(x["r1y"], 1, color=True), ui.pct(x["mdd1y"], 1), mark])
+        st.markdown("<div class='kq-muted' style='margin:10px 0 4px'><b style='color:var(--strong)'>組合調整候選（同一起點、每月再平衡）</b>　"
+                    f"0050 同期年化 {ui.pct(ev['bench_cagr'].iloc[0], 1)}、最大回撤 {ui.pct(ev['bench_mdd'].iloc[0], 1)}、近一年 {ui.pct(ev['b1y'].iloc[0], 1)}；"
+                    "過關＝年化不輸 0050、回撤不深超過 2 個百分點、近一年不落後超過 3 個百分點；過關者取 Calmar 最高</div>", unsafe_allow_html=True)
+        st.markdown(ui.table(["組合", "年化", "最大回撤", "Sharpe", "Calmar", "近一年", "近一年回撤", "過關"], rows, left=(0,)), unsafe_allow_html=True)
+    st.caption("回測含交易成本、每月再平衡；台積電一檔與 0050 去台積電用研究資料包的含息日報酬計算。過去表現不代表未來。")
+
+
+def _picks_for_mix(wts: dict) -> list[dict]:
+    """推薦組合的個股部分：各期間名單依名次權重 × 子帳戶比例合併。"""
+    agg = {}
+    tot = sum(v for k, v in wts.items() if k in HZ) or 0.0
+    for h in HZ:
+        if wts.get(h, 0) <= 0:
+            continue
+        picks = [p for p in latest(h).get("picks", []) if p["ticker"] in TIDX]
+        ws = planlib.stock_weights(len(picks), h, CFG0["horizons"][h].get("weighting"))
+        for k, (p, wt) in enumerate(zip(picks, ws)):
+            a = agg.setdefault(p["ticker"], {"w": 0.0, "src": [], "rank": 99})
+            a["w"] += wts[h] / tot * wt
+            a["src"].append(f"{HZ[h]}第 {k + 1} 名")
+            a["rank"] = min(a["rank"], k + 1)
+    out = []
+    for t, a in sorted(agg.items(), key=lambda kv: (-kv[1]["w"], kv[1]["rank"])):
+        j = TIDX[t]
+        out.append({"code": t, "name": NAMES[j], "price": last_close(j)[0], "w": a["w"], "why": "模型名單：" + "、".join(a["src"])})
+    return out
+
+
+def etf_price(code: str) -> float:
+    try:
+        cx = etf_ctx()
+        if cx is not None and code in cx["close"]:
+            return float(cx["close"][code])
+    except Exception:  # noqa: BLE001
+        pass
+    return np.nan
+
+
+def money_section():
+    """💵 我有 X 元，怎麼買？個股＋ETF 綜合推薦順序、比重與零股股數（依模型全面體檢選出的推薦組合）。"""
+    st.markdown(ui.section("💵 我有多少錢、怎麼買？（個股＋ETF 綜合推薦順序）", "依「模型全面體檢」用預先寫好的規則選出的推薦組合；股數用零股算、含手續費"),
+                unsafe_allow_html=True)
+    pick = checkup_pick()
+    c1, c2, c3, c4 = st.columns([1.2, 1.6, 1, 1])
+    amt = c1.number_input("投資金額（元）", min_value=10_000, max_value=100_000_000, value=100_000, step=10_000, key="mn_amt")
+    modes = {"推薦組合": None, "只買 ETF（0050）": {"0050": 1.0}, "保守：0050 七成＋模型三成": {"0050": 0.7, "mid": 0.3},
+             "積極：全部模型個股": {"mid": 1.0}}
+    mode = c2.segmented_control("方式", list(modes), default="推薦組合", key="mn_mode") or "推薦組合"
+    disc = c3.number_input("手續費折扣", min_value=0.1, max_value=1.0, value=0.6, step=0.05, key="mn_disc", help="例：6 折填 0.6")
+    minfee = c4.selectbox("最低手續費", [1, 20], index=0, key="mn_minfee", help="多數券商零股最低 1 元；整股多為 20 元，依你的券商")
+    wts = dict(modes[mode] or pick.get("weights") or CK.weights_of(CK.FALLBACK))
+    tk, j = CK.anchor(B)
+    mix = {"0050": wts.get("0050", 0.0), "TSMC": wts.get("TSMC", 0.0), "stocks": sum(v for k, v in wts.items() if k in HZ)}
+    stocks = _picks_for_mix(wts) if mix["stocks"] > 0 else []
+    if mix["TSMC"] > 0:
+        stocks = [s for s in stocks if s["code"] != tk]
+    core = {"code": "0050", "name": "元大台灣50", "price": etf_price("0050"), "why": "核心：大盤型 ETF，台積電約占六成；也可用同指數、費用較低的 006208"}
+    anc = {"code": tk, "name": NAMES[j], "price": last_close(j)[0], "why": "推薦組合的權值股部位"}
+    pl = AL.plan(float(amt), mix, core, anc, stocks, discount=float(disc), min_fee=float(minfee))
+    label = pick["zh"] if mode == "推薦組合" else mode
+    st.markdown(f"<div class='kq-muted' style='margin:4px 0 8px'>配置：<b style='color:var(--strong)'>{ui.esc(label)}</b>"
+                + (f"（{ui.esc(pick['key'])}；{ui.esc(pick['why'])}）" if mode == "推薦組合" else "") + "</div>", unsafe_allow_html=True)
+    cards = []
+    for r in pl["rows"]:
+        px = r["price"]
+        sh = (f"{r['lots']} 張＋{r['odd']} 股" if r["lots"] else f"{r['odd']} 股（零股）") if r["shares"] else ("依現價換算" if not ui.ok(px) else "金額不足 1 股")
+        role_c = {"核心 ETF": "#d4a72c", "權值股": "#e5484d", "模型個股": "#4e9cf5"}[r["role"]]
+        cards.append(f"<div class='kq-mrow' style='--rc:{role_c}'><span class='o'>{r['order']}</span><div class='n'><b>{ui.esc(r['code'])} {ui.esc(r['name'])}</b>"
+                     f"<span class='role'>{ui.esc(r['role'])}</span><small>{ui.esc(r['why'])}</small></div>"
+                     f"<div class='w'><i style='width:{min(r['w_target'], 1) * 100:.0f}%'></i><span>{r['w_target']:.0%}</span></div>"
+                     f"<div class='a'><b>{(r['cost'] if r['shares'] else r['budget']):,.0f} 元</b><small>{sh}"
+                     + (f"｜{ui.price(px)}" if ui.ok(px) else "") + (f"｜手續費 {r['fee']:,.0f}" if r["fee"] else "") + "</small></div></div>")
+    st.markdown("<div class='kq-mlist'>" + "".join(cards) + "</div>", unsafe_allow_html=True)
+    st.markdown(f"<div class='kq-muted' style='margin-top:6px'>合計手續費約 {pl['fee_total']:,.0f} 元（占 {pl['fee_drag']:.2%}）；剩餘現金 {pl['cash']:,.0f} 元。"
+                + (f"金額較小，名次較後的 {('、'.join(pl['dropped']))} 先不買（每檔至少 3,000 元，避免手續費比例太高），比例還給前面的名單股。" if pl["dropped"] else "")
+                + "參考價＝研究資料最後收盤；實際以成交價為準。ETF 參考價抓不到時只顯示金額。</div>", unsafe_allow_html=True)
+    cd = checkup_data(BID)
+    if cd:
+        w = cd["wins"]
+        tk2, tn = cd["anchor"]
+        opts = [("只買 0050", "0050"), (f"只買{tn}", f"{tn}（{tk2}）一檔"), ("穩健型配置", "穩健型配置")] + \
+               [(k, k) for k in w if k.startswith("推薦組合")]
+        rows = [[ui.esc(a)] + [ui.pct((w.get(b, {}).get(k) or {}).get("ret"), 1, color=True) + "<span class='sub'><br>回撤 "
+                               + ui.pct((w.get(b, {}).get(k) or {}).get("mdd"), 0) + "</span>" for k in ("1y", "3y", "all")]
+                for a, b in opts if b in w]
+        st.markdown("<div class='kq-muted' style='margin:10px 0 4px'><b style='color:var(--strong)'>個股還是 ETF？同樣的錢，過去會怎樣</b>（回測、含成本）</div>",
+                    unsafe_allow_html=True)
+        st.markdown(ui.table(["方式", "近 1 年", "近 3 年", "全期"], rows, left=(0,)), unsafe_allow_html=True)
+    st.markdown(ui.panel("怎麼看順序", ui.bullets([
+        "<b>先核心、再衛星</b>：先買 0050（或同指數、費用較低的 006208），再依名次買模型個股——核心決定你不會落後大盤太多，個股負責超額。",
+        "要不要個股，看「模型全面體檢」：模型有超額時推薦組合會多放個股，近半年輸 0050 時（自動調整核心 K7）會多放 0050。",
+        "台積電已占 0050 約六成；推薦組合沒有額外加台積電時，你仍透過 0050 持有。",
+        "錢少時不要硬分太多檔：每檔至少 3,000 元，手續費才不會吃掉報酬。可以每月定期定額 0050，個股每季再補。"])), unsafe_allow_html=True)
+
+
+def cyber_html() -> str:
+    """🛡️ 資安股地圖：顯學嗎？分類、台股標的（含模型排名）、和世界級公司的距離、怎麼參與。"""
+    h = ui.section("🛡️ 資安股：是不是顯學？台股有沒有世界級公司？", "資安分類、台股 20 檔（依公開揭露的資安營收占比）、模型排名、與 CrowdStrike／Palo Alto 的規模差距；2026-12 查證")
+    h += "<div class='kq-panel'><h4>結論</h4>" + ui.bullets(CY.VERDICT) + "</div>"
+    h += ui.table(["類別", "做什麼", "全球代表", "台股代表", "台股的位置"],
+                  [[f"<b>{ui.esc(a)}</b>", ui.esc(b), ui.esc(c), ui.esc(d), ui.esc(e)] for a, b, c, d, e in CY.CATS], left=(0, 1, 2, 3, 4))
+    rk = {}
+    try:
+        r = ranks(BID, "mid")
+        rk = {t: (float(x["pct"]), int(x["rank"]) if ui.ok(x["rank"]) else None) for t, x in r.iterrows()}
+    except Exception:  # noqa: BLE001
+        pass
+    pk = picks_all()
+    R = np.asarray(B.a["R"], float)
+    rows = []
+    for code, nm, cat, biz, share in CY.TW:
+        if code in TIDX:
+            j = TIDX[code]
+            r1 = float(np.prod(1 + np.nan_to_num(R[-250:, j])) - 1)
+            p, rnk = rk.get(code, (np.nan, None))
+            cell = f"<a href='./stock?s={code}' target='_self'><b>{code}</b> {ui.esc(nm)}</a>"
+            mdl = (f"前 {max(1 - p, 0.01):.0%}" if ui.ok(p) else "–") + (" ⭐名單" if code in pk else "")
+            rows.append([cell, ui.esc(cat), ui.esc(biz), ui.esc(share), mdl, ui.pct(r1, 0, color=True)])
+        else:
+            rows.append([f"<b>{code}</b> {ui.esc(nm)}", ui.esc(cat), ui.esc(biz), ui.esc(share), "不在研究範圍", "–"])
+    h += ("<div class='kq-muted' style='margin:12px 0 4px'><b style='color:var(--strong)'>台股資安相關 20 檔</b>　"
+          "資安營收占比＝公司公開揭露（數位時代 2026-12-04 整理）；模型＝中線排名在全市場的位置；近一年＝研究資料的含息報酬</div>")
+    h += ui.table(["公司", "類別", "資安業務", "資安營收占比", "模型（中線）", "近一年"], rows, left=(0, 1, 2, 3))
+    h += ("<div class='kq-muted' style='margin:12px 0 4px'><b style='color:var(--strong)'>數字與出處</b></div>"
+          + ui.table(["項目", "數字", "出處"], [[ui.esc(a), ui.esc(b), f"<a href='{u}' target='_blank' rel='noopener'>{ui.esc(c)}</a>" if u else ui.esc(c)]
+                                            for a, b, c, u in CY.FACTS], left=(0, 1, 2)))
+    h += "<div class='kq-muted'>題材不是模型因子：這裡不改變選股名單；僅供研究參考，非投資建議。</div>"
+    return h
+
+
 def page_home():
     from kosto import market as mklib
     header()
+    st.markdown(daily_teaser(), unsafe_allow_html=True)                 # v3.33 開盤報封面卡（最上方，點了看全文）
     home_live_strip()                                                  # v3.22 現在盤勢（盤中即時）
     home_dashboard()                                                   # v3.31 今日推薦儀表板（最推薦 5 檔、推薦地圖、族群熱度、台美連動）
     guide_box = st.expander("📘 第一次使用：照 ①→④ 的順序看（市場、資金怎麼分、台股買什麼、美股買什麼）", expanded=False)
@@ -8304,6 +9009,8 @@ def page_home():
 
 
 pages = {"": [st.Page(page_home, title="總覽", icon="🏠", url_path="home", default=True),          # v3.30 導覽分區：每天用的放最上層
+              st.Page(page_daily, title="開盤報", icon="📰", url_path="daily"),                     # v3.33 開盤報（每日版、週一版）
+              st.Page(page_flash, title="即時快訊", icon="⚡", url_path="flash"),                    # v3.33 重大即時快訊
               st.Page(page_picks, title="今日選股", icon="📋", url_path="picks"),
               st.Page(page_live, title="盤中監控", icon="⏱️", url_path="live"),
               st.Page(page_stock, title="個股診斷", icon="🔍", url_path="stock")],
@@ -8319,4 +9026,5 @@ pages = {"": [st.Page(page_home, title="總覽", icon="🏠", url_path="home", d
                        st.Page(page_lab, title="研究室", icon="🔬", url_path="lab")]}
 _nav = st.navigation(pages, position="top")
 CUR_PAGE = getattr(_nav, "url_path", "") or "home"
+st.markdown(prefs_css(prefs()), unsafe_allow_html=True)                # v3.33 顯示設定（字級、密度、版寬）
 _nav.run()

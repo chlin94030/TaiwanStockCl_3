@@ -111,8 +111,9 @@ def parse_rss(text: str, n: int = 8) -> list[dict]:
     return out[:n]
 
 
-def google_news(query: str, n: int = 8, days: int = 3, timeout: float = 5) -> list[dict]:
-    url = (f"https://news.google.com/rss/search?q={quote(query)}+when:{days}d&hl=zh-TW&gl=TW&ceid=TW:zh-Hant")
+def google_news(query: str, n: int = 8, days: int = 3, timeout: float = 5, hours: int | None = None) -> list[dict]:
+    when = f"{int(hours)}h" if hours else f"{days}d"                   # v3.33 快訊：最近幾小時
+    url = (f"https://news.google.com/rss/search?q={quote(query)}+when:{when}&hl=zh-TW&gl=TW&ceid=TW:zh-Hant")
     try:
         r = requests.get(url, headers=UA, timeout=timeout)
         r.raise_for_status()

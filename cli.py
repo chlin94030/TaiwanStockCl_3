@@ -598,7 +598,8 @@ def cmd_morning(a, cfg):
     if a.prev and Path(a.prev).is_file() and not a.force:
         try:
             old = json.loads(Path(a.prev).read_text(encoding="utf-8"))
-            if old.get("date") == day and old.get("status") == "complete":
+            same_run_day = str(old.get("generated_at", ""))[:10] == str(now.date())        # v3.33：週六的週一版不會擋掉週一清晨的更新
+            if old.get("date") == day and old.get("status") == "complete" and same_run_day:
                 log(f"{day} 的盤前日報已完成（{old.get('generated_at', '')[:16]}），略過；要重做請加 --force")
                 return
         except Exception:  # noqa: BLE001

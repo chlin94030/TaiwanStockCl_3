@@ -972,3 +972,29 @@ v1.9 改為每個交易日 **21:40 一次更新全部**（融資融券約 21:00�
   （模型驗證頁最上方，可切最近 3 年／最近 1 年）；`rank_card` 名次徽章。
 * `scripts/us_research.py --audit` → `artifacts/us_audit.json`（App 參考名單模型 vs SPY，最近 3 年＋2004～2021）；`us_audit_workflow_COPY.txt`（每週六）。
 * 測試：`tests/test_v332.py`（D+O 定義、偵測有／無超額、NW／自助法／BH、資料檢查、基準防護、同業只用已上市、走勢前進只用到期資料、全資料包截斷不偷看）。
+
+## v3.33 即時快訊＋開盤報週一版＋設計改版（docs/v3.33_notes.md；模型不變）
+* `kosto/events.py`：`FOMC`／`FOMC_STRATEGY`／`CPI`／`NFP`／`US_CLOSED`／`US_EARLY`（美東時間 → 台北，zoneinfo 處理夏令）、`all_events`、`upcoming`、`between`、
+  `near`（事件前 10～後 90 分鐘）、`next_event`、`when_text`、`us_session`（夜盤 21:00 ET 起、盤前、開盤、收盤）、`daily_route`（一日路線圖）、`SOURCES`。
+* `kosto/flash.py`：`INSTR`（12 指標）、`THR`／`thresholds`（10 分鐘基準、√時間、敏感度）、`parse`／`fetch`／`fetch_all`（Yahoo 1 分 K，含盤前盤後）、
+  `window_move`（move、hi／lo、rec＝收復比例、stale＝休市）、`level_of`、`scan`、`alerts`、`causes`（跨資產指紋＋行事曆＋新聞關鍵字）、`tag_news`、`fetch_news`、
+  `main_alert`（大盤優先）、`stance`（watch／trim／add／hold_up／hold）、`watch_points`、`AlertLog`（同指標同方向：升級或間隔 30 分鐘才再記）、`headline`。
+* `kosto/morning.py`：`edition`（週六、週日、週一清晨＝weekly）、`picks_of`、`stance`、`focus_points`、`facts`、`week_review`（近 5 日；殖利率用 bp）、`week_ahead`、
+  `week_focus`；`taiex_trend` 加 `r5`、`spark`；`build` 加 `movers`、`edition`、`taiex`、`picks`、`stance`、`focus`、`facts`、`week`。
+* `kosto/paper.py`：`paper_html`（刊頭、封面、週一版、三欄、路線圖、評析雙欄、冷知識、消息雷達、行事曆、頁尾）、`teaser_html`／`teaser_placeholder`、`document`（單一 HTML 檔）、
+  `PAPER_CSS`（三欄 → ≤1100px 兩欄 → ≤720px 一欄；路線圖手機改直式）。`kosto/art.py`：`weather_icon`、`weather_of`、`cover`、`stamp`、`icon`、`mark`、`bars`、`dots_bg`。
+* `kosto/news.py`：`google_news(..., hours=)`。`cli.py`：週一版不擋週一清晨的更新（`same_run_day`）。`morning.yml`：加 `43 21 * * 5`、`13 22 * * 5`。
+* `kosto/ui.py`：v3.33 設計系統（Noto Serif TC 標題、紙感網點底、墨色頁首、`.kq-flash`、`.kq-falert`、`.kq-ftile`、`.kq-tabbar`、平板／手機斷點）；淺色調色盤改暖紙色。
+* App：`prefs`／`save_prefs`（cookie `kq_prefs`）／`prefs_css`／`prefs_popover`、`flash_data`（30 秒快取槽）、`flash_log`（cache_resource）、`flash_news`、`flash_state`、
+  `flash_strip_html`、`flash_header`（fragment 每 30 秒）、`page_flash`、`flash_chart`、`flash_tiles_html`、`flash_detail_html`、`daily_report`（沒有就自動產生一次）、`page_daily`、
+  `daily_teaser`、`tab_bar`；`morning_now` 改用 `now_tw()`；導覽加 `daily`、`flash`。
+
+## v3.34 模型全面體檢＋我有 X 元怎麼買＋資安股地圖（docs/v3.34_protocol.md、v3.34_notes.md；選股因子不變）
+* `kosto/checkup.py`：`anchor`（2330 在市值前 5 才用，否則最大市值）、`stock_nav`、`bench_nav`、`cap_index`（前 50 大、前一個訊號日市值加權；可排除一檔）、
+  `attribution`（台積電貢獻）、`active_start`、`window_stats`（WINDOWS）、`blend`、`relswitch`（K7，月初用前一天以前的半年報酬）、`candidates`（K1～K8）、
+  `evaluate`（同一起點；RULE：回撤容忍 2pp、近一年容忍 3pp）、`choose`（過關取 Calmar 最高，否則 K8）、`weights_of`、`rolling_excess`、`cagr`。
+* `kosto/allocator.py`：`fee_of`、`shares_for`、`trim_small`（每檔至少 min_pos）、`plan`（核心 ETF → 權值股 → 模型個股；個股先算、ETF 吃餘額）。
+* `kosto/cyber.py`：`FACTS`（含出處網址）、`CATS`（8 類）、`TW`（20 檔）、`VERDICT`。
+* App：`checkup_data`（cache_data）、`checkup_pick`、`checkup_section`（模型驗證頁最上方）、`_picks_for_mix`、`etf_price`、`money_section`（資金配置頁最上方）、
+  `cyber_html`（產業鏈地圖「🛡️ 資安股」分頁，`?tab=cyber`）；HUB 加「💵 我有 X 元怎麼買」「🛡️ 資安股地圖」。
+* 版面：快訊列與快訊大卡改深墨底＋等級色條（`--lvc`），不再整片橘色；`flash.LEVEL_COL`、`STANCE`、`morning.STANCE_ZH` 改灰藍／藍；開盤報 `--acc` 改墨藍；`.kq-mrow`。
