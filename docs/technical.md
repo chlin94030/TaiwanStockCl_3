@@ -989,12 +989,20 @@ v1.9 改為每個交易日 **21:40 一次更新全部**（融資融券約 21:00�
   `flash_strip_html`、`flash_header`（fragment 每 30 秒）、`page_flash`、`flash_chart`、`flash_tiles_html`、`flash_detail_html`、`daily_report`（沒有就自動產生一次）、`page_daily`、
   `daily_teaser`、`tab_bar`；`morning_now` 改用 `now_tw()`；導覽加 `daily`、`flash`。
 
+## v3.37 展望＋持股健檢（docs/v3.37_protocol.md；主模型不變）
+* `kosto/holdcheck.py`：`outlook(U_k, factors)`（6 個展望因子百分位平均，≥3 項）、`base_table(B, years=5)`（換股日 × 可交易股票：dd60、展望、之後 20／60／120 日最高收盤、60 日報酬；分組只用當天以前）、
+  `recover_stats(tab, need, dd60, out)`（同跌幅帶 × 展望帶，樣本 <200 退回跌幅帶／全部）、`advise(...)`（固定規則）、`stock_now(B, j)`。
+* App：`position_section` 有成本時呼叫 `holdcheck_section`；`hold_base(bid)` 快取。
+* `qrebound`：VARIANTS 加 drop_q_g、drop_q_g_b（展望分數 ≥ OUT_MIN 0.6），`screen(..., out)`、`latest(..., use_outlook)`、`verdict(..., key)`、backtest 帶 verdict_g。
+* `watch.ITEMS` 加 W14（since 2026-12-09，mid／long，return 型）：獲利上修＋營收驚喜各 7.5%，做法同 W1。
+
 ## v3.36 驗證報告下載（docs/v3.36_notes.md；模型不變）
 * `kosto/vreport.py`：`build(inp)` → ZIP（README、validation_report.html／.xlsx、validation_summary.json、csv/*.csv、data_asof.txt）。
   內容全部取自 App 已算好的結果（vstatus、audit.data_checks、forward.summary／entry_returns、checkup_data、factor_table＋近 50 個換股日 IC、
   RES["watch"]、RES["horizons"]、audit.summary、qrebound 回測），不另外跑新的回測。
 * `factor_health(ft, ic_1y, t_1y)`：reverse（有權重、近一年 IC 與權重反向且 |IC|≥0.005）、fading（全期同向、盲測期反向）、unused_strong（沒權重、近一年 |t|≥2；t 依換股日重疊折算 √(n/4)）。
 * `diagnostics(inp)`：固定規則 → [{level high/mid/info, area, finding, action}]；只給線索，不自動改模型。
+* v3.36.1：`episodes`／`crash_table`／`crash_summary`（0050 跌 15% 以上的崩跌，同一組日期比較）、`bench_windows`（app.audit_series：策略 vs 0050／SPY）、`recent_ic(…, lag=13)`＋`factor_health(…, ic_prev)` → reverse2（連續兩季反向）；horizons 帶 gate_rows（驗收閘門明細）。
 * App：`validation_report_inputs()`（每塊各自 try，失敗記到系統狀態）、`validation_report_zip(bid, day)`（cache_data，每天一份）、
   `report_download(where)`（先按「產生」再出現下載；放在模型驗證、系統狀態、研究室）。
 

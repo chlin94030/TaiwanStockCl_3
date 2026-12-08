@@ -2141,6 +2141,51 @@ def position_section(t: str, j: int, vs: dict, bq, live_px):
     b.markdown(ui.panel("🟣 已經持有的人", right), unsafe_allow_html=True)
     st.caption("第一層照模型規則（回測驗證過：排名在續抱門檻內就續抱、跌出門檻在下次檢查日換股；機械式停損在 v1.1 測試中拖累績效，所以不設）。"
                "成本、損益、停利停損那一層是資金控管紀律（未經回測）。成本只在這次開啟的頁面裡有效（關掉就清除），不會存到 GitHub。")
+    if cost > 0 and ui.ok(px):
+        safe_block("持股健檢", holdcheck_section, t, j, float(px), float(cost), model)            # v3.37
+
+
+@st.cache_data(show_spinner="整理歷史機率（第一次約 5～20 秒）…", max_entries=2)
+def hold_base(bid) -> pd.DataFrame:
+    from kosto import holdcheck as HC
+    return HC.base_table(B)
+
+
+def holdcheck_section(t: str, j: int, px: float, cost: float, model: str):
+    """v3.37 停損還是續抱：前景（展望分數）＋歷史機率（類似情況多常漲回成本）＋固定規則（kosto/holdcheck.py）。"""
+    from kosto import holdcheck as HC
+    now = HC.stock_now(B, j)
+    pnl, need = px / cost - 1, cost / px - 1
+    stt = HC.recover_stats(hold_base(BID), need, now["dd60"], now["outlook"])
+    risk = (crash_risk_map(BID).get(t) or {}).get("tier")
+    code, head, notes = HC.advise(pnl, model, now["outlook"], stt, risk)
+    col = {"hold": "#16a35f", "wait": "#4e9cf5", "watch": "#e9a23b", "switch": "#f0464b", "own": "#8a94a6"}[code]
+    same, allg = (stt or {}).get("same") or {}, (stt or {}).get("all") or {}
+    st.markdown(ui.section("🔎 停損還是續抱？看前景與歷史機率（v3.37）",
+                           "成本不會影響股價接下來怎麼走：看模型、展望，以及類似情況過去多常漲回成本"), unsafe_allow_html=True)
+    o = now["outlook"]
+    st.markdown("<div class='kq-hgrid' style='margin-bottom:10px'>"
+                + ui.kpi("展望分數", f"{o:.0%}" if ui.ok(o) else "–", "佳 ≥60%｜弱 ≤40%", "#16a35f" if ui.ok(o) and o >= 0.6 else "#f0464b" if ui.ok(o) and o <= 0.4 else "#e9a23b")
+                + ui.kpi("距 60 日高", ui.pct(now["dd60"], 1), "跌越深、波動越大", "#8a94a6")
+                + ui.kpi("漲回成本需要", ui.pct(max(need, 0), 1) if need > 0 else "已獲利", f"目前損益 {pnl:+.1%}", "#8a94a6")
+                + ui.kpi("類似情況 60 日內漲回成本", f"{same['p60']:.0%}" if ui.ok(same.get("p60")) else "–",
+                         f"全部股票 {allg['p60']:.0%}" if ui.ok(allg.get("p60")) else "", col)
+                + "</div>", unsafe_allow_html=True)
+    st.markdown(ui.panel("持股的判斷（前景＋歷史機率）", ui.badge(head, col) + ui.bullets([ui.esc(x) for x in notes])), unsafe_allow_html=True)
+    parts = [(k, v) for k, v in now["parts"].items()]
+    if parts:
+        st.markdown("<div class='kq-muted' style='margin:6px 0'>展望細項（全市場百分位，越高越好）："
+                    + "｜".join(f"{ui.esc(k)} {('前 ' + str(max(1, round(100 - v * 100))) + '%') if v is not None else '–'}" for k, v in parts)
+                    + "</div>", unsafe_allow_html=True)
+    if stt:
+        rows = []
+        for lab, x in ((f"同一級：{stt['group']}", same), ("全部股票", allg)):
+            rows.append([ui.esc(lab), f"{x.get('n', 0):,}"] + [f"{x[f'p{w}']:.0%}" if ui.ok(x.get(f"p{w}")) else "–" for w in HC.HORIZONS]
+                        + [ui.pct(x.get("med60"), 1, color=True), f"{x['up60']:.0%}" if ui.ok(x.get("up60")) else "–"])
+        st.markdown(ui.table(["過去 5 年的類似情況", "樣本"] + [f"{w} 日內漲回成本" for w in HC.HORIZONS] + ["之後 60 日報酬中位數", "60 日後上漲比例"],
+                             rows, left=(0,)), unsafe_allow_html=True)
+    st.caption("歷史機率＝過去 5 年每個換股日、研究範圍內可交易股票中，「距 60 日高的跌幅」與「展望分數」同一級的情況，之後 20／60／120 個交易日內"
+               "收盤曾經漲到「需要的漲幅」的比例（同一檔不同日期會重複計入，機率是參考值）。判斷規則在看結果之前寫好（docs/v3.37_protocol.md），只顯示、不進選股模型。")
 
 
 def parse_codes(txt: str) -> tuple[list[str], list[str]]:
@@ -9074,38 +9119,47 @@ def stock_sync_section():
 
 
 @st.cache_data(show_spinner=False, max_entries=4)
-def rebound_data(bid: str, need_bounce: bool) -> dict:
-    return {"list": QR.latest(B, 30, need_bounce), "funnel": QR.counts(B), "bt": QR.backtest(B)}
+def rebound_data(bid: str, need_bounce: bool, use_outlook: bool = True) -> dict:
+    return {"list": QR.latest(B, 30, need_bounce, use_outlook=use_outlook), "funnel": QR.counts(B), "bt": QR.backtest(B)}
 
 
 def rebound_section(compact: bool = False):
     """🎣 跌深反彈的績優股：品質過關、跌得夠深、開始反彈；附同一規則的歷史檢驗。"""
-    need = True if compact else bool(st.toggle("只列出已經開始反彈的（從 10 日低點彈 ≥3%、沒有再破底）", value=True, key="rb_need"))
-    rd = rebound_data(BID, need)
+    if compact:
+        need, use_g = True, True
+    else:
+        t1, t2 = st.columns(2)
+        need = bool(t1.toggle("只列出已經開始反彈的（從 10 日低點彈 ≥3%、沒有再破底）", value=True, key="rb_need"))
+        use_g = bool(t2.toggle("加上「展望佳」（獲利上修、營收驚喜、營收成長…，v3.37）", value=True, key="rb_out"))
+    rd = rebound_data(BID, need, use_g)
     bt, fn, lst = rd["bt"], rd["funnel"], rd["list"]
-    code, vtxt = bt["verdict"]
+    code, vtxt = bt.get("verdict_g", bt["verdict"]) if use_g else bt["verdict"]
     vcol = {"pass": "#16a35f", "fail": "#f0464b", "wait": "#e9a23b"}[code]
     asof = f"{pd.Timestamp(B.days[-1]):%m/%d}"
     if not compact:
         st.markdown(f"<div class='kq-funnel'><span><b>{fn['universe']}</b>研究範圍</span><span class='ar'>→</span>"
                     f"<span><b>{fn['drop']}</b>跌深（距 60 日高 ≥15% 或 20 日跌 ≥10%）</span><span class='ar'>→</span>"
                     f"<span><b>{fn['drop_q']}</b>其中績優（ROE、EPS、營收前段、市值前半）</span><span class='ar'>→</span>"
-                    f"<span><b>{fn['drop_q_b']}</b>開始反彈</span></div>", unsafe_allow_html=True)
-    st.markdown(f"<div class='kq-vcard' style='--kc:{vcol}'><div class='t'>同一套規則的歷史檢驗：{ui.esc(vtxt)}</div>"
+                    + (f"<span><b>{fn.get('drop_q_g', 0)}</b>展望佳（展望分數 ≥0.6）</span><span class='ar'>→</span>"
+                       f"<span><b>{fn.get('drop_q_g_b', 0)}</b>開始反彈</span></div>" if use_g else f"<span><b>{fn['drop_q_b']}</b>開始反彈</span></div>"),
+                    unsafe_allow_html=True)
+    st.markdown(f"<div class='kq-vcard' style='--kc:{vcol}'><div class='t'>同一套規則的歷史檢驗（{'跌深＋績優＋展望佳' if use_g else '跌深＋績優'}"
+                f"{'＋開始反彈' if need else ''}的 20 日）：{ui.esc(vtxt)}</div>"
                 "<div class='kq-muted' style='font-size:12.5px;margin-top:4px'>每個換股日套用同一套條件，看之後的平均超額（相對研究範圍等權平均）；"
                 "換股日之間持有期重疊，勝率會被高估一些。只顯示、不進選股模型（docs/v3.35_protocol.md）。</div></div>", unsafe_allow_html=True)
     if not lst:
-        st.markdown(f"<div class='kq-note'>{asof} 收盤沒有同時符合三個條件的股票（市場沒有明顯跌深，或跌深的多半不是績優股）。</div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='kq-note'>{asof} 收盤沒有同時符合條件的股票（市場沒有明顯跌深，或跌深的多半不是績優、展望佳的股票）。</div>", unsafe_allow_html=True)
         return
     rows = []
     for r in (lst[:6] if compact else lst):
         rows.append([ui.schip(r["ticker"], r["name"]), ui.esc(r["sector"]), ui.pct(r["dd60"], 1, color=True),
                      ui.pct(r["ret20"], 1, color=True), ui.pct(r["bounce"], 1, color=True), f"{r['quality']:.0%}",
+                     f"{r['outlook']:.0%}" if ui.ok(r.get("outlook")) else "–",
                      ui.num(r["rsi"], 0) if ui.ok(r["rsi"]) else "–", f"第 {r['model_rank']} 名" if r["model_rank"] else "–"])
-    st.markdown(ui.table(["股票", "產業", "距 60 日高", "近 20 日", "從 10 日低反彈", "品質分數", "RSI14", "中線模型排名"], rows, left=(0, 1)),
+    st.markdown(ui.table(["股票", "產業", "距 60 日高", "近 20 日", "從 10 日低反彈", "品質分數", "展望分數", "RSI14", "中線模型排名"], rows, left=(0, 1)),
                 unsafe_allow_html=True)
     if not compact:
-        st.markdown(ui.section("三種條件的歷史比較", "績優與反彈訊號有沒有幫上忙"), unsafe_allow_html=True)
+        st.markdown(ui.section("各種條件的歷史比較", "績優、展望與反彈訊號有沒有幫上忙"), unsafe_allow_html=True)
         trs = []
         for v, zh in QR.VARIANTS:
             x = bt[v]
@@ -9115,7 +9169,8 @@ def rebound_section(compact: bool = False):
         st.markdown(ui.bullets([
             "<b>績優</b>＝ROE、EPS 年增、近 3 個月營收年增的全市場百分位平均 ≥55%，ROE 百分位 ≥40%，市值在研究範圍前一半。",
             "<b>跌深</b>＝距 60 日最高收盤跌 ≥15%，或近 20 日跌 ≥10%；<b>開始反彈</b>＝從 10 日最低收盤彈 ≥3%，而且最近一天沒有再破底。",
-            "排序＝品質分數一半＋跌深程度一半。跌深反彈是逆勢操作：分批進、設好警戒價；名單只供研究參考。",
+            "<b>展望佳</b>（v3.37）＝獲利上修、營收驚喜、營收成長加速、營收年增相對同業、營收創新高、EPS 年增的全市場百分位平均 ≥60%（至少 3 項有資料）。",
+            "排序＝品質分數一半＋跌深程度一半；加上展望時＝品質、展望、跌深程度各三分之一。跌深反彈是逆勢操作：分批進、設好警戒價；名單只供研究參考。",
             f"盤勢儀表板另有「急跌時的反彈候選」（v2.0 研究的分數）；兩者條件不同，這一頁多了「績優」門檻。資料到 {asof}。"]), unsafe_allow_html=True)
 
 
@@ -9180,8 +9235,8 @@ def cockpit():
         pass
     try:
         fn = rebound_data(BID, True)["funnel"]
-        tiles.append(("./rebound", "跌深反彈績優股", f"{pd.Timestamp(B.days[-1]):%m/%d} 收盤", f"{fn['drop_q_b']} 檔",
-                      f"跌深 {fn['drop']} 檔 → 績優 {fn['drop_q']} 檔 → 開始反彈", "#5aa9ff"))
+        tiles.append(("./rebound", "跌深反彈績優股", f"{pd.Timestamp(B.days[-1]):%m/%d} 收盤", f"{fn.get('drop_q_g_b', fn['drop_q_b'])} 檔",
+                      f"跌深 {fn['drop']} → 績優 {fn['drop_q']} → 展望佳 {fn.get('drop_q_g', 0)} → 開始反彈", "#5aa9ff"))
     except Exception:  # noqa: BLE001
         pass
     if tiles:
@@ -9266,14 +9321,18 @@ def validation_report_inputs() -> dict:
     put("_ck", lambda: checkup_data(BID) or {})
     ck = inp.pop("_ck", {}) or {}
     inp.update({"wins": ck.get("wins") or {}, "ev": ck.get("ev"), "pick": ck.get("pick") or {}, "roll": ck.get("roll")})
+    put("crashes", lambda: VR.crash_table(ck.get("series") or {}))                                   # v3.36.1 股災期間表現
+    put("bench_windows", lambda: VR.bench_windows(audit_series(BID)))                                # v3.36.1 策略 vs 0050／SPY
 
     def factors():
         out = {}
         for h in HORIZON_KEYS:
             d_rule, d_size, d_v = default_choice(h)
             ft = cached_factor_table(BID, h, d_rule, d_size, vkey(d_v))
-            m, t = VR.recent_ic(R.ic(d_rule, d_size, h), 50)
-            out[h] = VR.factor_health(ft, m, t)
+            ic = R.ic(d_rule, d_size, h)
+            m, t = VR.recent_ic(ic, 50)
+            mp, _ = VR.recent_ic(ic, 50, lag=13)                                                    # v3.36.1 一季前的近一年 IC
+            out[h] = VR.factor_health(ft, m, t, mp)
         return out
     put("factors", factors)
     inp["watch"] = (RES or {}).get("watch") or {}
@@ -9287,6 +9346,7 @@ def validation_report_inputs() -> dict:
             out[h] = {"pool": f"{cp.get('rule', '')}{cp.get('size', '')}", "variant": (hb.get("chosen") or {}).get("variant", ""),
                       "oos_cagr": ev.get("oos_cagr"), "hold_cagr": ev.get("hold_cagr"), "oos_mdd": ev.get("oos_mdd"),
                       "gates": f"{int(g['通過'].sum())}/{len(g)}" if g is not None and len(g) else "–",
+                      "gate_rows": g.to_dict("records") if g is not None and len(g) else [],
                       "monitor": ("沒有挑戰者同時勝出" if not mon else "；".join(f"{m['variant']}（開發 {m['d_dev']:+.1%}、盲測 {m['d_hold']:+.1%}）" for m in mon)) if mon is not None else "–"}
         return out
     put("horizons", horizons)

@@ -10,6 +10,10 @@
 歷史檢驗（同一套規則、每個換股日）：之後 5／20／60 個交易日的平均超額（相對研究範圍等權平均）與勝率，
 並和「只看跌深」「跌深＋績優（不看反彈）」比較——判斷「績優」與「反彈訊號」有沒有幫上忙。
 判定（預先寫好）：「跌深＋績優＋反彈」20 日平均超額 > 0、勝率 > 50%、有效換股日 ≥ 30 → 「歷史支持」；否則「歷史不支持／樣本不足」。
+
+v3.37（docs/v3.37_protocol.md）：使用者要求「除了跌深，也要看預期績效、業績成長、展望」→ 加一道「展望佳」門檻：
+展望分數（獲利上修、營收驚喜、營收成長加速、營收年增相對同業、營收創新高、EPS 年增的百分位平均，kosto.holdcheck.outlook）≥ 0.6。
+新增兩個變體「跌深＋績優＋展望佳」「…＋開始反彈」，排序＝品質、展望、跌深程度各三分之一；判定沿用同一套門檻（看 …＋展望佳＋開始反彈 的 20 日）。
 """
 from __future__ import annotations
 
@@ -20,7 +24,9 @@ import pandas as pd
 
 RULE = {"q_min": 0.55, "roe_min": 0.40, "cap_top": 0.50, "dd60": -0.15, "ret20": -0.10, "bounce": 0.03, "min_dates": 30}
 QUALITY = ("f_roe", "f_eps_yoy", "f_rev_yoy3")
-VARIANTS = [("drop", "只看跌深"), ("drop_q", "跌深＋績優"), ("drop_q_b", "跌深＋績優＋開始反彈")]
+VARIANTS = [("drop", "只看跌深"), ("drop_q", "跌深＋績優"), ("drop_q_b", "跌深＋績優＋開始反彈"),
+            ("drop_q_g", "跌深＋績優＋展望佳"), ("drop_q_g_b", "跌深＋績優＋展望佳＋開始反彈")]          # v3.37 後兩個
+OUT_MIN = 0.6
 
 
 def price_index(R: np.ndarray) -> np.ndarray:
@@ -57,8 +63,13 @@ def quality(U_k: np.ndarray, factors: list[str]) -> tuple[np.ndarray, np.ndarray
     return q, roe
 
 
-def screen(feat: dict, q: np.ndarray, roe: np.ndarray, cap: np.ndarray, elig: np.ndarray, rule: dict = RULE) -> dict:
-    """三個變體的布林遮罩＋排序分數。"""
+def _outlook(B, k):
+    from .holdcheck import outlook
+    return outlook(B.a["U"][k], list(B.factors))[0]
+
+
+def screen(feat: dict, q: np.ndarray, roe: np.ndarray, cap: np.ndarray, elig: np.ndarray, rule: dict = RULE, out: np.ndarray | None = None) -> dict:
+    """各變體的布林遮罩＋排序分數（out＝展望分數；沒有就當沒資料）。"""
     capr = pd.Series(np.where(elig & np.isfinite(cap), cap, np.nan)).rank(pct=True, ascending=False).to_numpy()
     big = np.isfinite(capr) & (capr <= rule["cap_top"])
     drop = elig & ((np.nan_to_num(feat["dd60"], nan=0) <= rule["dd60"]) | (np.nan_to_num(feat["ret20"], nan=0) <= rule["ret20"]))
@@ -66,10 +77,14 @@ def screen(feat: dict, q: np.ndarray, roe: np.ndarray, cap: np.ndarray, elig: np
     bounce = (np.nan_to_num(feat["bounce"], nan=0) >= rule["bounce"]) & ~feat["newlow"]
     depth = pd.Series(np.where(drop, -np.fmin(np.nan_to_num(feat["dd60"], nan=0), np.nan_to_num(feat["ret20"], nan=0)), np.nan)).rank(pct=True).to_numpy()
     score = 0.5 * np.nan_to_num(q, nan=0) + 0.5 * np.nan_to_num(depth, nan=0)
-    return {"drop": drop, "drop_q": drop & good, "drop_q_b": drop & good & bounce, "score": score, "good": good, "bounce": bounce}
+    o = np.full(len(q), np.nan) if out is None else np.asarray(out, float)
+    bright = np.nan_to_num(o, nan=0) >= OUT_MIN
+    score_g = (np.nan_to_num(q, nan=0) + np.nan_to_num(o, nan=0) + np.nan_to_num(depth, nan=0)) / 3
+    return {"drop": drop, "drop_q": drop & good, "drop_q_b": drop & good & bounce, "drop_q_g": drop & good & bright,
+            "drop_q_g_b": drop & good & bright & bounce, "score": score, "score_g": score_g, "good": good, "bounce": bounce, "outlook": o}
 
 
-def latest(B, top: int = 20, need_bounce: bool = True, rule: dict = RULE) -> list[dict]:
+def latest(B, top: int = 20, need_bounce: bool = True, rule: dict = RULE, use_outlook: bool = False) -> list[dict]:
     """最新一天的清單（用最新一個換股日的因子百分位＋最新一天的價格）。"""
     R = B.a["R"]
     P = price_index(R)
@@ -79,17 +94,20 @@ def latest(B, top: int = 20, need_bounce: bool = True, rule: dict = RULE) -> lis
     q, roe = quality(B.a["U"][k], list(B.factors))
     cap = B.a["MCAP"][k].astype(float)
     elig = B.a["TRADE"][k].astype(bool) if "TRADE" in B.a else np.isfinite(cap)
-    sc = screen(feat, q, roe, cap, elig, rule)
-    m = sc["drop_q_b"] if need_bounce else sc["drop_q"]
+    sc = screen(feat, q, roe, cap, elig, rule, _outlook(B, k))
+    key = ("drop_q_g" if use_outlook else "drop_q") + ("_b" if need_bounce else "")
+    m = sc[key]
+    score = sc["score_g"] if use_outlook else sc["score"]
     idx = np.where(m)[0]
-    idx = idx[np.argsort(-sc["score"][idx])][:top]
+    idx = idx[np.argsort(-score[idx])][:top]
     names, sectors, tick = B.meta.get("names") or [], B.meta.get("sectors") or [], list(B.tickers)
     rk = B.a["RANKS"] if "RANKS" in B.a else None
     out = []
     for j in idx:
         out.append({"j": int(j), "ticker": tick[j], "name": names[j] if j < len(names) else tick[j], "sector": sectors[j] if j < len(sectors) else "",
                     "dd60": float(feat["dd60"][j]), "ret20": float(feat["ret20"][j]), "bounce": float(feat["bounce"][j]),
-                    "quality": float(q[j]), "roe_pct": float(roe[j]), "score": float(sc["score"][j]), "bounced": bool(sc["bounce"][j]),
+                    "quality": float(q[j]), "roe_pct": float(roe[j]), "score": float(score[j]), "bounced": bool(sc["bounce"][j]),
+                    "outlook": float(sc["outlook"][j]),
                     "rsi": float(B.a["RSI14"][k][j]) if "RSI14" in B.a else np.nan,
                     "model_rank": int(rk[0, k, j]) if rk is not None and rk[0, k, j] > 0 else None})
     return out
@@ -103,8 +121,8 @@ def counts(B, rule: dict = RULE) -> dict:
     q, roe = quality(B.a["U"][k], list(B.factors))
     cap = B.a["MCAP"][k].astype(float)
     elig = B.a["TRADE"][k].astype(bool) if "TRADE" in B.a else np.isfinite(cap)
-    sc = screen(feat, q, roe, cap, elig, rule)
-    return {"universe": int(elig.sum()), "drop": int(sc["drop"].sum()), "drop_q": int(sc["drop_q"].sum()), "drop_q_b": int(sc["drop_q_b"].sum())}
+    sc = screen(feat, q, roe, cap, elig, rule, _outlook(B, k))
+    return {"universe": int(elig.sum()), **{v: int(sc[v].sum()) for v, _ in VARIANTS}}
 
 
 def backtest(B, rule: dict = RULE, horizons=(("5 日", 0), ("20 日", 1), ("60 日", 2)), min_n: int = 3) -> dict:
@@ -123,7 +141,7 @@ def backtest(B, rule: dict = RULE, horizons=(("5 日", 0), ("20 日", 1), ("60 �
         q, roe = quality(B.a["U"][k], list(B.factors))
         cap = B.a["MCAP"][k].astype(float)
         elig = B.a["TRADE"][k].astype(bool) if "TRADE" in B.a else np.isfinite(cap)
-        sc = screen(feat, q, roe, cap, elig, rule)
+        sc = screen(feat, q, roe, cap, elig, rule, _outlook(B, k))
         for v, _ in VARIANTS:
             m = sc[v]
             row = {"date": B.sig_dates[k], "n": int(m.sum())}
@@ -142,12 +160,13 @@ def backtest(B, rule: dict = RULE, horizons=(("5 日", 0), ("20 日", 1), ("60 �
                        "dates": int(df[hz].notna().sum())} for hz, _ in horizons}
         out[v]["avg_n"] = float(df["n"].mean())
     out["verdict"] = verdict(out)
+    out["verdict_g"] = verdict(out, key="drop_q_g_b")
     out["per_date"] = per_date
     return out
 
 
-def verdict(bt: dict, rule: dict = RULE) -> tuple[str, str]:
-    r = (bt.get("drop_q_b") or {}).get("20 日") or {}
+def verdict(bt: dict, rule: dict = RULE, key: str = "drop_q_b") -> tuple[str, str]:
+    r = (bt.get(key) or {}).get("20 日") or {}
     if not r or r.get("dates", 0) < rule["min_dates"]:
         return "wait", f"樣本不足（有效換股日 {r.get('dates', 0)} 個，需要 ≥ {rule['min_dates']}）"
     if r["mean"] > 0 and r["hit"] > 0.5:

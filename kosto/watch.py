@@ -48,6 +48,8 @@ ITEMS = [
      "why": "v3.24：同 W11，但只在急跌狀態（0050 近 20 日 ≤ −8% 或距 120 日高 ≥ 12%）避開"},
     {"key": "W13", "since": "2026-12-03", "hz": ("mid", "long"), "kind": "balanced", "name": "巴菲特品質過濾：不新買 ROE 持續性最低的 30%",
      "why": "v3.26：巴菲特「只買好公司」；ROE 持續性＝最近四個季點的 ROE 百分位取最低（buffett.py）。只擋新買進、已持有照模型續抱"},
+    {"key": "W14", "since": "2026-12-09", "hz": ("mid", "long"), "kind": "return", "name": "加「展望組合」15%（獲利上修＋營收驚喜各 7.5%）",
+     "why": "v3.37 使用者：推薦除了跌深，也要看預期績效、業績成長、展望。中長線已有營收成長類因子，缺的是「預期」：獲利上修、營收驚喜（docs/v3.37_protocol.md）"},
 ]
 CROWD = "c_trust60"                                                    # v3.24 擁擠度：投信 60 日累計買超（占股本）
 MOM_GROUP = ("t_rs120", "t_mom120x20", "t_high252", "t_mom60", "t_high20", "t_rmom240")    # v3.18 動能群
@@ -91,6 +93,21 @@ def variant(R, key: str, h: str, rule: str, size: int, v, W: list, spec):
             raw = (_norm(w) - add) / max(1 - tot, 1e-9)           # 拿掉現行疊加，回到原模型
             return ((1 - tot - 0.15) * raw + add + 0.15 * _unit(n, js)).astype(np.float32)
         return [f1(w) for w in W], spec
+    if key == "W14":                                                    # v3.37 展望組合：獲利上修＋營收驚喜各 7.5%
+        js = [F.index(f) for f in ("f_eps_rev", "f_rev_surprise") if f in F]
+        if len(js) < 2:
+            return None
+        ov = {f: float(s) for f, s in (R.cfg["research"].get("overlay") or {}).items() if f in F and s}
+        tot = sum(ov.values())
+        add = sum((_unit(n, F.index(f), s) for f, s in ov.items()), np.zeros(n, np.float32))
+        gx = 0.075 * _unit(n, js[0]) + 0.075 * _unit(n, js[1])
+
+        def f14(w):
+            if w is None:
+                return None
+            raw = (_norm(w) - add) / max(1 - tot, 1e-9)                  # 同 W1：拿掉現行疊加，回到原模型再加上展望
+            return ((1 - tot - 0.15) * raw + add + gx).astype(np.float32)
+        return [f14(w) for w in W], spec
     if key == "W2":
         fam = np.array(R.B.meta["families"])
         hz_of = R.B.meta["horizons"]

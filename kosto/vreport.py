@@ -93,10 +93,11 @@ def _jsonable(o):
 
 
 # ------------------------------------------------------------------------------------------ 因子健康
-def factor_health(ft: pd.DataFrame, ic_1y: np.ndarray | None = None, t_1y: np.ndarray | None = None) -> pd.DataFrame:
+def factor_health(ft: pd.DataFrame, ic_1y: np.ndarray | None = None, t_1y: np.ndarray | None = None,
+                  ic_prev: np.ndarray | None = None) -> pd.DataFrame:
     """factor_table（research.factor_table）＋近一年 IC → 加上旗標：
-    reverse＝有權重、而且近一年 IC 和權重方向相反；fading＝有權重、全期 IC 同向但盲測期 IC 已經反向；
-    unused_strong＝沒有權重、但近一年 |t| ≥ 2（可能值得研究）。"""
+    reverse＝有權重、而且近一年 IC 和權重方向相反；reverse2＝一季前算的近一年 IC 也反向（連續兩季，v3.36.1）；
+    fading＝有權重、全期 IC 同向但盲測期 IC 已經反向；unused_strong＝沒有權重、但近一年 |t| ≥ 2（可能值得研究）。"""
     if ft is None or not len(ft):
         return pd.DataFrame()
     df = ft.copy()
@@ -105,20 +106,26 @@ def factor_health(ft: pd.DataFrame, ic_1y: np.ndarray | None = None, t_1y: np.nd
         df["t_1y"] = t_1y if t_1y is not None else np.nan
     else:
         df["ic_1y"], df["t_1y"] = np.nan, np.nan
+    df["ic_prev"] = ic_prev if ic_prev is not None else np.nan
     w = df["weight"].astype(float)
     sign = np.sign(w)
-    df["reverse"] = (w != 0) & np.isfinite(df["ic_1y"]) & (np.sign(df["ic_1y"]) == -sign) & (df["ic_1y"].abs() >= 0.005)
+    rev = lambda c: (w != 0) & np.isfinite(df[c]) & (np.sign(df[c]) == -sign) & (df[c].abs() >= 0.005)   # noqa: E731
+    df["reverse"] = rev("ic_1y")
+    df["reverse2"] = df["reverse"] & rev("ic_prev")
     df["fading"] = (w != 0) & (np.sign(df["ic_all"]) == sign) & np.isfinite(df["ic_holdout"]) & (np.sign(df["ic_holdout"]) == -sign)
     df["unused_strong"] = (w == 0) & (df["t_1y"].abs() >= 2.0)
     return df.sort_values("weight", key=lambda s: -s.abs())
 
 
-def recent_ic(ic: np.ndarray, n_rows: int = 50) -> tuple[np.ndarray, np.ndarray]:
-    """最近 n_rows 個換股日（約一年）的 IC 平均與 t 值（忽略尚未到期的 NaN）。"""
+def recent_ic(ic: np.ndarray, n_rows: int = 50, lag: int = 0) -> tuple[np.ndarray, np.ndarray]:
+    """最近 n_rows 個換股日（約一年）的 IC 平均與 t 值（忽略尚未到期的 NaN）。
+    lag＝往前退幾個換股日再算（13 ≈ 一季前），用來判斷「連續兩季都反向」。"""
     if ic is None or not len(ic):
         return None, None
     X = np.asarray(ic, float)
     ok = np.where(np.isfinite(X).any(axis=1))[0]
+    if lag:
+        ok = ok[:-lag] if len(ok) > lag else ok[:0]
     rows = ok[-n_rows:]
     if not len(rows):
         return None, None
@@ -131,6 +138,99 @@ def recent_ic(ic: np.ndarray, n_rows: int = 50) -> tuple[np.ndarray, np.ndarray]
             n = np.isfinite(X[rows]).sum(0)
             t = m / np.where(sd > 0, sd, np.nan) * np.sqrt(np.maximum(n, 1) / 4)        # 換股日重疊（20 日持有、5 日一次）→ 有效樣本約 1/4
     return m, t
+
+
+# ------------------------------------------------------------------------------------------ 股災（v3.36.1）
+def _mdd(s: pd.Series) -> float:
+    s = s.dropna()
+    return float((s / s.cummax() - 1).min()) if len(s) >= 2 else np.nan
+
+
+def episodes(nav: pd.Series, thr: float = -0.15) -> list[dict]:
+    """基準淨值從前高回落達 thr 的每一段崩跌：peak（前高日）、trough（低點日）、recover（回到前高日，None＝還沒回到）、dd。"""
+    nav = pd.Series(nav).dropna()
+    if len(nav) < 20:
+        return []
+    v, idx = nav.to_numpy(float), nav.index
+    out, pk_i, tr_i, in_ep = [], 0, None, False
+    for i in range(1, len(v)):
+        if v[i] >= v[pk_i]:
+            if in_ep:
+                out.append({"peak": idx[pk_i], "trough": idx[tr_i], "recover": idx[i], "dd": float(v[tr_i] / v[pk_i] - 1)})
+                in_ep = False
+            pk_i, tr_i = i, None
+            continue
+        if tr_i is None or v[i] < v[tr_i]:
+            tr_i = i
+        if v[i] / v[pk_i] - 1 <= thr:
+            in_ep = True
+    if in_ep:
+        out.append({"peak": idx[pk_i], "trough": idx[tr_i], "recover": None, "dd": float(v[tr_i] / v[pk_i] - 1)})
+    return out
+
+
+def crash_table(series: dict, bench_key: str = "0050", thr: float = -0.15, after: int = 60) -> pd.DataFrame:
+    """每一段 0050 崩跌 × 每一個序列：高點→低點報酬、同一段期間（高點到回到前高）的最大回撤、低點後 after 個交易日報酬。
+    全部用同一組日期（0050 的高點與低點），只描述歷史，不做任何最佳化。"""
+    b = (series or {}).get(bench_key)
+    if b is None or not len(b):
+        return pd.DataFrame()
+    rows = []
+    for ep in episodes(b, thr):
+        pk, tr, rc = ep["peak"], ep["trough"], ep["recover"]
+        for name, s in series.items():
+            s = pd.Series(s).dropna()
+            if not len(s) or s.index[0] > pk + pd.Timedelta(days=7) or s.index[-1] < tr:
+                continue
+            p0, p1 = s[s.index <= pk], s[s.index <= tr]
+            if not len(p0) or not len(p1):
+                continue
+            span = s[(s.index >= p0.index[-1]) & ((s.index <= rc) if rc is not None else True)]
+            post = s[s.index >= p1.index[-1]].iloc[: after + 1]
+            rows.append({"崩跌": f"{pk:%Y-%m-%d}→{tr:%Y-%m-%d}", "高點": pk, "低點": tr, "回到前高": rc, "0050 跌幅": ep["dd"], "組合": name,
+                         "高點→低點": float(p1.iloc[-1] / p0.iloc[-1] - 1), "期間最大回撤": _mdd(span),
+                         "低點後報酬": float(post.iloc[-1] / post.iloc[0] - 1) if len(post) >= 2 else np.nan, "低點後天數": max(len(post) - 1, 0)})
+    return pd.DataFrame(rows)
+
+
+def crash_summary(ct: pd.DataFrame, model: str = "中線模型", bench: str = "0050", tol: float = 0.03) -> dict:
+    """模型在每段崩跌是否比 0050 跌得多（超過 tol）；最近一段的數字。"""
+    if ct is None or not len(ct):
+        return {}
+    m, b = ct[ct["組合"] == model].set_index("崩跌"), ct[ct["組合"] == bench].set_index("崩跌")
+    j = m.index.intersection(b.index)
+    if not len(j):
+        return {}
+    gap = (m.loc[j, "高點→低點"] - b.loc[j, "高點→低點"]).astype(float)
+    last = j[-1]
+    return {"n": len(j), "worse": int((gap < -tol).sum()), "worse_last3": int((gap.iloc[-3:] < -tol).sum()), "n_last3": len(gap.iloc[-3:]),
+            "last": last, "last_model": float(m.loc[last, "高點→低點"]), "last_bench": float(b.loc[last, "高點→低點"]),
+            "last_model_mdd": float(m.loc[last, "期間最大回撤"]), "last_bench_mdd": float(b.loc[last, "期間最大回撤"]),
+            "last_recovered": b.loc[last, "回到前高"] is not None and not pd.isna(b.loc[last, "回到前高"])}
+
+
+def bench_windows(ser: dict, keys=("3m", "1y", "3y", "all")) -> pd.DataFrame:
+    """策略 vs 自己的基準（台股模型、ETF 組合 vs 0050；美股 ETF 配置 vs SPY）：同一段日期的報酬與最大回撤。
+    ser＝{名稱: (策略淨值, 基準淨值, 基準名, 類別)}（app.audit_series）。"""
+    from .checkup import window_stats
+    rows = []
+    for name, tup in (ser or {}).items():
+        try:
+            s, b, bn, kind = tup
+            s = pd.Series(s).dropna()
+            b = pd.Series(b).reindex(s.index).ffill().dropna()
+            s = s.reindex(b.index)
+            if len(s) < 2:
+                continue
+            ws, wb = window_stats(s), window_stats(b)
+        except Exception:  # noqa: BLE001
+            continue
+        r = {"策略": name, "類別": kind, "基準": bn}
+        for k in keys:
+            r[f"{k}_策略"], r[f"{k}_基準"] = _f((ws.get(k) or {}).get("ret")), _f((wb.get(k) or {}).get("ret"))
+            r[f"{k}_策略回撤"], r[f"{k}_基準回撤"] = _f((ws.get(k) or {}).get("mdd")), _f((wb.get(k) or {}).get("mdd"))
+        rows.append(r)
+    return pd.DataFrame(rows)
 
 
 # ------------------------------------------------------------------------------------------ 修正參考
@@ -170,10 +270,17 @@ def diagnostics(inp: dict) -> list[dict]:
     for h, df in (inp.get("factors") or {}).items():
         if df is None or not len(df):
             continue
-        rev = df[df["reverse"]]
+        r2 = df[df["reverse2"]] if "reverse2" in df else df.iloc[:0]
+        rev = df[df["reverse"] & ~df.index.isin(r2.index)]
+        fmt = lambda d: "、".join(f"{r['中文']}（權重 {r['weight']:+.0%}，近一年 IC {r['ic_1y']:+.3f}" + (f"，一季前 {r['ic_prev']:+.3f}" if _f(r.get("ic_prev")) is not None else "") + "）"
+                                for _, r in d.head(6).iterrows())   # noqa: E731
+        if len(r2):
+            out.append({"level": "mid", "area": f"因子（{HZ.get(h, h)}）", "finding": "連續兩季（現在與一季前的近一年 IC）都和權重方向相反：" + fmt(r2),
+                        "action": "已符合協定的條件：寫預先宣告的影子模型（例如該因子權重減半），前瞻 120 個交易日、通過門檻再改主模型；不要直接改權重。"})
         if len(rev):
-            out.append({"level": "mid" if len(rev) >= 2 else "info", "area": f"因子（{HZ.get(h, h)}）",
-                        "finding": "權重方向和近一年 IC 相反：" + "、".join(f"{r['中文']}（權重 {r['weight']:+.0%}，近一年 IC {r['ic_1y']:+.3f}）" for _, r in rev.head(6).iterrows()),
+            hasprev = rev["ic_prev"].notna().any() if "ic_prev" in rev else False
+            out.append({"level": "info" if hasprev else ("mid" if len(rev) >= 2 else "info"), "area": f"因子（{HZ.get(h, h)}）",
+                        "finding": ("這一季才開始反向（一季前沒有）：" if hasprev else "權重方向和近一年 IC 相反：") + fmt(rev),
                         "action": "列入觀察，不要立刻改權重：一年內 IC 反向很常見；連續兩次季度檢查都反向，再寫預先宣告的規則做影子模型。"})
         fad = df[df["fading"]]
         if len(fad):
@@ -187,7 +294,36 @@ def diagnostics(inp: dict) -> list[dict]:
         if r.get("status") in ("lead", "pass", "promote"):
             out.append({"level": "info", "area": "影子模型", "finding": f"{r.get('key')} {r.get('name')}（{HZ.get(r.get('h'), r.get('h'))}）：{r.get('status_zh')}，前瞻 {r.get('days')} 個交易日",
                         "action": "滿 120 個交易日並通過預先寫好的門檻才考慮進主模型。"})
-    pick = inp.get("pick") or {}
+    cs = crash_summary(inp.get("crashes"))
+    if cs and cs.get("n_last3") and cs["worse_last3"] >= 2:
+        out.append({"level": "mid", "area": "股災表現",
+                    "finding": f"最近 {cs['n_last3']} 次 0050 跌 15% 以上的崩跌，中線模型有 {cs['worse_last3']} 次比 0050 多跌 3 個百分點以上；"
+                               f"最近一次（{cs['last']}）模型 {pct(cs['last_model'])}、0050 {pct(cs['last_bench'])}"
+                               f"（期間最大回撤 {pct(cs['last_model_mdd'])} vs {pct(cs['last_bench_mdd'])}）",
+                    "action": "回撤面向沒有通過。v3.17 試過 5 種急跌時改選股規則都沒過門檻，所以先用組合層面控制（推薦組合、0050 比重）；"
+                              "急跌時的選股調整看影子模型 W4、W7、W12，滿 120 個交易日再決定。"})
+    for h, v in (inp.get("horizons") or {}).items():
+        rows = v.get("gate_rows") or []
+        if rows and sum(bool(r.get("通過")) for r in rows) / len(rows) < 0.75:
+            fails = [str(r.get("閘門")) for r in rows if not r.get("通過")]
+            out.append({"level": "mid", "area": f"驗收閘門（{HZ.get(h, h)}）", "finding": f"只通過 {v.get('gates')}；沒通過：" + "、".join(fails),
+                        "action": "不建議單獨使用這個期間的模型；配置時以通過較多閘門的期間為主（組合候選表已反映）。"})
+    ev, pick = inp.get("ev"), inp.get("pick") or {}
+    if ev is not None and len(ev) and "K2" in set(ev["key"]) and pick.get("passed") and pick.get("key") != "K2":
+        k2 = ev.set_index("key").loc["K2"]
+        if not bool(k2["pass"]):
+            why = "、".join(z for z, c in (("年化", "pass_cagr"), ("最大回撤", "pass_mdd"), ("近一年", "pass_1y")) if c in k2 and not bool(k2[c]))
+            out.append({"level": "mid", "area": "配置",
+                        "finding": f"現行穩健型（K2）沒通過 {why} 門檻（最大回撤 {pct(k2['mdd'])}）；預先寫好的規則選出 {pick.get('key')}（{pick.get('zh', '')}）",
+                        "action": "這是 v3.34 預先宣告的規則，不是看結果臨時改：實際下單的比例可以改用推薦組合；想再少跌，過關組合中 0050 比重較高的也可以。"})
+    for nm, a in (inp.get("audit") or {}).items():
+        if isinstance(a, dict) and ("ETF" in str(a.get("kind", "")) or "ETF" in nm) and (a.get("cells") or 0) and (a.get("neg") or 0) >= 0.8 * a["cells"]:
+            out.append({"level": "info", "area": "ETF", "finding": f"{nm}：隨機進場 {a['cells']} 種持有期間有 {a['neg']} 種落後 {a.get('bench', '基準')}",
+                        "action": f"這個組合沒有打敗直接買 {a.get('bench', '基準')}；這部分資金直接放 {a.get('bench', '基準')} 比較單純。"})
+    for c in inp.get("checks") or []:
+        if c.get("status") == "warn" and "覆蓋率" in str(c.get("item")):
+            out.append({"level": "info", "area": "資料檢查", "finding": f"{c.get('item')}：{c.get('detail')}",
+                        "action": "覆蓋率低的因子在排名時被當成中性，效果會被稀釋；先查資料源（融資融券、外資持股、財報）是否完整，屬資料修正、不是改模型。"})
     if pick.get("key") and pick.get("passed") is False:
         out.append({"level": "info", "area": "組合", "finding": f"沒有組合同時通過三個門檻，推薦組合用預設 {pick.get('key')}",
                     "action": "這是組合層面的保守做法；等更多前瞻資料再看是否有組合通過。"})
@@ -228,7 +364,7 @@ def readme(inp: dict) -> str:
 
 檔案：
 * validation_report.html：給人看的完整報告（用瀏覽器打開，可列印成 PDF）。
-* validation_report.xlsx：每一張表一個工作表（摘要、修正參考、前瞻摘要、前瞻明細、各期間報酬、組合候選、滾動超額、因子健康、影子模型、回測摘要、資料檢查、稽核摘要、反彈檢驗）。
+* validation_report.xlsx：每一張表一個工作表（摘要、修正參考、前瞻摘要、前瞻明細、各期間報酬、組合候選、滾動超額、股災表現、策略vs基準、因子健康、影子模型、回測摘要、驗收閘門、資料檢查、稽核摘要、反彈檢驗）。
 * validation_summary.json：機器可讀的摘要；想請 AI 協助看模型怎麼修正時，可以直接附上這個檔案。
 * csv/：同 Excel 的每一張表。
 
@@ -275,8 +411,14 @@ def sheets_of(inp: dict, dx: list[dict]) -> dict:
             d.insert(0, "期間", HZ.get(h, h))
             fac.append(d)
     S["因子健康"] = pd.concat(fac, ignore_index=True) if fac else pd.DataFrame()
+    ct = inp.get("crashes")
+    S["股災表現"] = ct.copy() if ct is not None and len(ct) else pd.DataFrame()
+    bw = inp.get("bench_windows")
+    S["策略vs基準"] = bw.copy() if bw is not None and len(bw) else pd.DataFrame()
     S["影子模型"] = pd.DataFrame((inp.get("watch") or {}).get("rows") or [])
-    S["回測摘要"] = pd.DataFrame([{"期間": HZ.get(h, h), **v} for h, v in (inp.get("horizons") or {}).items()])
+    S["回測摘要"] = pd.DataFrame([{"期間": HZ.get(h, h), **{k: x for k, x in v.items() if k != "gate_rows"}} for h, v in (inp.get("horizons") or {}).items()])
+    S["驗收閘門"] = pd.DataFrame([{"期間": HZ.get(h, h), **{k: x for k, x in r.items() if k != "fmt"}}
+                              for h, v in (inp.get("horizons") or {}).items() for r in (v.get("gate_rows") or [])])
     S["資料檢查"] = pd.DataFrame(inp.get("checks") or [])
     S["稽核摘要"] = pd.DataFrame([{"名稱": k, **v} for k, v in (inp.get("audit") or {}).items()])
     rb = inp.get("rebound") or {}
@@ -335,14 +477,34 @@ def html_of(inp: dict, dx: list[dict]) -> str:
     if roll is not None and len(roll):
         rr = roll.dropna()
         p.append(f"<div class='mut'>滾動半年超額：目前 {pct(rr.iloc[-1])}；全期有 {(rr > 0).mean():.0%} 的時間領先；最近 60 個交易日 {(rr.iloc[-60:] > 0).mean():.0%} 領先。</div>")
-    p.append("<h2>4. 因子健康（權重與 IC；⚠️＝權重方向和近一年 IC 相反、⤵＝盲測期已反向、＋＝沒權重但近一年很強）</h2>")
+    ct = inp.get("crashes")
+    if ct is not None and len(ct):
+        cs = crash_summary(ct)
+        p.append("<h3>股災（0050 從前高跌 15% 以上）期間：同一組日期比較</h3>")
+        if cs:
+            p.append(f"<div class='mut'>中線模型在 {cs['n']} 次崩跌中有 {cs['worse']} 次比 0050 多跌 3 個百分點以上；最近 {cs['n_last3']} 次有 {cs['worse_last3']} 次。</div>")
+        p.append(table_html(["崩跌（高點→低點）", "組合", "高點→低點", "0050 同期", "差", "期間最大回撤", "低點後報酬（天數）"],
+                            [[r["崩跌"], r["組合"], (pct(r["高點→低點"]), r["高點→低點"]), pct(r["0050 跌幅"]),
+                              (pct(r["高點→低點"] - r["0050 跌幅"]), r["高點→低點"] - r["0050 跌幅"]), pct(r["期間最大回撤"]),
+                              f"{pct(r['低點後報酬'])}（{int(r['低點後天數'])}）"] for _, r in ct.iterrows()], left=(0, 1)))
+    bw = inp.get("bench_windows")
+    if bw is not None and len(bw):
+        p.append("<h3>各策略 vs 自己的基準（台股 vs 0050、美股 ETF 配置 vs SPY；同一段日期）</h3>")
+        ks = [("3m", "近 3 月"), ("1y", "近 1 年"), ("3y", "近 3 年"), ("all", "全期")]
+        p.append(table_html(["策略", "基準"] + [z for _, z in ks] + ["近 1 年回撤（策略／基準）"],
+                            [[r["策略"], r["基準"]] + [(f"{pct(r.get(f'{k}_策略'))}／{pct(r.get(f'{k}_基準'))}",
+                                                       (_f(r.get(f"{k}_策略")) or 0) - (_f(r.get(f"{k}_基準")) or 0)) for k, _ in ks]
+                             + [f"{pct(r.get('1y_策略回撤'))}／{pct(r.get('1y_基準回撤'))}"] for _, r in bw.iterrows()], left=(0, 1)))
+    p.append("<h2>4. 因子健康（權重與 IC；⚠️＝權重方向和近一年 IC 相反、⚠️⚠️＝連續兩季都反向、⤵＝盲測期已反向、＋＝沒權重但近一年很強）</h2>")
     for h, df in (inp.get("factors") or {}).items():
         if df is None or not len(df):
             continue
         d = df[(df["weight"] != 0) | df["unused_strong"]].head(30)
-        p.append(f"<h3>{HZ.get(h, h)}</h3>" + table_html(["因子", "權重", "IC 全期", "IC 開發期", "IC 盲測期", "IC 近一年", "t 近一年", "旗標"],
-                 [[r["中文"], pct(r["weight"], 0), num(r["ic_all"], 3), num(r["ic_dev"], 3), num(r["ic_holdout"], 3), (num(r["ic_1y"], 3), r["ic_1y"]), num(r["t_1y"], 1),
-                   ("⚠️" if r["reverse"] else "") + ("⤵" if r["fading"] else "") + ("＋" if r["unused_strong"] else "")] for _, r in d.iterrows()]))
+        p.append(f"<h3>{HZ.get(h, h)}</h3>" + table_html(["因子", "權重", "IC 全期", "IC 開發期", "IC 盲測期", "IC 近一年", "一季前", "t 近一年", "旗標"],
+                 [[r["中文"], pct(r["weight"], 0), num(r["ic_all"], 3), num(r["ic_dev"], 3), num(r["ic_holdout"], 3), (num(r["ic_1y"], 3), r["ic_1y"]),
+                   num(r.get("ic_prev"), 3), num(r["t_1y"], 1),
+                   ("⚠️⚠️" if r.get("reverse2") else "⚠️" if r["reverse"] else "") + ("⤵" if r["fading"] else "") + ("＋" if r["unused_strong"] else "")]
+                  for _, r in d.iterrows()]))
     w = inp.get("watch") or {}
     p.append(f"<h2>5. 影子模型（觀察名單）前瞻追蹤（{esc(w.get('since', ''))} 起，滿 {esc(w.get('need', 120))} 個交易日判定）</h2>")
     if w.get("rows"):
@@ -357,6 +519,12 @@ def html_of(inp: dict, dx: list[dict]) -> str:
         p.append(table_html(["期間", "母池", "模型", "樣本外年化", "盲測年化", "樣本外回撤", "驗收閘門", "模型監控"],
                             [[HZ.get(h, h), v.get("pool"), v.get("variant"), pct(v.get("oos_cagr")), pct(v.get("hold_cagr")), pct(v.get("oos_mdd")), v.get("gates"), v.get("monitor")]
                              for h, v in hz.items()], left=(0, 1, 2, 7)))
+        for h, v in hz.items():
+            gr = v.get("gate_rows") or []
+            if gr:
+                p.append(f"<h3>{HZ.get(h, h)}：驗收閘門明細</h3>" + table_html(["閘門", "數值", "門檻", "通過"],
+                         [[r.get("閘門"), pct(r.get("數值")) if r.get("fmt") == "pct" else num(r.get("數值")),
+                           pct(r.get("門檻")) if r.get("fmt") == "pct" else num(r.get("門檻")), "○" if r.get("通過") else "×"] for r in gr]))
     au = inp.get("audit") or {}
     if au:
         p.append("<h2>7. 隨機進場稽核（任一天進場、持有 O 日，相對基準；BH 校正）</h2>")
@@ -377,11 +545,16 @@ def json_of(inp: dict, dx: list[dict]) -> dict:
     for h, df in (inp.get("factors") or {}).items():
         if df is not None and len(df):
             fac[h] = {"weighted": [{"factor": r["factor"], "zh": r["中文"], "weight": _f(r["weight"]), "ic_all": _f(r["ic_all"]), "ic_holdout": _f(r["ic_holdout"]),
-                                    "ic_1y": _f(r["ic_1y"]), "reverse": bool(r["reverse"]), "fading": bool(r["fading"])} for _, r in df[df["weight"] != 0].iterrows()],
+                                    "ic_1y": _f(r["ic_1y"]), "ic_prev": _f(r.get("ic_prev")), "reverse": bool(r["reverse"]),
+                                    "reverse2": bool(r.get("reverse2", False)), "fading": bool(r["fading"])} for _, r in df[df["weight"] != 0].iterrows()],
                       "unused_strong": [str(x) for x in df.loc[df["unused_strong"], "factor"]]}
     return _jsonable({"version": inp.get("version"), "data_last": inp.get("data_last"), "built_at": inp.get("built_at"), "synthetic": bool(inp.get("synthetic")),
                       "status": {"lamp": vs.get("lamp"), "title": vs.get("title"), "research": vs.get("research"), "forward": vs.get("forward"), "recent": vs.get("recent")},
                       "forward_summary": fs.reset_index().to_dict("records") if fs is not None and len(fs) else [],
                       "windows": inp.get("wins") or {}, "portfolio_pick": {k: v for k, v in (inp.get("pick") or {}).items() if k != "weights"},
                       "factors": fac, "shadow_models": (inp.get("watch") or {}).get("rows") or [], "horizons": inp.get("horizons") or {},
+                      "crashes": {"summary": crash_summary(inp.get("crashes")),
+                                  "rows": inp["crashes"].drop(columns=["高點", "低點", "回到前高"], errors="ignore").to_dict("records")
+                                  if inp.get("crashes") is not None and len(inp["crashes"]) else []},
+                      "strategy_vs_bench": inp["bench_windows"].to_dict("records") if inp.get("bench_windows") is not None and len(inp["bench_windows"]) else [],
                       "diagnostics": dx, "rules": "改動模型前：預先宣告規則 → 未用過期間檢驗 → 影子模型前瞻 ≥120 個交易日 → 通過門檻"})

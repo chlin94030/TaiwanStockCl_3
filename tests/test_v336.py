@@ -143,5 +143,5 @@ def test_app_wiring():
 
 
 def test_version_and_docs():
-    assert '__version__ = "3.36' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")
+    assert '__version__ = "3.' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")
     assert (ROOT / "docs" / "v3.36_notes.md").exists()
