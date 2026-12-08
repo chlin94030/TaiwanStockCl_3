@@ -1,0 +1,75 @@
+"""v3.35 模型驗證現況：一張卡回答「驗證還有在持續嗎？最近的結果如何？」（docs/v3.35_notes.md）。
+
+三件事分開看：
+1. 每日研究有沒有在跑：研究資料最後一天 vs 現在應該到哪一天（落後幾個交易日）。
+2. 前瞻紀錄（上線後真的公布過的名單，照隔日開盤買進計算，不經回測挑選）：筆數、已到期、平均超額、勝過 0050 的比例。
+3. 最近的研究結果（每天用全部資料重算的回測）：中線模型與 0050 近 1 個月／3 個月／1 年；2021 起樣本外年化。
+燈號：紅＝研究停了（落後 ≥ 3 個交易日）；黃＝落後 1～2 天，或前瞻紀錄目前輸 0050；綠＝研究正常、前瞻紀錄不輸 0050。
+前瞻紀錄滿 120 個交易日（約 6 個月）之前，只說「目前領先／落後」，不下結論。
+"""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+NEED = 120
+
+
+def _f(x):
+    try:
+        x = float(x)
+        return x if np.isfinite(x) else np.nan
+    except (TypeError, ValueError):
+        return np.nan
+
+
+def status(last_date, expected, fwd: pd.DataFrame | None = None, wins: dict | None = None, phase: dict | None = None,
+           live_since: str | None = None, fwd_days: int | None = None) -> dict:
+    """回傳 {lamp, title, lines[], research{}, forward{}, recent{}}。wins＝{"中線模型": {...}, "0050": {...}}（checkup.window_stats）。"""
+    last, exp = pd.Timestamp(last_date), pd.Timestamp(expected)
+    behind = len(pd.bdate_range(last + pd.Timedelta(days=1), exp)) if last < exp else 0
+    res = {"last": f"{last:%Y-%m-%d}", "expected": f"{exp:%Y-%m-%d}", "behind": behind,
+           "state": "ok" if behind == 0 else "late" if behind <= 2 else "stopped"}
+    fw = {"n": 0}
+    if fwd is not None and len(fwd) and "mid" in fwd.index:
+        r = fwd.loc["mid"]
+        fw = {"n": int(r.get("筆數", 0)), "matured": int(r.get("已到期", 0)), "ret": _f(r.get("平均報酬")), "bench": _f(r.get("0050同期")),
+              "excess": _f(r.get("平均超額")), "win": _f(r.get("勝過0050比例")), "since": live_since or ""}
+    fw["days"] = fwd_days
+    rc = {}
+    if wins:
+        m, b = wins.get("中線模型") or {}, wins.get("0050") or {}
+        for k in ("1m", "3m", "1y"):
+            if k in m and k in b:
+                rc[k] = {"model": _f(m[k]["ret"]), "bench": _f(b[k]["ret"])}
+    if phase:
+        rc["oos"] = {"model": _f(phase.get("樣本外年化_平均")), "bench": _f(phase.get("0050樣本外"))}
+    lines = []
+    if res["state"] == "ok":
+        lines.append(f"✅ 每日研究正常：資料到 {res['last']}（已是最新）")
+    elif res["state"] == "late":
+        lines.append(f"⚠️ 每日研究落後 {behind} 個交易日：資料到 {res['last']}，應到 {res['expected']}")
+    else:
+        lines.append(f"⛔ 每日研究停了：資料停在 {res['last']}（落後 {behind} 個交易日）→ 驗證也跟著停，請看「系統狀態」或按「立即更新」")
+    if fw.get("n"):
+        lead = fw["excess"] > 0 if np.isfinite(fw.get("excess", np.nan)) else None
+        prog = f"（累積 {fw['days']} 個交易日，滿 {NEED} 天才下結論）" if fw.get("days") is not None and fw["days"] < NEED else ""
+        lines.append(f"{'📈' if lead else '📉'} 前瞻紀錄（{fw.get('since') or '上線'}起、真的公布過的名單）：{fw['n']} 份、已到期 {fw['matured']} 份；"
+                     f"平均超額 {fw['excess']:+.1%}、勝過 0050 {fw['win']:.0%}{prog}" if np.isfinite(fw.get("excess", np.nan)) else
+                     f"📒 前瞻紀錄累積中：{fw['n']} 份名單（還沒有到期的）")
+    else:
+        lines.append("📒 前瞻紀錄剛開始累積（約 3 個月後有參考價值）")
+    if rc:
+        parts = [f"{zh} 模型 {rc[k]['model']:+.1%}／0050 {rc[k]['bench']:+.1%}" for k, zh in (("1m", "近 1 月"), ("3m", "近 3 月"), ("1y", "近 1 年"))
+                 if k in rc and np.isfinite(rc[k]["model"]) and np.isfinite(rc[k]["bench"])]
+        if parts:
+            lines.append("🔁 最近的研究結果（中線）：" + "；".join(parts))
+        if "oos" in rc and np.isfinite(rc["oos"]["model"]):
+            lines.append(f"🧪 2021 起樣本外年化：模型 {rc['oos']['model']:+.1%}／0050 {rc['oos']['bench']:+.1%}")
+    lag = res["state"] != "ok"
+    fw_bad = fw.get("n") and np.isfinite(fw.get("excess", np.nan)) and fw["excess"] < 0
+    rc_bad = "1y" in rc and np.isfinite(rc["1y"]["model"]) and rc["1y"]["model"] < rc["1y"]["bench"]
+    lamp = "red" if res["state"] == "stopped" else "amber" if (lag or fw_bad or rc_bad) else "green"
+    title = {"red": "驗證停了：每日研究沒有更新", "amber": "驗證持續中，但要留意" + ("（研究資料落後）" if lag else "（最近輸 0050）"),
+             "green": "驗證持續中：研究正常、前瞻紀錄不輸 0050"}[lamp]
+    return {"lamp": lamp, "title": title, "lines": lines, "research": res, "forward": fw, "recent": rc}

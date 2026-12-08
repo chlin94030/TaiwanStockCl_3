@@ -20,6 +20,10 @@ import streamlit as st
 from kosto import APP_NAME, __version__
 from kosto import chain as chainlib
 from kosto import freshness
+from kosto import netsafe as NS
+from kosto import qrebound as QR
+from kosto import sync as SY
+from kosto import vstatus as VS
 from kosto import intraday as IDY
 from kosto import linkage
 from kosto import overnight as OVN
@@ -693,12 +697,22 @@ def world_strip() -> str:
 def actions_runs(repo, token):
     try:
         runs = latest_runs(repo, token, 30)                    # v3.28：只看每日流程；排程檢查變多 → 多抓幾筆
-    except Exception:  # noqa: BLE001
+        NS.record("github", True)
+    except Exception as e:  # noqa: BLE001
+        NS.record("github", False, 0, f"{type(e).__name__}: {e}")
         return []
     return [r for r in runs if "全自動" in (r.get("name") or "") or "pipeline" in (r.get("name") or "").lower()] or runs
 
 
 def data_status() -> tuple[str, str, str, str]:
+    """(燈號, 文字, 連結, 滑鼠提示)。v3.34.1：任何意外都只讓燈號變黃，不讓整個 App 掛掉。"""
+    try:
+        return _data_status()
+    except Exception:  # noqa: BLE001
+        return "amber", f"資料到 {pd.Timestamp(B.sig_dates[-1]):%m/%d}（更新狀態暫時無法判斷）", "", ""
+
+
+def _data_status() -> tuple[str, str, str, str]:
     """(燈號, 文字, 連結, 滑鼠提示)：見 kosto/freshness.py。v3.28：看「正在執行」或「最近一次真正的更新」，不看只檢查就結束的那幾次。"""
     runs = actions_runs(REPO, TOKEN) if REPO else []
     run = freshness.pick_run(runs)
@@ -982,12 +996,13 @@ def header_html(world: bool = True) -> str:
     return "".join(html) + quick_nav() + tab_bar()
 
 
-QNAV = [("home", "🏠", "總覽"), ("daily", "📰", "開盤報"), ("flash", "⚡", "快訊"), ("picks", "📋", "選股"), ("live", "⏱️", "盤中"), ("stock", "🔍", "個股"), ("|", "", "市場"),
-        ("insight", "🎛️", "儀表板"), ("market", "📈", "大盤"), ("chain", "🗺️", "產業鏈"), ("world", "🌏", "國際"), ("us", "🗽", "美股"),
-        ("|", "", "ETF・配置"), ("etf", "💰", "ETF"), ("alloc", "⚖️", "配置"), ("|", "", "研究"), ("validate", "🧪", "驗證"), ("guide", "📖", "指南")]
+QNAV = [("home", "🏠", "總覽"), ("daily", "📰", "開盤報"), ("|", "", "市場"), ("sync", "🌐", "台美同步"), ("flash", "⚡", "快訊"), ("live", "⏱️", "盤中"),
+        ("insight", "🎛️", "儀表板"), ("market", "📈", "大盤"), ("world", "🌏", "國際"), ("chain", "🗺️", "產業鏈"),
+        ("|", "", "選股"), ("picks", "📋", "今日選股"), ("rebound", "🎣", "反彈"), ("stock", "🔍", "個股"), ("us", "🗽", "美股"),
+        ("|", "", "ETF・配置"), ("etf", "💰", "ETF"), ("alloc", "⚖️", "配置"), ("|", "", "研究"), ("validate", "🧪", "驗證"), ("health", "🩺", "系統"), ("guide", "📖", "指南")]
 
 
-TABBAR = [("home", "🏠", "總覽"), ("daily", "📰", "開盤報"), ("flash", "⚡", "快訊"), ("picks", "📋", "選股"), ("live", "⏱️", "盤中")]
+TABBAR = [("home", "🏠", "總覽"), ("sync", "🌐", "台美"), ("flash", "⚡", "快訊"), ("picks", "📋", "選股"), ("rebound", "🎣", "反彈")]
 
 
 def tab_bar() -> str:
@@ -7029,9 +7044,10 @@ def audit_section():
 def page_validate():
     header()
     st.markdown(ui.section("🧪 模型驗證", "這份名單是哪一版、模型到底有沒有用、哪些證據還不夠（v3.14～v3.15 回應三份獨立評審）"), unsafe_allow_html=True)
+    safe_block("模型驗證現況", lambda: st.markdown(vstatus_card(False), unsafe_allow_html=True))    # v3.35 驗證還有沒有在持續
     st.markdown(snapshot_html(), unsafe_allow_html=True)
-    checkup_section()                                                   # v3.34 模型全面體檢（推薦組合）
-    audit_section()
+    safe_block("模型全面體檢", checkup_section)                                           # v3.34 模型全面體檢（推薦組合）
+    safe_block("內部稽核", audit_section)
     st.markdown(f"<div class='kq-muted' style='margin:4px 0'>證據徽章：{ui.evidence('tested')} 經過歷史回測與門檻的核心訊號（選股排名）；"
                 f"{ui.evidence('ref')} 輔助資訊（價位尺、價格適合度、環境卡、標籤、持股建議）；{ui.evidence('observe')} 影子模型每天追蹤、尚未進模型</div>",
                 unsafe_allow_html=True)
@@ -8221,24 +8237,26 @@ def home_live_strip():
 
 
 HUB = [("每天用", [("daily", "📰 開盤報", "開盤前 5 分鐘讀完：今日態度、三個觀盤重點、族群天氣、路線圖；週一版在美股週五收盤後出刊"),
+                  ("sync", "🌐 台美同步走勢", "台股大盤 × 美股期貨／夜盤同一條時間軸（最近 24 小時），關鍵個股同步、台積電 ADR 溢價"),
                   ("flash", "⚡ 即時快訊", "指數 10 分鐘急漲急跌就提醒：可能原因（聯準會、川普、地緣、半導體）與空手觀望／加碼／減碼"),
                   ("picks", "📋 今日選股", "明天開盤要買／賣／續抱什麼（短、中、長線）；收盤後 15:13 起"),
-                  ("alloc", "💵 我有 X 元怎麼買", "個股＋ETF 綜合推薦順序、比重與零股股數（依模型全面體檢選出的推薦組合）"),
-                  ("live", "⏱️ 盤中監控", "即時價（每 15 秒）、能不能進場、價位提醒；9:00–13:30"),
-                  ("stock", "🔍 個股診斷", "任一台股的評分、K 線、買進區與警戒價")]),
+                  ("live", "⏱️ 盤中監控", "即時價（每 15 秒）、能不能進場、價位提醒；9:00–13:30")]),
        ("📊 市場", [("insight", "🎛️ 盤勢儀表板", "盤前日報、📰 消息衝擊、燈號、急跌應變"),
                    ("market", "📈 大盤", "加權指數分時與 K 線、成交金額、法人與融資"),
+                   ("world", "🌏 國際盤", "費半、那指期、台積電 ADR、日韓、匯率"),
                    ("chain", "🗺️ 產業鏈地圖", "細族群即時強弱、熱力圖、上下游、題材"),
                    ("chain?tab=cyber", "🛡️ 資安股地圖", "資安是不是顯學、分類、台股 20 檔與模型排名、和世界級公司的距離"),
-                   ("insight?tab=link", "🔗 台美即時連動", "美股夜盤（台北 10:00 起）× 台股族群：預期 vs 實際、消息→股價換算器"),
-                   ("world", "🌏 國際盤", "費半、那指期、台積電 ADR、日韓、匯率"),
+                   ("insight?tab=link", "🔗 台美即時連動", "美股夜盤（台北 10:00 起）× 台股族群：預期 vs 實際、消息→股價換算器")]),
+       ("🎯 選股", [("rebound", "🎣 跌深反彈績優股", "品質過關、跌深、開始反彈的股票，附同一規則的歷史檢驗"),
+                   ("stock", "🔍 個股診斷", "任一台股的評分、K 線、買進區與警戒價"),
                    ("us", "🗽 美股選股", "美股 ETF 推薦順序、盤前／即時名單")]),
-       ("💼 ETF・配置", [("etf?tab=best", "🏆 ETF 最佳組合", "年化報酬最佳組合（前推驗證）、圓餅圖、每月入帳、本金＋配息"),
+       ("💼 ETF・配置", [("alloc", "💵 我有 X 元怎麼買", "個股＋ETF 綜合推薦順序、比重與零股股數（依模型全面體檢選出的推薦組合）"),
+                       ("etf?tab=best", "🏆 ETF 最佳組合", "年化報酬最佳組合（前推驗證）、圓餅圖、每月入帳、本金＋配息"),
                        ("etf?tab=calendar", "📅 ETF 配息日曆", "確切除息日與金額、頻率變更、下一次除息、剛除息該不該買"),
-                       ("etf?tab=holdings", "🔎 ETF 成分股", "持股與比重、組合穿透（實際買到哪些股票、重疊多少）"),
-                       ("alloc", "⚖️ 資金配置", "ETF 核心＋個股衛星的比例")]),
-       ("🧪 研究與說明", [("validate", "🩺 模型驗證・全面體檢", "模型 vs 0050 vs 台積電一檔、推薦組合、內部稽核、統計檢定"),
-                       ("guide", "📖 操作指南", "使用說明"), ("lab", "🔬 研究室", "研究方法與完整驗證")])]
+                       ("etf?tab=holdings", "🔎 ETF 成分股", "持股與比重、組合穿透（實際買到哪些股票、重疊多少）")]),
+       ("🧪 研究與說明", [("validate", "🩺 模型驗證・全面體檢", "驗證還有沒有在持續、前瞻紀錄、模型 vs 0050 vs 台積電一檔、推薦組合"),
+                       ("health", "🩺 系統狀態", "資料源是否正常、研究資料是否最新、出錯時的保護機制"),
+                       ("lab", "🔬 研究室", "研究方法與完整驗證"), ("guide", "📖 操作指南", "使用說明")])]
 
 
 def hub_html() -> str:
@@ -8926,12 +8944,318 @@ def cyber_html() -> str:
     return h
 
 
+# ================================================================== v3.35 駕駛艙總覽、台美同步走勢、跌深反彈績優股、驗證現況、系統穩定（docs/v3.35_notes.md）
+def guarded(fn):
+    """頁面保護殼：任何一頁出錯，只在那一頁顯示一行說明＋詳情，不會讓整個 App 變成紅色錯誤畫面（Streamlit 的換頁／重跑例外照常放行）。"""
+    import functools
+
+    @functools.wraps(fn)
+    def run():
+        try:
+            return fn()
+        except Exception as e:  # noqa: BLE001
+            if NS.is_control(e):
+                raise
+            NS.record("page", False, 0, NS.short_trace(e))
+            st.warning("這一頁有一部分暫時無法顯示（其他頁面不受影響）。通常是外部資料源暫時沒有回應，稍後重新整理即可。")
+            with st.expander("技術細節（回報問題時可以附上）"):
+                st.code(NS.short_trace(e, 5))
+    return run
+
+
+def safe_block(title: str, fn, *a, **k):
+    """區塊保護殼：一塊出錯只顯示一行，不影響同一頁的其他區塊。"""
+    try:
+        return fn(*a, **k)
+    except Exception as e:  # noqa: BLE001
+        if NS.is_control(e):
+            raise
+        NS.record("page", False, 0, f"{title}：{NS.short_trace(e)}")
+        st.markdown(f"<div class='kq-note'>「{ui.esc(title)}」暫時無法顯示（資料源沒有回應或資料不足），其他區塊照常。</div>", unsafe_allow_html=True)
+        return None
+
+
+def now_tpe() -> pd.Timestamp:
+    from kosto.quotes import now_tw
+    return now_tw()
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def sync_fetch(syms: tuple, _slot: str) -> dict:
+    """台美同步走勢的 5 分 K（60 秒快取；_slot 讓不同分鐘重抓）。"""
+    return SY.fetch_many(list(syms), rng="5d")
+
+
+def sync_window(hours: int = 24):
+    return SY.window(now_tpe(), hours)
+
+
+def sync_section(compact: bool = False):
+    """台股大盤 × 美股主要指數（期貨＋夜盤）同一條台北時間軸。"""
+    if not compact:
+        c1, c2 = st.columns([1, 2])
+        hours = c1.segmented_control("時間範圍", [24, 48], default=24, format_func=lambda x: f"最近 {x} 小時", key="sync_h") or 24
+        pick = c2.multiselect("要看的商品", [z for _, _, z, _ in SY.INDEX], default=[z for _, _, z, _ in SY.INDEX], key="sync_pick")
+        items = [x for x in SY.INDEX if x[2] in pick] or SY.INDEX[:3]
+    else:
+        hours, items = 24, [x for x in SY.INDEX if x[0] in ("TWII", "NQ", "SOXX", "TSM")]
+    start, end = sync_window(hours)
+    data = sync_fetch(tuple(s for _, s, _, _ in SY.INDEX), f"{end:%Y%m%d%H%M}")
+    if not data:
+        st.markdown("<div class='kq-note'>美股、期貨與台股的分 K 暫時抓不到（Yahoo 沒有回應），稍後重新整理。</div>", unsafe_allow_html=True)
+        return
+    rows = SY.table(data, SY.INDEX, start, end)
+    note = SY.lead_note(rows)
+    st.markdown(SY.legend_html().replace("相對 24 小時前", f"相對 {hours} 小時前") + (f"<div class='kq-note'>{ui.esc(note)}</div>" if note else ""),
+                unsafe_allow_html=True)
+    fig = SY.figure(data, items, start, end, dark=_is_dark(), height_row=88 if compact else 112)
+    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False}, key=f"sync_fig_{'c' if compact else 'f'}")
+    if not compact:
+        st.markdown(ui.table(["商品", "最新", f"{hours} 小時", "今天（相對前一收盤）", "台股盤中那一段", "美股正規盤那一段", "時間"],
+                             [[ui.esc(r["zh"]), ui.num(r["last"], 2) if r["ok"] else "–", ui.pct(r["chg24"], 2, color=True), ui.pct(r["day"], 2, color=True),
+                               ui.pct(r["tw_seg"], 2, color=True), ui.pct(r["us_seg"], 2, color=True),
+                               (f"{r['time']:%m/%d %H:%M}" + ("（延遲）" if r["stale"] and r["stale"] > 300 else "")) if r["time"] is not None else "–"]
+                              for r in rows], left=(0,)), unsafe_allow_html=True)
+
+
+def stock_sync_section():
+    """關鍵個股同步追蹤：台股（台股時段）與美股（約 23 小時）放在同一條時間軸；配對看台積電 vs ADR 等。"""
+    st.markdown(ui.section("關鍵個股同步追蹤", "左邊台股、右邊美股，時間軸和上面一樣；可以加自己的代號"), unsafe_allow_html=True)
+    c1, c2 = st.columns(2)
+    tw_opts = [f"{c} {n}" for c, n in SY.STOCKS_TW]
+    us_opts = [f"{c} {n}" for c, n in SY.STOCKS_US]
+    tw_sel = c1.multiselect("台股", tw_opts, default=tw_opts[:4], key="ss_tw")
+    us_sel = c2.multiselect("美股", us_opts, default=us_opts[:4], key="ss_us")
+    extra = st.text_input("加入其他代號（台股 4 碼或美股代號，用逗號分開，例如 2603, 3008, META）", key="ss_extra")
+    tw_items = [(c.split()[0], SY.yahoo_sym(c.split()[0]), c, "tw") for c in tw_sel]
+    us_items = [(c.split()[0], c.split()[0], c, "us") for c in us_sel]
+    tix = {t: k for k, t in enumerate(B.tickers)}
+    for x in [t.strip().upper() for t in (extra or "").replace("，", ",").split(",") if t.strip()][:8]:
+        tw = x[:4].isdigit()
+        board = BOARDS[tix[x]] if tw and x in tix else ""
+        (tw_items if tw else us_items).append((x, SY.yahoo_sym(x, board), x + (f" {NAMES[tix[x]]}" if x in tix else ""), "tw" if tw else "us"))
+    start, end = sync_window(24)
+    syms = tuple(dict.fromkeys([s for _, s, _, _ in tw_items + us_items] + [SY.yahoo_sym(a) for a, b, _ in SY.PAIRS] + [b for a, b, _ in SY.PAIRS] + ["TWD=X"]))
+    data = sync_fetch(syms, f"{end:%Y%m%d%H%M}")
+    g1, g2 = st.columns(2)
+    if tw_items:
+        g1.plotly_chart(SY.figure(data, tw_items, start, end, dark=_is_dark(), height_row=78), use_container_width=True,
+                        config={"displayModeBar": False}, key="ss_tw_fig")
+    if us_items:
+        g2.plotly_chart(SY.figure(data, us_items, start, end, dark=_is_dark(), height_row=78), use_container_width=True,
+                        config={"displayModeBar": False}, key="ss_us_fig")
+    st.markdown(ui.section("台美配對", "同一條時間軸上看兩邊誰先動；台積電另外換算 ADR 溢價"), unsafe_allow_html=True)
+    pair = st.segmented_control("配對", [z for _, _, z in SY.PAIRS], default=SY.PAIRS[0][2], key="ss_pair") or SY.PAIRS[0][2]
+    a, b, z = next(p for p in SY.PAIRS if p[2] == pair)
+    import plotly.graph_objects as go
+    fig = go.Figure()
+    for sym, nm, col in ((SY.yahoo_sym(a), a, "#5aa9ff"), (b, b, "#e9b949")):
+        f = SY.frame(data.get(sym), start, end)
+        if f:
+            fig.add_trace(go.Scatter(x=f["pct"].index, y=f["pct"].values, name=nm, mode="lines", line=dict(color=col, width=2),
+                                     hovertemplate=f"{nm}<br>%{{x|%m/%d %H:%M}}<br>%{{y:+.2f}}%<extra></extra>"))
+    for o in SY.sessions(start, end):
+        fig.add_vrect(x0=max(o["a"], start), x1=min(o["b"], end), fillcolor=SY.BAND[o["kind"]][1], line_width=0, layer="below")
+    fig.update_layout(height=260, margin=dict(l=8, r=8, t=10, b=8), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+                      font=dict(color="#e6edf7" if _is_dark() else "#14202e"), legend=dict(orientation="h", y=1.1), hovermode="x unified")
+    fig.update_yaxes(ticksuffix="%", gridcolor="rgba(148,163,184,.16)")
+    fig.update_xaxes(range=[start, end], tickformat="%H:%M\n%m/%d", gridcolor="rgba(148,163,184,.16)")
+    st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False}, key="ss_pair_fig")
+    if a == "2330":
+        tw, us, fx = data.get(SY.yahoo_sym("2330")), data.get("TSM"), data.get("TWD=X")
+        if tw and us and fx:
+            prem = OVN.adr_premium(us["price"], fx["price"], tw["price"])
+            if SY.adr_ok(prem):
+                st.markdown(f"<div class='kq-note'>台積電 ADR 換算溢價（ADR 最新 × 匯率 ÷ 5 ÷ 2330 最新）：<b>{prem:+.1%}</b>"
+                            "　<span class='kq-muted'>兩邊最新成交時間可能不同（台股收盤後 ADR 還在交易），只當參考。</span></div>", unsafe_allow_html=True)
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def rebound_data(bid: str, need_bounce: bool) -> dict:
+    return {"list": QR.latest(B, 30, need_bounce), "funnel": QR.counts(B), "bt": QR.backtest(B)}
+
+
+def rebound_section(compact: bool = False):
+    """🎣 跌深反彈的績優股：品質過關、跌得夠深、開始反彈；附同一規則的歷史檢驗。"""
+    need = True if compact else bool(st.toggle("只列出已經開始反彈的（從 10 日低點彈 ≥3%、沒有再破底）", value=True, key="rb_need"))
+    rd = rebound_data(BID, need)
+    bt, fn, lst = rd["bt"], rd["funnel"], rd["list"]
+    code, vtxt = bt["verdict"]
+    vcol = {"pass": "#16a35f", "fail": "#f0464b", "wait": "#e9a23b"}[code]
+    asof = f"{pd.Timestamp(B.days[-1]):%m/%d}"
+    if not compact:
+        st.markdown(f"<div class='kq-funnel'><span><b>{fn['universe']}</b>研究範圍</span><span class='ar'>→</span>"
+                    f"<span><b>{fn['drop']}</b>跌深（距 60 日高 ≥15% 或 20 日跌 ≥10%）</span><span class='ar'>→</span>"
+                    f"<span><b>{fn['drop_q']}</b>其中績優（ROE、EPS、營收前段、市值前半）</span><span class='ar'>→</span>"
+                    f"<span><b>{fn['drop_q_b']}</b>開始反彈</span></div>", unsafe_allow_html=True)
+    st.markdown(f"<div class='kq-vcard' style='--kc:{vcol}'><div class='t'>同一套規則的歷史檢驗：{ui.esc(vtxt)}</div>"
+                "<div class='kq-muted' style='font-size:12.5px;margin-top:4px'>每個換股日套用同一套條件，看之後的平均超額（相對研究範圍等權平均）；"
+                "換股日之間持有期重疊，勝率會被高估一些。只顯示、不進選股模型（docs/v3.35_protocol.md）。</div></div>", unsafe_allow_html=True)
+    if not lst:
+        st.markdown(f"<div class='kq-note'>{asof} 收盤沒有同時符合三個條件的股票（市場沒有明顯跌深，或跌深的多半不是績優股）。</div>", unsafe_allow_html=True)
+        return
+    rows = []
+    for r in (lst[:6] if compact else lst):
+        rows.append([ui.schip(r["ticker"], r["name"]), ui.esc(r["sector"]), ui.pct(r["dd60"], 1, color=True),
+                     ui.pct(r["ret20"], 1, color=True), ui.pct(r["bounce"], 1, color=True), f"{r['quality']:.0%}",
+                     ui.num(r["rsi"], 0) if ui.ok(r["rsi"]) else "–", f"第 {r['model_rank']} 名" if r["model_rank"] else "–"])
+    st.markdown(ui.table(["股票", "產業", "距 60 日高", "近 20 日", "從 10 日低反彈", "品質分數", "RSI14", "中線模型排名"], rows, left=(0, 1)),
+                unsafe_allow_html=True)
+    if not compact:
+        st.markdown(ui.section("三種條件的歷史比較", "績優與反彈訊號有沒有幫上忙"), unsafe_allow_html=True)
+        trs = []
+        for v, zh in QR.VARIANTS:
+            x = bt[v]
+            trs.append([ui.esc(zh), f"{x.get('avg_n', 0):.1f}"] + [f"{ui.pct(x[h]['mean'], 2, color=True)}／{x[h]['hit']:.0%}" if ui.ok(x[h]["mean"]) else "–"
+                                                                   for h in ("5 日", "20 日", "60 日")] + [str(x["20 日"]["dates"])])
+        st.markdown(ui.table(["條件", "平均檔數", "之後 5 日 超額／勝率", "20 日", "60 日", "有效換股日"], trs, left=(0,)), unsafe_allow_html=True)
+        st.markdown(ui.bullets([
+            "<b>績優</b>＝ROE、EPS 年增、近 3 個月營收年增的全市場百分位平均 ≥55%，ROE 百分位 ≥40%，市值在研究範圍前一半。",
+            "<b>跌深</b>＝距 60 日最高收盤跌 ≥15%，或近 20 日跌 ≥10%；<b>開始反彈</b>＝從 10 日最低收盤彈 ≥3%，而且最近一天沒有再破底。",
+            "排序＝品質分數一半＋跌深程度一半。跌深反彈是逆勢操作：分批進、設好警戒價；名單只供研究參考。",
+            f"盤勢儀表板另有「急跌時的反彈候選」（v2.0 研究的分數）；兩者條件不同，這一頁多了「績優」門檻。資料到 {asof}。"]), unsafe_allow_html=True)
+
+
+@st.cache_data(show_spinner=False, max_entries=4)
+def vstatus_data(bid: str, day: str) -> dict:
+    from kosto import forward
+    au = (RES or {}).get("auto") or {}
+    log = au.get("picks_log") or []
+    sm = forward.summary(B, log) if log else pd.DataFrame()
+    try:
+        wins = (checkup_data(bid) or {}).get("wins") or {}
+    except Exception:  # noqa: BLE001
+        wins = {}
+    try:
+        ph = phase_stats("mid")
+    except Exception:  # noqa: BLE001
+        ph = None
+    since = au.get("live_since")
+    days = len(pd.bdate_range(pd.Timestamp(since), pd.Timestamp(B.days[-1]))) if since else None
+    exp = freshness.expected_data_day(now_tpe().tz_localize(None))
+    return VS.status(B.sig_dates[-1], exp, sm, wins, ph, since, days)
+
+
+def vstatus_card(compact: bool = False) -> str:
+    v = vstatus_data(BID, f"{now_tpe():%Y%m%d%H}")
+    col = {"green": "#16a35f", "amber": "#e9a23b", "red": "#f0464b"}[v["lamp"]]
+    lines = v["lines"] if not compact else v["lines"][:3]
+    return (f"<div class='kq-vcard' style='--kc:{col}'><div class='t'>{ui.light(v['lamp'], v['title'])}</div><ul>"
+            + "".join(f"<li>{ui.esc(x)}</li>" for x in lines) + "</ul>"
+            + ("<div style='margin-top:6px'><a href='./validate' target='_self'>→ 模型驗證・全面體檢</a>　<a href='./health' target='_self'>→ 系統狀態</a></div>" if compact else "")
+            + "</div>")
+
+
+def cockpit():
+    """總覽最上方四個大數字：台股、美股、模型驗證、反彈清單——點了直接去細節。"""
+    tiles = []
+    tx = taiex_now()
+    if tx:
+        c = "#ff5d5d" if tx["chg"] > 0 else "#2fbf71" if tx["chg"] < 0 else "#94a3b8"
+        tiles.append(("./market", "加權指數", f"{market_phase()} {tx.get('time', '')}", f"{tx['px']:,.0f}<small style='color:{c}'>{tx['chg']:+.2%}</small>",
+                      "台股時段 09:00～13:30", c))
+    try:
+        start, end = sync_window(24)
+        data = sync_fetch(tuple(s for _, s, _, _ in SY.INDEX), f"{end:%Y%m%d%H%M}")
+        nq = SY.frame(data.get("NQ=F"), start, end)
+        soxx = SY.frame(data.get("SOXX"), start, end)
+        if nq:
+            d = nq["day"] if ui.ok(nq["day"]) else nq["chg"]
+            c = "#ff5d5d" if d > 0 else "#2fbf71" if d < 0 else "#94a3b8"
+            sub = f"今天｜24h {nq['chg']:+.1%}" + (f"｜費半 {soxx['day'] if ui.ok(soxx['day']) else soxx['chg']:+.1%}" if soxx else "") + f"｜{nq['time']:%H:%M}"
+            tiles.append(("./sync", "那指期（Nasdaq 100）", "約 23 小時交易", f"{nq['last']:,.0f}<small style='color:{c}'>{d:+.2%}</small>", sub, c))
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        v = vstatus_data(BID, f"{now_tpe():%Y%m%d%H}")
+        col = {"green": "#16a35f", "amber": "#e9a23b", "red": "#f0464b"}[v["lamp"]]
+        fw = v["forward"]
+        big = ("前瞻 " + ui.pct(fw["excess"], 1)) if fw.get("n") and ui.ok(fw.get("excess")) else {"ok": "研究正常", "late": "研究落後", "stopped": "研究停了"}[v["research"]["state"]]
+        tiles.append(("./validate", "模型驗證", {"green": "持續中", "amber": "留意", "red": "停了"}[v["lamp"]], big,
+                      f"研究資料到 {v['research']['last'][5:]}" + (f"｜落後 {v['research']['behind']} 天" if v["research"]["behind"] else ""), col))
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        fn = rebound_data(BID, True)["funnel"]
+        tiles.append(("./rebound", "跌深反彈績優股", f"{pd.Timestamp(B.days[-1]):%m/%d} 收盤", f"{fn['drop_q_b']} 檔",
+                      f"跌深 {fn['drop']} 檔 → 績優 {fn['drop_q']} 檔 → 開始反彈", "#5aa9ff"))
+    except Exception:  # noqa: BLE001
+        pass
+    if tiles:
+        st.markdown("<div class='kq-cock'>" + "".join(
+            f"<a class='kq-ck' href='{h}' target='_self' style='--kc:{c}'><div class='l'><span>{ui.esc(l)}</span><span>{ui.esc(r)}</span></div>"
+            f"<div class='v'>{v}</div><div class='s'>{ui.esc(s)}</div><div class='go'>看細節 →</div></a>"
+            for h, l, r, v, s, c in tiles) + "</div>", unsafe_allow_html=True)
+
+
+def health_section():
+    """系統狀態：每個資料源最近一次成功／失敗、耗時；研究資料新鮮度；保護機制說明。"""
+    lvl, txt, url, tip = data_status()
+    st.markdown(f"<div class='kq-vcard' style='--kc:{ {'green': '#16a35f', 'amber': '#e9a23b', 'red': '#f0464b'}.get(lvl, '#94a3b8') }'>"
+                f"<div class='t'>{ui.light(lvl, '每日研究資料：' + txt)}</div>"
+                + (f"<div class='kq-muted' style='font-size:12.5px'>{ui.esc(tip)}</div>" if tip else "") + "</div>", unsafe_allow_html=True)
+    col = {"ok": "#16a35f", "warn": "#e9a23b", "bad": "#f0464b", "idle": "#64748b"}
+    zh = {"ok": "正常", "warn": "剛剛失敗（用上一筆）", "bad": "失敗", "idle": "這次還沒用到"}
+    rows = []
+    for h in NS.health():
+        state = zh[h["state"]] if not (h["source"] == "page" and h["state"] == "idle") else "沒有出錯"
+        rows.append([f"<span class='kq-dot' style='background:{col[h['state']]}'></span>{ui.esc(h['zh'])}", state,
+                     f"{h['ms']} ms" if h["ms"] else "–",
+                     f"{h['ok_age_min']:.0f} 分鐘前" if h["ok_age_min"] is not None else "–", f"{h['n_ok']}／{h['n_fail']}",
+                     f"<span style='white-space:normal;font-size:12px'>{ui.esc(h['err'])}</span>"])
+    st.markdown(ui.table(["資料源", "狀態", "耗時", "上次成功", "成功／失敗次數", "最近錯誤"], rows, left=(0, 5)), unsafe_allow_html=True)
+    st.markdown(ui.bullets([
+        "<b>重試與備援</b>：美股、期貨、國際指數走 Yahoo 兩台主機（query1 → query2），每台最多重試一次；連續失敗 3 次先暫停 2 分鐘再試，避免整頁卡在等待。",
+        "<b>上一筆好資料</b>：一時抓不到時沿用上一筆成功的資料，圖上標「延遲 N 分」，不會整塊空白。",
+        "<b>台股即時</b>：證交所 MIS 失敗會自動換新連線重試，仍失敗就改用分時資料（約延遲 20 分鐘）或最近收盤價。",
+        "<b>頁面保護</b>：任何一頁或一個區塊出錯，只在那一塊顯示一行說明，不會讓整個 App 變成紅色錯誤畫面（v3.34.1 的事件不會再發生）。",
+        "<b>每日研究</b>：GitHub Actions 每個交易日 15:13 起每 30 分鐘檢查；設定 GITHUB_TOKEN 後，App 發現該更新卻沒在跑會自動請 GitHub 開始。"]),
+        unsafe_allow_html=True)
+    st.caption(f"版本 {__version__}｜這裡的紀錄是這個伺服器程序啟動以來的（重新部署後歸零）。")
+
+
+def page_sync():
+    header()
+    st.markdown(ui.section("台美同步走勢", "台股大盤與美股主要指數（期貨＋夜盤）放在同一條台北時間軸；色帶＝各市場交易時段，虛線框＝台股盤中 × 美股夜盤重疊"),
+                unsafe_allow_html=True)
+    safe_block("台美同步走勢", sync_section, False)
+    safe_block("關鍵個股同步追蹤", stock_sync_section)
+    st.caption("資料：Yahoo Finance 5 分 K（可能延遲約 10～20 分鐘；期貨與夜盤以 Yahoo 有提供的成交為準）。只顯示、不進選股模型。")
+
+
+def page_rebound():
+    header()
+    st.markdown(ui.section("🎣 跌深反彈的績優股", "品質過關、跌得夠深、開始反彈——三道門檻同時符合；附同一規則的歷史檢驗"), unsafe_allow_html=True)
+    safe_block("跌深反彈績優股", rebound_section, False)
+    st.caption("僅供研究參考，非投資建議；系統不會自動下單。")
+
+
+def page_health():
+    header()
+    st.markdown(ui.section("系統狀態", "資料源是否正常、研究資料是否最新、出錯時的保護機制"), unsafe_allow_html=True)
+    st.markdown(vstatus_card(False), unsafe_allow_html=True)
+    safe_block("系統狀態", health_section)
+
+
 def page_home():
     from kosto import market as mklib
     header()
-    st.markdown(daily_teaser(), unsafe_allow_html=True)                 # v3.33 開盤報封面卡（最上方，點了看全文）
-    home_live_strip()                                                  # v3.22 現在盤勢（盤中即時）
-    home_dashboard()                                                   # v3.31 今日推薦儀表板（最推薦 5 檔、推薦地圖、族群熱度、台美連動）
+    safe_block("今日重點", cockpit)                                     # v3.35 駕駛艙：四個大數字（台股、美股、模型驗證、反彈清單）
+    st.markdown(ui.section("台美同步走勢（最近 24 小時）", "同一條台北時間軸：台股盤中、美股正規盤、夜盤一眼對齊")
+                + "<div style='margin:-6px 0 4px'><a href='./sync' target='_self'>→ 完整版（選商品、48 小時、關鍵個股同步、台積電 ADR 溢價）</a></div>",
+                unsafe_allow_html=True)
+    safe_block("台美同步走勢", sync_section, True)
+    st.markdown(daily_teaser(), unsafe_allow_html=True)                 # v3.33 開盤報封面卡（點了看全文）
+    safe_block("現在盤勢", home_live_strip)                              # v3.22 現在盤勢（盤中即時）
+    safe_block("今日推薦儀表板", home_dashboard)                         # v3.31 最推薦 5 檔、推薦地圖、族群熱度、台美連動
+    c1, c2 = st.columns([3, 2])
+    with c1:
+        st.markdown(ui.section("🎣 跌深反彈的績優股", "品質過關、跌深、開始反彈") + "<div style='margin:-6px 0 4px'><a href='./rebound' target='_self'>→ 完整清單與歷史檢驗</a></div>",
+                    unsafe_allow_html=True)
+        safe_block("跌深反彈績優股", rebound_section, True)
+    with c2:
+        st.markdown(ui.section("模型驗證現況", "驗證還有沒有在持續、最近的結果"), unsafe_allow_html=True)
+        safe_block("模型驗證現況", lambda: st.markdown(vstatus_card(True), unsafe_allow_html=True))
     guide_box = st.expander("📘 第一次使用：照 ①→④ 的順序看（市場、資金怎麼分、台股買什麼、美股買什麼）", expanded=False)
     guide_box.markdown(ui.section("總覽：第一次使用，照 ①→④ 的順序看", "這個 App 在做什麼、今天該怎麼做；每張卡片都可以點進去看細節"),
                        unsafe_allow_html=True)
@@ -9008,22 +9332,25 @@ def page_home():
     st.caption("僅供研究參考，非投資建議；系統不會自動下單。")
 
 
-pages = {"": [st.Page(page_home, title="總覽", icon="🏠", url_path="home", default=True),          # v3.30 導覽分區：每天用的放最上層
-              st.Page(page_daily, title="開盤報", icon="📰", url_path="daily"),                     # v3.33 開盤報（每日版、週一版）
-              st.Page(page_flash, title="即時快訊", icon="⚡", url_path="flash"),                    # v3.33 重大即時快訊
-              st.Page(page_picks, title="今日選股", icon="📋", url_path="picks"),
-              st.Page(page_live, title="盤中監控", icon="⏱️", url_path="live"),
-              st.Page(page_stock, title="個股診斷", icon="🔍", url_path="stock")],
-         "📊 市場": [st.Page(page_insight, title="盤勢儀表板", icon="🎛️", url_path="insight"),
-                    st.Page(page_market, title="大盤", icon="📈", url_path="market"),
-                    st.Page(page_chain, title="產業鏈地圖", icon="🗺️", url_path="chain"),
-                    st.Page(page_world, title="國際盤", icon="🌏", url_path="world"),
-                    st.Page(page_us, title="美股選股", icon="🗽", url_path="us")],
-         "💼 ETF・配置": [st.Page(page_etf, title="ETF：最佳組合・配息・成分股", icon="💰", url_path="etf"),
-                        st.Page(page_alloc, title="資金配置", icon="⚖️", url_path="alloc")],
-         "🧪 研究與說明": [st.Page(page_guide, title="操作指南", icon="📖", url_path="guide"),
-                       st.Page(page_validate, title="模型驗證", icon="🧪", url_path="validate"),
-                       st.Page(page_lab, title="研究室", icon="🔬", url_path="lab")]}
+pages = {"": [st.Page(guarded(page_home), title="總覽", icon="🏠", url_path="home", default=True),   # v3.35 導覽整理成 2＋4 區
+              st.Page(guarded(page_daily), title="開盤報", icon="📰", url_path="daily")],
+         "📊 市場": [st.Page(guarded(page_sync), title="台美同步走勢", icon="🌐", url_path="sync"),          # v3.35 台股 × 美股 23 小時同一時間軸
+                    st.Page(guarded(page_flash), title="即時快訊", icon="⚡", url_path="flash"),
+                    st.Page(guarded(page_live), title="盤中監控", icon="⏱️", url_path="live"),
+                    st.Page(guarded(page_insight), title="盤勢儀表板", icon="🎛️", url_path="insight"),
+                    st.Page(guarded(page_market), title="大盤", icon="📈", url_path="market"),
+                    st.Page(guarded(page_world), title="國際盤", icon="🌏", url_path="world"),
+                    st.Page(guarded(page_chain), title="產業鏈地圖", icon="🗺️", url_path="chain")],
+         "🎯 選股": [st.Page(guarded(page_picks), title="今日選股", icon="📋", url_path="picks"),
+                    st.Page(guarded(page_rebound), title="跌深反彈績優股", icon="🎣", url_path="rebound"),       # v3.35
+                    st.Page(guarded(page_stock), title="個股診斷", icon="🔍", url_path="stock"),
+                    st.Page(guarded(page_us), title="美股選股", icon="🗽", url_path="us")],
+         "💼 ETF・配置": [st.Page(guarded(page_etf), title="ETF：最佳組合・配息・成分股", icon="💰", url_path="etf"),
+                        st.Page(guarded(page_alloc), title="資金配置", icon="⚖️", url_path="alloc")],
+         "🧪 研究與說明": [st.Page(guarded(page_validate), title="模型驗證", icon="🧪", url_path="validate"),
+                       st.Page(guarded(page_health), title="系統狀態", icon="🩺", url_path="health"),             # v3.35
+                       st.Page(guarded(page_lab), title="研究室", icon="🔬", url_path="lab"),
+                       st.Page(guarded(page_guide), title="操作指南", icon="📖", url_path="guide")]}
 _nav = st.navigation(pages, position="top")
 CUR_PAGE = getattr(_nav, "url_path", "") or "home"
 st.markdown(prefs_css(prefs()), unsafe_allow_html=True)                # v3.33 顯示設定（字級、密度、版寬）

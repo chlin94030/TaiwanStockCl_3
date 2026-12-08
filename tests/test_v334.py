@@ -142,4 +142,4 @@ def test_flash_not_orange_and_app_docs():
     notes = (ROOT / "docs" / "v3.34_notes.md").read_text(encoding="utf-8")
     for s in ("資安", "0050", "台積電", "10 萬", "橘"):
         assert s in notes, s
-    assert '__version__ = "3.34.0"' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")
+    assert '__version__ = "3.' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")

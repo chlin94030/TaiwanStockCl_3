@@ -117,13 +117,20 @@ def parse_chart(payload: dict, sym: str = "") -> dict | None:
 
 
 def fetch(sym: str, interval: str = "2m", timeout: float = 4, session=None) -> dict | None:
-    s = session or requests.Session()
+    from . import netsafe as NS                       # v3.35：重試＋主機切換＋上一筆備援
+    s = session
 
     def get(rng):
-        r = s.get(YAHOO + requests.utils.quote(sym, safe=""), headers=UA, timeout=timeout,
-                  params={"range": rng, "interval": interval, "includePrePost": "false"})
-        r.raise_for_status()
-        return parse_chart(r.json(), sym)
+        key = f"intraday:{sym}:{interval}:{rng}"
+        try:
+            d = parse_chart(NS.yahoo_chart(sym, {"range": rng, "interval": interval, "includePrePost": "false"}, timeout=timeout, session=s), sym)
+            NS.remember(key, d)
+            return d
+        except Exception:  # noqa: BLE001
+            d, _ = NS.recall(key, 1800)
+            if d is None:
+                raise
+            return d
     d = get("1d")
     if d is None or len(d["v"]) < 3:                # 開盤前：1d 可能還沒有今天的資料 → 取最近 5 天的最後一個時段
         d5 = get("5d")

@@ -77,11 +77,8 @@ def parse_ext(payload: dict) -> dict | None:
 
 
 def fetch_ext(sym: str, timeout: float = 6, session_=None, rng: str = "5d") -> dict | None:
-    s = session_ or requests.Session()
-    r = s.get(YAHOO + requests.utils.quote(sym, safe=""), headers=UA, timeout=timeout,
-              params={"range": rng, "interval": "5m", "includePrePost": "true"})
-    r.raise_for_status()
-    return parse_ext(r.json())
+    from . import netsafe as NS                       # v3.35：重試＋主機切換
+    return parse_ext(NS.yahoo_chart(sym, {"range": rng, "interval": "5m", "includePrePost": "true"}, timeout=timeout, session=session_))
 
 
 def stats(d: dict | None, day, now: pd.Timestamp | None = None) -> dict:

@@ -615,6 +615,33 @@ table.kq td { padding:10px 11px; }
   .kq-h .t { font-size:19px !important; }
 }
 
+/* ---------------- v3.35 駕駛艙：關鍵數字跳出來、台美同步色帶、驗證卡、漏斗 ---------------- */
+.kq-cock { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin:4px 0 16px; }
+.kq-ck { display:block; text-decoration:none !important; color:var(--text) !important; background:var(--panel); border:1px solid var(--line);
+  border-radius:16px; padding:12px 14px 12px 16px; position:relative; overflow:hidden; transition:transform .12s, border-color .12s; }
+.kq-ck:hover { transform:translateY(-2px); border-color:var(--accent2); }
+.kq-ck::before { content:""; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--kc,#5aa9ff); }
+.kq-ck .l { font-size:12.5px; color:var(--muted); display:flex; justify-content:space-between; gap:8px; }
+.kq-ck .v { font-size:26px; font-weight:800; color:var(--strong); line-height:1.15; margin:4px 0 2px; font-variant-numeric:tabular-nums; }
+.kq-ck .v small { font-size:14px; font-weight:700; margin-left:6px; }
+.kq-ck .s { font-size:12.5px; color:var(--muted); line-height:1.5; }
+.kq-ck .go { font-size:12px; color:var(--accent2); margin-top:6px; }
+.kq-bands { display:flex; flex-wrap:wrap; gap:6px 10px; align-items:center; font-size:12px; margin:2px 0 6px; }
+.kq-band { padding:2px 10px; border-radius:999px; color:var(--strong); }
+.kq-band-ov { border:1px dashed rgba(56,140,255,.9); }
+.kq-note { font-size:13px; color:var(--text); background:var(--panel2); border:1px solid var(--line); border-radius:12px; padding:8px 12px; margin:6px 0 10px; }
+.kq-vcard { border:1px solid var(--line); border-radius:16px; padding:14px 16px; background:var(--panel); border-left:4px solid var(--kc,#5aa9ff); margin:4px 0 12px; }
+.kq-vcard .t { font-weight:800; font-size:16px; color:var(--strong); display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.kq-vcard ul { margin:8px 0 0; padding:0; list-style:none; }
+.kq-vcard li { font-size:13.5px; line-height:1.6; padding:4px 0; border-top:1px dashed var(--line); }
+.kq-funnel { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:6px 0 10px; }
+.kq-funnel span { background:var(--panel2); border:1px solid var(--line); border-radius:12px; padding:6px 12px; font-size:13px; color:var(--muted); }
+.kq-funnel b { font-size:18px; color:var(--strong); margin-right:4px; }
+.kq-funnel .ar { border:0; background:none; padding:0 2px; }
+.kq-dot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px; vertical-align:middle; }
+@media (max-width: 900px) { .kq-cock { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; } .kq-ck .v { font-size:21px; } }
+@media (max-width: 560px) { .kq-ck { padding:10px 10px 10px 13px; } .kq-ck .l span:last-child, .kq-ck .go { display:none; } .kq-ck .v small { display:block; margin:2px 0 0; } }
+
 </style>
 """
 

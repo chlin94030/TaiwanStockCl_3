@@ -226,10 +226,8 @@ def score(hist: list, B) -> dict:
 
 # ================================================================== 盤前即時資料
 def _chart(sym: str, rng: str = "1mo", interval: str = "1d", timeout: float = 8) -> dict | None:
-    import requests
-    r = requests.get(YAHOO + requests.utils.quote(sym, safe=""), params={"range": rng, "interval": interval}, headers=UA, timeout=timeout)
-    r.raise_for_status()
-    return r.json()["chart"]["result"][0]
+    from . import netsafe as NS                       # v3.35：重試＋主機切換
+    return NS.yahoo_chart(sym, {"range": rng, "interval": interval}, timeout=timeout)["chart"]["result"][0]
 
 
 def daily_quote(sym: str) -> dict | None:

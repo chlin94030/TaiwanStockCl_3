@@ -77,12 +77,9 @@ def parse(payload: dict) -> dict | None:
 
 
 def fetch(sym: str, timeout: float = 4, session=None, rng: str = "1d") -> dict | None:
-    import requests
-    sess = session or requests.Session()
-    r = sess.get(YAHOO + requests.utils.quote(sym, safe=""), headers=UA, timeout=timeout,
-                 params={"range": rng, "interval": "1m", "includePrePost": "true"})
-    r.raise_for_status()
-    d = parse(r.json())
+    from . import netsafe as NS                       # v3.35：重試＋主機切換＋健康紀錄
+    sess = session
+    d = parse(NS.yahoo_chart(sym, {"range": rng, "interval": "1m", "includePrePost": "true"}, timeout=timeout, session=sess))
     if (d is None or len(d["s"]) < 15) and rng == "1d":
         d2 = fetch(sym, timeout, sess, "5d")
         return d2 or d
@@ -394,6 +391,11 @@ def fetch_news(since=None, hours: int = 3, n: int = 12) -> list[dict]:
     seen, out = set(), []
     with ThreadPoolExecutor(max_workers=5) as ex:
         res = list(ex.map(lambda q: google_news(q, n=8, hours=hours, timeout=4), NEWS_Q))
+    try:                                              # v3.35 健康紀錄（全部關鍵字都沒有結果＝可能抓不到）
+        from . import netsafe as NS
+        NS.record("news", any(res), 0, "" if any(res) else "沒有取得任何新聞（可能是 RSS 沒有回應）")
+    except Exception:  # noqa: BLE001
+        pass
     for items in res:
         for x in items:
             k = re.sub(r"\W", "", x["title"])[:30]

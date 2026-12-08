@@ -127,7 +127,10 @@ class Quotes:
             if err is not None:
                 self.error = f"即時報價暫時無法取得（{type(err).__name__}），改用分時資料（可能延遲約 20 分鐘）或最近收盤價"
                 self._fail = time.time()
+                _health("twse", False, f"{type(err).__name__}: {err}")
                 break
+        if out:
+            _health("twse", True)
         return pd.concat(out, ignore_index=True) if out else pd.DataFrame()
 
     def get_batch(self, channels: list[str]) -> pd.DataFrame:
@@ -138,15 +141,27 @@ class Quotes:
                            params={"ex_ch": "|".join(channels), "json": "1", "delay": "0", "_": int(time.time() * 1000)}, timeout=self.timeout)
             r.raise_for_status()
             js = r.json()
-        except (requests.RequestException, ValueError):
+        except (requests.RequestException, ValueError) as e:
             self.s = requests.Session()                      # 證交所偶爾斷掉閒置連線 → 下次換新連線、重新暖機
             self.s.headers.update(UA)
             self._warm = 0.0
+            _health("twse", False, f"{type(e).__name__}: {e}")
             raise
         df = parse_mis(js)
         if channels and df.empty:
+            _health("twse", False, "empty")
             raise RuntimeError(f"證交所沒有回傳報價（{js.get('rtmessage') or js.get('rtcode') or 'empty'}）")
+        _health("twse", True)
         return df
+
+
+def _health(src: str, ok: bool, err: str = ""):
+    """v3.35：記到 netsafe 的資料源健康紀錄（系統狀態頁）。"""
+    try:
+        from . import netsafe as NS
+        NS.record(src, ok, 0, err)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 FUGLE = "https://api.fugle.tw/marketdata/v1.0/stock"

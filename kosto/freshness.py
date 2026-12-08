@@ -57,6 +57,8 @@ def _prev_weekday(d: pd.Timestamp) -> pd.Timestamp:
 def _tpe(x) -> pd.Timestamp | None:
     try:
         t = pd.Timestamp(x)
+        if pd.isna(t):                    # v3.34.1：None／空字串會變成 NaT，NaT 不能格式化（12/08 22:27 線上 ValueError）
+            return None
         t = t.tz_localize("UTC") if t.tzinfo is None else t
         return t.tz_convert(TZ)
     except Exception:  # noqa: BLE001

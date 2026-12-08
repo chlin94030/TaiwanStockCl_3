@@ -989,6 +989,17 @@ v1.9 改為每個交易日 **21:40 一次更新全部**（融資融券約 21:00�
   `flash_strip_html`、`flash_header`（fragment 每 30 秒）、`page_flash`、`flash_chart`、`flash_tiles_html`、`flash_detail_html`、`daily_report`（沒有就自動產生一次）、`page_daily`、
   `daily_teaser`、`tab_bar`；`morning_now` 改用 `now_tw()`；導覽加 `daily`、`flash`。
 
+## v3.35 駕駛艙總覽＋台美同步走勢＋跌深反彈績優股＋驗證現況＋系統穩定（docs/v3.35_notes.md、v3.35_protocol.md；選股因子不變）
+* `kosto/netsafe.py`：get_json（重試、Yahoo query1↔query2、HTTP 429/5xx 視為失敗）、斷路器（連續 3 次失敗 → 2 分鐘）、remember/recall（上一筆好資料）、
+  record/health（資料源健康）、is_control（放行 Streamlit 換頁／重跑例外）。flash、intraday、overnight、morning 的 Yahoo 呼叫改走 `NS.yahoo_chart`；
+  quotes（MIS）、app.actions_runs（GitHub）、flash.fetch_news（RSS）寫健康紀錄。App：`guarded(page)` 包住每一頁、`safe_block(title, fn)` 包住總覽與驗證頁的區塊。
+* `kosto/sync.py`：sessions（台股、美股正規盤、夜盤、期貨休息，zoneinfo 換算夏冬令）、overlap、frame（相對視窗起點、休市斷線 gapped）、
+  table／lead_note、figure（Plotly 多列共用 x 軸＋色帶＋重疊虛線框）、PAIRS、adr_ok。App：sync_section、stock_sync_section、page_sync（url sync）。
+* `kosto/qrebound.py`：quality（U 百分位：f_roe、f_eps_yoy、f_rev_yoy3）、features（還原價格：距 60 日高、20 日、距 10 日低、10 日新低）、
+  screen（三個變體）、latest、counts、backtest（FWD 5/20/60 相對等權平均）、verdict（20 日超額 > 0、勝率 > 50%、≥30 個換股日）。App：rebound_section、page_rebound（url rebound）。
+* `kosto/vstatus.py`：status（研究落後天數、forward.summary 的中線前瞻、checkup 的 1m/3m/1y、phase_stats 樣本外）→ 燈號與說明。App：vstatus_card、cockpit、health_section、page_health（url health）。
+* 導覽：pages＝""（總覽、開盤報）＋「📊 市場」7 頁、「🎯 選股」4 頁、「💼 ETF・配置」2 頁、「🧪 研究與說明」4 頁；QNAV、TABBAR、HUB 同步更新。
+
 ## v3.34 模型全面體檢＋我有 X 元怎麼買＋資安股地圖（docs/v3.34_protocol.md、v3.34_notes.md；選股因子不變）
 * `kosto/checkup.py`：`anchor`（2330 在市值前 5 才用，否則最大市值）、`stock_nav`、`bench_nav`、`cap_index`（前 50 大、前一個訊號日市值加權；可排除一檔）、
   `attribution`（台積電貢獻）、`active_start`、`window_stats`（WINDOWS）、`blend`、`relswitch`（K7，月初用前一天以前的半年報酬）、`candidates`（K1～K8）、
