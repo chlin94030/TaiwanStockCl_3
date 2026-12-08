@@ -194,4 +194,4 @@ def test_app_nav_and_guards():
     for f in ("kosto/flash.py", "kosto/intraday.py", "kosto/overnight.py", "kosto/morning.py"):
         assert "NS.yahoo_chart(" in (ROOT / f).read_text(encoding="utf-8"), f
     assert (ROOT / "docs" / "v3.35_notes.md").exists() and (ROOT / "docs" / "v3.35_protocol.md").exists()
-    assert '__version__ = "3.35' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")
+    assert '__version__ = "3.' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")

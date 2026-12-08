@@ -989,6 +989,15 @@ v1.9 改為每個交易日 **21:40 一次更新全部**（融資融券約 21:00�
   `flash_strip_html`、`flash_header`（fragment 每 30 秒）、`page_flash`、`flash_chart`、`flash_tiles_html`、`flash_detail_html`、`daily_report`（沒有就自動產生一次）、`page_daily`、
   `daily_teaser`、`tab_bar`；`morning_now` 改用 `now_tw()`；導覽加 `daily`、`flash`。
 
+## v3.36 驗證報告下載（docs/v3.36_notes.md；模型不變）
+* `kosto/vreport.py`：`build(inp)` → ZIP（README、validation_report.html／.xlsx、validation_summary.json、csv/*.csv、data_asof.txt）。
+  內容全部取自 App 已算好的結果（vstatus、audit.data_checks、forward.summary／entry_returns、checkup_data、factor_table＋近 50 個換股日 IC、
+  RES["watch"]、RES["horizons"]、audit.summary、qrebound 回測），不另外跑新的回測。
+* `factor_health(ft, ic_1y, t_1y)`：reverse（有權重、近一年 IC 與權重反向且 |IC|≥0.005）、fading（全期同向、盲測期反向）、unused_strong（沒權重、近一年 |t|≥2；t 依換股日重疊折算 √(n/4)）。
+* `diagnostics(inp)`：固定規則 → [{level high/mid/info, area, finding, action}]；只給線索，不自動改模型。
+* App：`validation_report_inputs()`（每塊各自 try，失敗記到系統狀態）、`validation_report_zip(bid, day)`（cache_data，每天一份）、
+  `report_download(where)`（先按「產生」再出現下載；放在模型驗證、系統狀態、研究室）。
+
 ## v3.35 駕駛艙總覽＋台美同步走勢＋跌深反彈績優股＋驗證現況＋系統穩定（docs/v3.35_notes.md、v3.35_protocol.md；選股因子不變）
 * `kosto/netsafe.py`：get_json（重試、Yahoo query1↔query2、HTTP 429/5xx 視為失敗）、斷路器（連續 3 次失敗 → 2 分鐘）、remember/recall（上一筆好資料）、
   record/health（資料源健康）、is_control（放行 Streamlit 換頁／重跑例外）。flash、intraday、overnight、morning 的 Yahoo 呼叫改走 `NS.yahoo_chart`；

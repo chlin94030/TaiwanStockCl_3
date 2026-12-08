@@ -7045,6 +7045,7 @@ def page_validate():
     header()
     st.markdown(ui.section("🧪 模型驗證", "這份名單是哪一版、模型到底有沒有用、哪些證據還不夠（v3.14～v3.15 回應三份獨立評審）"), unsafe_allow_html=True)
     safe_block("模型驗證現況", lambda: st.markdown(vstatus_card(False), unsafe_allow_html=True))    # v3.35 驗證還有沒有在持續
+    safe_block("驗證報告下載", report_download, "validate")                                     # v3.36 給模型修正參考
     st.markdown(snapshot_html(), unsafe_allow_html=True)
     safe_block("模型全面體檢", checkup_section)                                           # v3.34 模型全面體檢（推薦組合）
     safe_block("內部稽核", audit_section)
@@ -7243,6 +7244,8 @@ def page_lab():
             except Exception as e:  # noqa: BLE001
                 st.error(f"無法解析：{e}")
     with tabs[5]:
+        st.subheader("驗證報告（給模型修正參考，v3.36）")
+        safe_block("驗證報告下載", report_download, "lab")
         st.subheader("完整測試報告")
         zip_bytes = None
         if REPO:
@@ -9234,8 +9237,87 @@ def page_health():
     header()
     st.markdown(ui.section("系統狀態", "資料源是否正常、研究資料是否最新、出錯時的保護機制"), unsafe_allow_html=True)
     st.markdown(vstatus_card(False), unsafe_allow_html=True)
+    safe_block("驗證報告下載", report_download, "health")                                      # v3.36
     safe_block("系統狀態", health_section)
 
+
+
+# ================================================================== v3.36 驗證報告下載（給模型修正參考；kosto/vreport.py）
+def validation_report_inputs() -> dict:
+    """把 App 已算好的驗證結果收成一包（不另外跑新的回測）。每一塊失敗就略過，不影響其他部分。"""
+    from kosto import audit as AU
+    from kosto import forward
+    from kosto import vreport as VR
+    au = (RES or {}).get("auto") or {}
+    log = au.get("picks_log") or []
+    inp = {"version": __version__, "data_last": f"{pd.Timestamp(B.days[-1]):%Y-%m-%d}", "built_at": f"{now_tpe():%Y-%m-%d %H:%M}",
+           "synthetic": bool(B.meta.get("synthetic"))}
+
+    def put(key, fn):
+        try:
+            inp[key] = fn()
+        except Exception as e:  # noqa: BLE001
+            NS.record("page", False, 0, f"驗證報告 {key}：{NS.short_trace(e)}")
+    put("vstatus", lambda: vstatus_data(BID, f"{now_tpe():%Y%m%d%H}"))
+    put("checks", lambda: AU.data_checks(B, RES, today=now_tpe().tz_localize(None)))
+    put("fwd_summary", lambda: forward.summary(B, log) if log else pd.DataFrame())
+    put("fwd_entries", lambda: forward.entry_returns(B, log) if log else pd.DataFrame())
+    ck = {}
+    put("_ck", lambda: checkup_data(BID) or {})
+    ck = inp.pop("_ck", {}) or {}
+    inp.update({"wins": ck.get("wins") or {}, "ev": ck.get("ev"), "pick": ck.get("pick") or {}, "roll": ck.get("roll")})
+
+    def factors():
+        out = {}
+        for h in HORIZON_KEYS:
+            d_rule, d_size, d_v = default_choice(h)
+            ft = cached_factor_table(BID, h, d_rule, d_size, vkey(d_v))
+            m, t = VR.recent_ic(R.ic(d_rule, d_size, h), 50)
+            out[h] = VR.factor_health(ft, m, t)
+        return out
+    put("factors", factors)
+    inp["watch"] = (RES or {}).get("watch") or {}
+
+    def horizons():
+        out = {}
+        for h, hb in ((RES or {}).get("horizons") or {}).items():
+            ev, cp = hb.get("eval") or {}, hb.get("chosen_pool") or {}
+            g = (hb.get("validation") or {}).get("gates")
+            mon = hb.get("monitor")
+            out[h] = {"pool": f"{cp.get('rule', '')}{cp.get('size', '')}", "variant": (hb.get("chosen") or {}).get("variant", ""),
+                      "oos_cagr": ev.get("oos_cagr"), "hold_cagr": ev.get("hold_cagr"), "oos_mdd": ev.get("oos_mdd"),
+                      "gates": f"{int(g['通過'].sum())}/{len(g)}" if g is not None and len(g) else "–",
+                      "monitor": ("沒有挑戰者同時勝出" if not mon else "；".join(f"{m['variant']}（開發 {m['d_dev']:+.1%}、盲測 {m['d_hold']:+.1%}）" for m in mon)) if mon is not None else "–"}
+        return out
+    put("horizons", horizons)
+    put("audit", lambda: AU.summary(audit_matrix(BID, 3.0, f"{now_tpe():%Y%m%d}")))
+    put("rebound", lambda: {k: v for k, v in rebound_data(BID, True)["bt"].items() if k != "per_date"})
+    return inp
+
+
+@st.cache_data(show_spinner="整理驗證報告（約 10～30 秒）…", max_entries=2)
+def validation_report_zip(bid: str, day: str) -> bytes:
+    from kosto import vreport as VR
+    return VR.build(validation_report_inputs())
+
+
+def report_download(where: str):
+    """「下載驗證報告」按鈕：先按「產生」（避免每次開頁都算），再出現下載。"""
+    key = f"vr_zip_{where}"
+    day = f"{now_tpe():%Y%m%d}"
+    c1, c2 = st.columns([2, 3])
+    if c1.button("📥 產生驗證報告（給模型修正參考）", key=f"vr_btn_{where}"):
+        try:
+            st.session_state[key] = validation_report_zip(BID, day)
+        except Exception as e:  # noqa: BLE001
+            NS.record("page", False, 0, f"驗證報告：{NS.short_trace(e)}")
+            c2.markdown("<div class='kq-note'>這次沒有成功產生，稍後再試一次。</div>", unsafe_allow_html=True)
+    if st.session_state.get(key):
+        c1.download_button("⬇ 下載驗證報告 ZIP", st.session_state[key], f"kosto_validation_{pd.Timestamp(B.days[-1]):%Y%m%d}.zip", "application/zip",
+                           key=f"vr_dl_{where}")
+    c2.markdown("<div class='kq-muted' style='font-size:12.5px'>ZIP 內含 HTML 報告（可列印成 PDF）、Excel（每張表一個工作表）、JSON 摘要（可直接交給 AI 協助判讀）"
+                "與「模型修正參考」清單：資料管線、前瞻紀錄、各期間報酬、組合候選、因子健康（權重與近一年 IC）、影子模型、回測摘要、稽核。</div>",
+                unsafe_allow_html=True)
 
 def page_home():
     from kosto import market as mklib
