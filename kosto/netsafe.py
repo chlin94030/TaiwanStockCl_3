@@ -26,7 +26,7 @@ _last: dict[str, tuple[float, object]] = {}   # 鍵 → (時間, 資料)
 _session = requests.Session()
 
 SOURCES = {"yahoo": "Yahoo Finance（美股、期貨、國際指數、台股備援）", "twse": "證交所 MIS（台股即時）", "github": "GitHub（每日研究資料、自動更新）",
-           "news": "新聞 RSS", "page": "App 頁面區塊"}
+           "news": "新聞 RSS", "taifex": "期交所 MIS（台指期日盤／夜盤）", "page": "App 頁面區塊"}
 
 
 def _host(url: str) -> str:

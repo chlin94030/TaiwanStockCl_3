@@ -130,4 +130,4 @@ def test_app_wiring_and_docs():
     assert "def holdcheck_section" in src and 'safe_block("持股健檢", holdcheck_section' in src and "def hold_base" in src
     assert 'key="rb_out"' in src and "use_outlook=use_outlook" in src and "verdict_g" in src
     assert (ROOT / "docs" / "v3.37_protocol.md").exists()
-    assert '__version__ = "3.37' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")
+    assert '__version__ = "3.' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")

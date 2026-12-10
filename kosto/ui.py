@@ -566,6 +566,7 @@ table.kq td { padding:10px 11px; }
 .kq-ftile .n { display:flex; justify-content:space-between; color:var(--muted); font-size:12.5px; } .kq-ftile .n span { font-weight:800; color:var(--lc); }
 .kq-ftile .v { font-family:Inter,sans-serif; font-size:21px; font-weight:800; color:var(--strong); font-variant-numeric:tabular-nums; }
 .kq-ftile .m { display:flex; justify-content:space-between; align-items:baseline; gap:6px; } .kq-ftile .m small { color:var(--muted); font-size:11.5px; }
+.kq-ftile .dq { font-size:12.5px; margin:-2px 0 3px; color:var(--muted); } .kq-ftile .dq .kq-chg, .kq-ftile .dq span { font-weight:700; }
 .kq-ftile .m b { font-family:Inter,sans-serif; font-size:15px; } .kq-ftile b.u { color:#f0464b; } .kq-ftile b.d { color:#16a35f; }
 .kq-ftile .meter { position:relative; height:6px; border-radius:3px; background:var(--track); margin:7px 0 6px; }
 .kq-ftile .meter i { position:absolute; left:0; top:0; bottom:0; background:var(--lc); border-radius:3px; }
@@ -711,6 +712,15 @@ def chg(x, d=2, *, px=None, prev=None, digits=None, etf: bool = False) -> str:
         return (f"<span class='kq-chg' style='color:{color_of(x)}'>{arrow}{pts_fmt(p, px, digits, etf)}"
                 f"<span class='kq-pc'> ({abs(x)*100:.{d}f}%)</span></span>")
     return f"<span style='color:{color_of(x)}'>{arrow}{abs(x)*100:.{d}f}%</span>"
+
+
+def quote(px, x, *, digits=None, d: int = 2, etf: bool = False, prev=None) -> str:
+    """v3.38 統一列法：<b>價格</b> ▲漲跌點 (漲跌幅%)。價格小數位：指數／期貨依 digits，其他依股價級距。"""
+    if not ok(px):
+        return chg(x, d)
+    pv = float(px)
+    dg = digits if digits is not None else (0 if pv >= 10000 else 1 if pv >= 500 else 2)
+    return f"<b class='kq-mono'>{pv:,.{dg}f}</b> {chg(x, d, px=pv, prev=prev, digits=digits, etf=etf)}"
 
 
 def pct(x, d=1, sign=True, color=False) -> str:

@@ -81,7 +81,7 @@ def cmd_bundle(a, cfg):
     log(f"bundle 已存：{ART/'bundle.npz'} ({(ART/'bundle.npz').stat().st_size/1e6:.1f} MB)")
 
 
-EXTRA_KEYS = ("phases", "consensus", "beat0050", "morning_model", "shock", "watch", "crowd", "buffett", "plateau")
+EXTRA_KEYS = ("phases", "consensus", "beat0050", "morning_model", "shock", "watch", "crowd", "buffett", "plateau", "entry")
 
 
 def load_prev() -> dict:
@@ -361,6 +361,20 @@ def extras(a, cfg, cfg_eff, B, R, res, room) -> None:
                     + ("｜✅ 門檻全過（仍需換股日平移確認）" if x.get("pass") else ""))
     except Exception as e:  # noqa: BLE001
         log(f"巴菲特研究略過：{e}")
+    try:                                                              # v3.39 進場方式檢驗（等拉回 vs 開盤買；docs/v3.39_protocol.md）
+        if not room(6, "進場方式檢驗"):
+            raise RuntimeError("時間預算不足")
+        from kosto import entry
+        setups = {h: (hb["tranches"], hb["chosen_pool"]["rule"], int(hb["chosen_pool"]["size"]), entry.variant_from(hb["chosen"]),
+                      int(cfg_eff["horizons"][h]["days"]))
+                  for h, hb in res.get("horizons", {}).items() if hasattr(hb.get("tranches"), "iterrows") and hb.get("chosen")}
+        res["entry"] = entry.summary(R, setups)
+        for h in setups:
+            d = res["entry"].get(h) or {}
+            if d.get("decision"):
+                log(f"進場方式 {h}：{d['decision']['why']}")
+    except Exception as e:  # noqa: BLE001
+        log(f"進場方式檢驗略過：{e}")
     try:                                                              # v3.26 美股夜盤（台股盤中時段）紀錄：只收集，滿 120 天再評估
         from kosto import overnight
         res["auto"]["overnight_log"] = overnight.update_log(res["auto"].get("overnight_log"), B)

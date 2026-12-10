@@ -989,6 +989,20 @@ v1.9 改為每個交易日 **21:40 一次更新全部**（融資融券約 21:00�
   `flash_strip_html`、`flash_header`（fragment 每 30 秒）、`page_flash`、`flash_chart`、`flash_tiles_html`、`flash_detail_html`、`daily_report`（沒有就自動產生一次）、`page_daily`、
   `daily_teaser`、`tab_bar`；`morning_now` 改用 `now_tw()`；導覽加 `daily`、`flash`。
 
+## v3.39 進場方式檢驗（docs/v3.39_protocol.md；模型不變）
+* `kosto/entry.py`：`new_buys`（每份名單的新買進）、`plans_at`（訊號日的交易計畫，只用當天以前）、`_fill`（開盤／盤中觸價）、
+  `simulate`（A～F × 每個名額：成交、報酬（還原）、現金／0050 兩種算法）、`summarize`、`missed`、`no_buy_days`、`decide`（+0.1pp 且前後兩半都好）、
+  `alt_lists`（候補＝同一組走勢前進權重下名單外分數最高 8 檔）、`summary(R, setups)`、`advice`、`variant_from`。
+* cli `extras` 加 `res["entry"]`（EXTRA_KEYS 也加 entry）；App `entry_setups`／`entry_compute`／`entry_data`／`entry_section`（選股頁）、總覽 KPI 說明。
+
+## v3.38 台指期、列法一致、美股權值股 × 台股個股（docs/v3.38_protocol.md；模型不變）
+* `kosto/taifex.py`：`session`／`market_type`（日盤 0、夜盤 1）、`quote`（getQuoteList，非價差合約中成交量最大＝近月；失敗回上一筆）、
+  `chart`＋`parse_chart`（1 分 K，盡力而為）、`accumulated`（App 執行期間累積）、`sync_data`（給 sync 用）；env `KOSTO_TAIFEX_HOST` 測試用。
+* `sync.INDEX` 加 ("TX", "TAIFEX:TX")；`sync.fetch` 遇到 TAIFEX: 轉給 taifex；`quote_txt`、`digits_of`。`ui.quote(px, chg)`；App `wchg` 改成價格＋點＋幅。
+* `flash.fmt_day` 帶漲跌點、`move_pts`；快訊卡片多一行「今日」。
+* `kosto/uslink.py`：`study(B)`（M0～M3、訓練 2023-01～2025-06、檢驗 2025-07 起、`choose` 規則）、`expected_gap`、`heavy_table`、`verdict`、`live_move`。
+  App：`uslink_study`、`heavy_section`（台美同步走勢頁）、`us_heavy_tab`＋`heavy_universe`（美股頁）。
+
 ## v3.37 展望＋持股健檢（docs/v3.37_protocol.md；主模型不變）
 * `kosto/holdcheck.py`：`outlook(U_k, factors)`（6 個展望因子百分位平均，≥3 項）、`base_table(B, years=5)`（換股日 × 可交易股票：dd60、展望、之後 20／60／120 日最高收盤、60 日報酬；分組只用當天以前）、
   `recover_stats(tab, need, dd60, out)`（同跌幅帶 × 展望帶，樣本 <200 退回跌幅帶／全部）、`advise(...)`（固定規則）、`stock_now(B, j)`。

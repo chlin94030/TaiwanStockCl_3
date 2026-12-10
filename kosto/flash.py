@@ -168,15 +168,39 @@ def alerts(sc: dict, min_level: int = 2) -> list[dict]:
     return sorted(al, key=lambda a: (-a["level"], -abs(a["z"])))
 
 
-def fmt_move(a: dict) -> str:
+def _pts(last, x, dg) -> str:
+    """v3.38 統一列法：漲跌點（由現價與漲跌幅反推）＋漲跌幅。"""
+    try:
+        last, x = float(last), float(x)
+    except (TypeError, ValueError):
+        return f"{x * 100:+.2f}%"
+    if not (np.isfinite(last) and np.isfinite(x)) or x <= -1:
+        return f"{x * 100:+.2f}%"
+    p = last - last / (1 + x)
+    dg = dg if dg is not None else (0 if abs(last) >= 10000 else 1 if abs(last) >= 100 else 2)
+    dg = max(dg, 2) if abs(p) < 1 else dg
+    return f"{'+' if p > 0 else '−' if p < 0 else ''}{abs(p):,.{dg}f} ({x * 100:+.2f}%)"
+
+
+def fmt_move(a: dict, dg: int | None = None) -> str:
+    """時間窗內的漲跌幅（門檻用的數字；漲跌點另見 move_pts）。"""
     return f"{a['move']:+.0f}bp" if a.get("kind") == "yield" else f"{a['move'] * 100:+.2f}%"
 
 
-def fmt_day(a: dict) -> str:
+def move_pts(a: dict, dg: int | None = None) -> str:
+    """時間窗內的漲跌點（由現價與漲跌幅反推）。"""
+    if a.get("kind") == "yield" or a.get("last") is None:
+        return ""
+    return _pts(a.get("last"), a["move"], dg).split(" (")[0]
+
+
+def fmt_day(a: dict, dg: int | None = None) -> str:
     d = a.get("day")
     if d is None or not np.isfinite(d):
         return "–"
-    return f"{d:+.0f}bp" if a.get("kind") == "yield" else f"{d * 100:+.2f}%"
+    if a.get("kind") == "yield":
+        return f"{d:+.0f}bp"
+    return _pts(a.get("last"), d, dg) if a.get("last") is not None else f"{d * 100:+.2f}%"
 
 
 # ---------------------------------------------------------------------------------------------- 可能原因

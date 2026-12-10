@@ -108,7 +108,7 @@ def test_table_and_lead_note():
     idx = pd.date_range(start - pd.Timedelta(hours=1), end, freq="5min")
     mk = lambda slope: {"s": pd.Series(100 * (1 + slope * np.arange(len(idx)) / len(idx)), index=idx), "prev": 100.0}  # noqa: E731
     data = {"^TWII": mk(-0.01), "NQ=F": mk(-0.02)}
-    rows = SY.table(data, SY.INDEX[:2], start, end)
+    rows = SY.table(data, [x for x in SY.INDEX if x[0] in ("TWII", "NQ")], start, end)
     assert rows[0]["ok"] and rows[1]["us_seg"] < 0 and rows[0]["tw_seg"] < 0
     assert "方向一致" in SY.lead_note(rows)
 
