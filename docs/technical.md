@@ -989,6 +989,19 @@ v1.9 改為每個交易日 **21:40 一次更新全部**（融資融券約 21:00�
   `flash_strip_html`、`flash_header`（fragment 每 30 秒）、`page_flash`、`flash_chart`、`flash_tiles_html`、`flash_detail_html`、`daily_report`（沒有就自動產生一次）、`page_daily`、
   `daily_teaser`、`tab_bar`；`morning_now` 改用 `now_tw()`；導覽加 `daily`、`flash`。
 
+## v3.41 進場方式檢驗補強＋母池覆蓋率（docs/v3.41_notes.md；模型不變）
+* `entry`：`_locked`（最低 ≥ 昨收 ×1.095＝整天鎖漲停）、`_open_buy`（跳過鎖漲停）、`_fill` 跳過鎖漲停；`paired_ci`（名單層級重抽 90% 區間、較好名單比例）、
+  `sensitivity`（等 3／5／10 天）、`summary` 加 ci／sens／forward（FORWARD_FROM＝2026-12-10）／locked，version 2。
+* `vreport.pool_coverage(B, pools, weights)`；diagnostics：母池內 < 60% 且 |權重| ≥ 5% → 留意，全市場低但母池夠 → 參考；報告第 9、10 節、Excel／JSON。
+* App：validation_report_inputs 加 coverage、entry；entry_section 表格加「比現行多／90% 區間／名單較好比例」、敏感度、鎖漲停比例、前瞻。
+
+## v3.40 瘦身（docs/v3.40_notes.md；功能與結果不變）
+* `kosto/memwatch.py`：rss_mb／peak_mb（/proc/self/status）、limit_mb（cgroup）、threshold_mb（上限 70% 或 1,600 MB）、should_clean（5 分鐘冷卻）、
+  release（gc＋malloc_trim）、clean、bundle_changed（依 real／demo 分開記）、snapshot。
+* `Research.max_views`（每日研究 7、App 3）、`view()` 不再因淘汰矩陣而丟 IC、`trim()`（App 每頁跑完呼叫）。
+* App：research_obj max_entries=1、load_demo ttl 2 小時、所有以資料版本／時間為鍵的 cache_data 都有 max_entries（有測試檢查）、
+  raw_frame／ind_frame／chips 240、hold_base／entry_compute／uslink_study 改 cache_resource、memory_section、data_sizes。
+
 ## v3.39 進場方式檢驗（docs/v3.39_protocol.md；模型不變）
 * `kosto/entry.py`：`new_buys`（每份名單的新買進）、`plans_at`（訊號日的交易計畫，只用當天以前）、`_fill`（開盤／盤中觸價）、
   `simulate`（A～F × 每個名額：成交、報酬（還原）、現金／0050 兩種算法）、`summarize`、`missed`、`no_buy_days`、`decide`（+0.1pp 且前後兩半都好）、

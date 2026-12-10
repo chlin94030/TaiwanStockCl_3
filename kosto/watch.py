@@ -224,6 +224,8 @@ def news_arrays(B, lookback: int = 250, window: int = 10, thr: float = 0.05):
     key = (id(B), len(B.days), str(B.days[-1]))
     if key in _NEWS:
         return _NEWS[key]
+    while len(_NEWS) >= 2:                                                # v3.40：只留最近兩份（以前沒上限）
+        _NEWS.pop(next(iter(_NEWS)))
     from .shock import nvda_news
     nd = nvda_news(B)
     if nd is None:

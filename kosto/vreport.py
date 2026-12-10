@@ -320,8 +320,21 @@ def diagnostics(inp: dict) -> list[dict]:
         if isinstance(a, dict) and ("ETF" in str(a.get("kind", "")) or "ETF" in nm) and (a.get("cells") or 0) and (a.get("neg") or 0) >= 0.8 * a["cells"]:
             out.append({"level": "info", "area": "ETF", "finding": f"{nm}：隨機進場 {a['cells']} 種持有期間有 {a['neg']} 種落後 {a.get('bench', '基準')}",
                         "action": f"這個組合沒有打敗直接買 {a.get('bench', '基準')}；這部分資金直接放 {a.get('bench', '基準')} 比較單純。"})
+    pc = inp.get("coverage")
+    if pc is not None and len(pc):
+        low = pc[(pc["weight"].abs() >= 0.05) & (pc["pool"] < 0.6)]
+        if len(low):
+            out.append({"level": "mid", "area": "資料覆蓋率（母池內）",
+                        "finding": "有權重的因子在模型母池裡缺值偏多：" + "、".join(
+                            f"{r['期間']} {r['中文']}（權重 {r['weight']:+.0%}，母池 {r['pool']:.0%}，上市 {pct(r.get('上市'), 0).lstrip('+')}／上櫃 {pct(r.get('上櫃'), 0).lstrip('+')}）"
+                            for _, r in low.head(6).iterrows()),
+                        "action": "缺值的股票在這個因子被當成中性，等於權重被打折。先查資料源（上櫃有沒有抓到、公布時間）；補齊資料後要重跑每日研究，屬資料修正、不是改模型。"})
     for c in inp.get("checks") or []:
         if c.get("status") == "warn" and "覆蓋率" in str(c.get("item")):
+            if pc is not None and len(pc) and not len(pc[(pc["weight"].abs() >= 0.05) & (pc["pool"] < 0.6)]):
+                out.append({"level": "info", "area": "資料檢查", "finding": f"{c.get('item')}：{c.get('detail')}（全市場）；模型母池內有權重的因子覆蓋率都 ≥ 60%",
+                            "action": "全市場的小型、冷門股缺值較多，不影響目前的名單；不用處理。"})
+                continue
             out.append({"level": "info", "area": "資料檢查", "finding": f"{c.get('item')}：{c.get('detail')}",
                         "action": "覆蓋率低的因子在排名時被當成中性，效果會被稀釋；先查資料源（融資融券、外資持股、財報）是否完整，屬資料修正、不是改模型。"})
     if pick.get("key") and pick.get("passed") is False:
@@ -417,6 +430,13 @@ def sheets_of(inp: dict, dx: list[dict]) -> dict:
     S["策略vs基準"] = bw.copy() if bw is not None and len(bw) else pd.DataFrame()
     S["影子模型"] = pd.DataFrame((inp.get("watch") or {}).get("rows") or [])
     S["回測摘要"] = pd.DataFrame([{"期間": HZ.get(h, h), **{k: x for k, x in v.items() if k != "gate_rows"}} for h, v in (inp.get("horizons") or {}).items()])
+    pc = inp.get("coverage")
+    S["因子覆蓋率"] = pc.drop(columns=["h"], errors="ignore") if pc is not None and len(pc) else pd.DataFrame()
+    ent = inp.get("entry") or {}
+    S["進場方式"] = pd.concat([d["table"].assign(期間=HZ.get(h, h)) for h, d in ent.items() if isinstance(d, dict) and isinstance(d.get("table"), pd.DataFrame)
+                            and len(d["table"])], ignore_index=True) if any(isinstance(d, dict) and isinstance(d.get("table"), pd.DataFrame) for d in ent.values()) else pd.DataFrame()
+    S["進場方式_區間"] = pd.concat([d["ci"].assign(期間=HZ.get(h, h)) for h, d in ent.items() if isinstance(d, dict) and isinstance(d.get("ci"), pd.DataFrame)
+                               and len(d["ci"])], ignore_index=True) if any(isinstance(d, dict) and isinstance(d.get("ci"), pd.DataFrame) and len(d["ci"]) for d in ent.values()) else pd.DataFrame()
     S["驗收閘門"] = pd.DataFrame([{"期間": HZ.get(h, h), **{k: x for k, x in r.items() if k != "fmt"}}
                               for h, v in (inp.get("horizons") or {}).items() for r in (v.get("gate_rows") or [])])
     S["資料檢查"] = pd.DataFrame(inp.get("checks") or [])
@@ -534,6 +554,28 @@ def html_of(inp: dict, dx: list[dict]) -> str:
         p.append("<h2>8. 跌深反彈績優股規則檢驗（只顯示、不進模型）</h2>")
         vd = rb.get("verdict") or ("", "")
         p.append(f"<div class='mut'>{esc(vd[1] if isinstance(vd, (list, tuple)) and len(vd) > 1 else vd)}</div>")
+    ent = inp.get("entry") or {}
+    if any(isinstance(d, dict) and isinstance(d.get("table"), pd.DataFrame) and len(d["table"]) for d in ent.values()):
+        p.append("<h2>9. 進場方式檢驗（v3.39；等拉回 vs 開盤買，同一個賣出點）</h2>")
+        for h, d in ent.items():
+            if not (isinstance(d, dict) and isinstance(d.get("table"), pd.DataFrame) and len(d["table"])):
+                continue
+            ci = d.get("ci") if isinstance(d.get("ci"), pd.DataFrame) else pd.DataFrame()
+            cmap = ci.set_index("rule") if len(ci) else pd.DataFrame()
+            p.append(f"<h3>{HZ.get(h, h)}：{esc((d.get('decision') or {}).get('why', ''))}</h3>")
+            p.append(table_html(["進場方式", "買到", "每個名額平均（沒買到放 0050）", "比現行多", "90% 區間", "名單較好比例", "前半", "後半"],
+                                [[f"{r['rule']} {r['zh']}", f"{r['fill']:.0%}", (pct(r['avg_0050'], 2), r['avg_0050']),
+                                  pct(cmap.loc[r['rule'], 'diff'], 2) if r['rule'] in cmap.index else "–",
+                                  f"{pct(cmap.loc[r['rule'], 'lo'], 2)}～{pct(cmap.loc[r['rule'], 'hi'], 2)}" if r['rule'] in cmap.index else "–",
+                                  f"{cmap.loc[r['rule'], 'win_lists']:.0%}" if r['rule'] in cmap.index else "–",
+                                  pct(r['h1'], 2), pct(r['h2'], 2)] for _, r in d["table"].iterrows()]))
+    pc = inp.get("coverage")
+    if pc is not None and len(pc):
+        p.append("<h2>10. 有權重的因子在模型母池裡的覆蓋率（最近 50 個換股日）</h2>")
+        p.append(table_html(["期間", "因子", "權重", "母池", "上市", "上櫃", "全市場"],
+                            [[r["期間"], r["中文"], pct(r["weight"], 0), f"{r['pool']:.0%}" if _f(r["pool"]) is not None else "–",
+                              f"{r['上市']:.0%}" if _f(r.get("上市")) is not None else "–", f"{r['上櫃']:.0%}" if _f(r.get("上櫃")) is not None else "–",
+                              f"{r['all']:.0%}" if _f(r.get("all")) is not None else "–"] for _, r in pc.iterrows()], left=(0, 1)))
     p.append("<hr><div class='mut'>僅供研究參考，非投資建議。報告內容全部來自 App 已計算的結果；改動模型前請依 README 的原則進行。</div></body></html>")
     return "".join(p)
 
@@ -557,4 +599,42 @@ def json_of(inp: dict, dx: list[dict]) -> dict:
                                   "rows": inp["crashes"].drop(columns=["高點", "低點", "回到前高"], errors="ignore").to_dict("records")
                                   if inp.get("crashes") is not None and len(inp["crashes"]) else []},
                       "strategy_vs_bench": inp["bench_windows"].to_dict("records") if inp.get("bench_windows") is not None and len(inp["bench_windows"]) else [],
+                      "coverage_in_pool": inp["coverage"].to_dict("records") if inp.get("coverage") is not None and len(inp["coverage"]) else [],
+                      "entry": {h: {"decision": d.get("decision"), "table": d["table"].to_dict("records"),
+                                    "ci": d["ci"].to_dict("records") if isinstance(d.get("ci"), pd.DataFrame) else [],
+                                    "forward_lists": (d.get("forward") or {}).get("n_lists")}
+                                for h, d in (inp.get("entry") or {}).items() if isinstance(d, dict) and isinstance(d.get("table"), pd.DataFrame)},
                       "diagnostics": dx, "rules": "改動模型前：預先宣告規則 → 未用過期間檢驗 → 影子模型前瞻 ≥120 個交易日 → 通過門檻"})
+
+
+# ------------------------------------------------------------------------------------------ v3.41 母池內的因子覆蓋率
+def pool_coverage(B, pools: dict, weights: dict, n_sig: int = 50) -> pd.DataFrame:
+    """pools＝{h: (rule, size)}、weights＝{h: {因子: 權重}} → 每個期間「有權重的因子」在模型母池裡最近 n_sig 個換股日的覆蓋率（上市／上櫃分開）。
+    資料包的 coverage 是全市場（含很小、很冷門的股票）；模型只在母池裡選股，母池內的覆蓋率才影響名單。"""
+    U, RK = B.a.get("U"), B.a.get("RANKS")
+    if U is None or RK is None:
+        return pd.DataFrame()
+    fs = list(B.factors)
+    rules = list(B.meta.get("rules") or [])
+    boards = np.array([str(x).upper() for x in (B.meta.get("boards") or [""] * U.shape[1])])
+    cov_all = B.meta.get("coverage") or {}
+    zh = dict(zip(fs, B.meta.get("factor_zh") or fs))
+    S = U.shape[0]
+    ks = np.arange(max(0, S - n_sig), S)
+    rows = []
+    for h, (rule, size) in pools.items():
+        if rule not in rules:
+            continue
+        rk = RK[rules.index(rule)]
+        mem = (rk[ks] >= 1) & (rk[ks] <= int(size))                           # [k, N]
+        for f, w in sorted((weights.get(h) or {}).items(), key=lambda x: -abs(x[1])):
+            if f not in fs or abs(w) < 1e-6:
+                continue
+            ok = U[ks, :, fs.index(f)] > 0
+            r = {"期間": HZ.get(h, h), "h": h, "factor": f, "中文": zh.get(f, f), "weight": float(w),
+                 "pool": float(ok[mem].mean()) if mem.any() else np.nan, "all": _f(cov_all.get(f))}
+            for b_, lab in (("TWSE", "上市"), ("TPEX", "上櫃")):
+                m = mem & (boards == b_)[None, :]
+                r[lab] = float(ok[m].mean()) if m.any() else np.nan
+            rows.append(r)
+    return pd.DataFrame(rows)

@@ -47,7 +47,7 @@ def test_new_buys_only_counts_new_names():
 
 
 def test_fill_rules():
-    A = {"O": np.array([[10.0], [9.8], [9.5]]), "L": np.array([[9.9], [9.6], [9.4]])}
+    A = {"O": np.array([[10.0], [9.8], [9.5]]), "L": np.array([[9.9], [9.6], [9.4]]), "C": np.array([[10.0], [10.0], [10.0]])}
     assert EN._fill(A, 0, 0, 2, 9.7) == (1, 9.7)                    # 第二天盤中碰到限價
     assert EN._fill(A, 0, 0, 2, 9.85) == (1, 9.8)                   # 開盤就低於限價 → 開盤價
     assert EN._fill(A, 0, 0, 2, 9.0) is None
@@ -107,4 +107,4 @@ def test_wiring():
     assert "價位都比追價上限高（不是沒推薦）" in src
     cli = (ROOT / "cli.py").read_text(encoding="utf-8")
     assert 'res["entry"] = entry.summary(R, setups)' in cli and '"entry")' in cli
-    assert (ROOT / "docs" / "v3.39_protocol.md").exists() and '__version__ = "3.39' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")
+    assert (ROOT / "docs" / "v3.39_protocol.md").exists() and '__version__ = "3.' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")

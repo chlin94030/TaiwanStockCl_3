@@ -81,7 +81,10 @@ def base_table(B, years: int = RULE["years"]) -> pd.DataFrame:
             r[f"max{w}"] = P[i + 1:i + w + 1].max(axis=0) / P[i] - 1 if i + w < D else np.full(P.shape[1], np.nan)
         m = elig & np.isfinite(r["dd60"])
         rows.append(pd.DataFrame({key: (v[m] if isinstance(v, np.ndarray) else v) for key, v in r.items()}))
-    return pd.concat(rows, ignore_index=True) if rows else pd.DataFrame(columns=["k", "dd60", "out", "r60"] + [f"max{w}" for w in HORIZONS])
+    if not rows:
+        return pd.DataFrame(columns=["k", "dd60", "out", "r60"] + [f"max{w}" for w in HORIZONS])
+    tab = pd.concat(rows, ignore_index=True)
+    return tab.astype({c: "float32" for c in tab.columns if c != "k"}).astype({"k": "int32"})        # v3.40：省一半記憶體
 
 
 def recover_stats(tab: pd.DataFrame, need: float, dd60: float, out: float, min_n: int = RULE["min_n"]) -> dict:

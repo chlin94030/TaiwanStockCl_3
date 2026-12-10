@@ -138,7 +138,7 @@ def load_local(stamp):
     return B, res
 
 
-@st.cache_resource(show_spinner="產生合成示範資料（約 20 秒）…")
+@st.cache_resource(show_spinner="產生合成示範資料（約 20 秒）…", max_entries=1, ttl=2 * 3600)   # v3.40：示範資料 2 小時沒人用就釋放
 def load_demo(n=320):
     from kosto.panel import build_panel
     from kosto.sources.synthetic import write_demo
@@ -157,9 +157,11 @@ def effective_config(res) -> dict:
     return tournament.apply(load_config(), ((res or {}).get("auto") or {}).get("champions"))
 
 
-@st.cache_resource
+@st.cache_resource(max_entries=1)                                       # v3.40：只留目前這一份資料的研究物件（舊的連同舊資料一起釋放）
 def research_obj(bundle_id: str, _B: Bundle, _cfg: dict):
-    return Research(_B, _cfg)
+    r = Research(_B, _cfg)
+    r.max_views = 3                                                      # 母池快取最多 3 個（每個約 50 MB）；App 只用到 2～3 個
+    return r
 
 
 def setup_page():
@@ -260,8 +262,49 @@ def get_source():
 
 B, RES = get_source()
 BID = B.meta.get("built", "") + str(len(B.tickers))
+try:                                                                     # v3.40 記憶體看門狗（kosto/memwatch.py）
+    from kosto import memwatch as MW
+    if MW.bundle_changed(BID, "demo" if B.meta.get("synthetic") else "real"):
+        MW.clean(st.cache_data.clear)                                    # 研究資料換新 → 舊資料算出來的結果都用不到了
+    elif MW.should_clean(MW.rss_mb(), MW.limit_mb()):
+        MW.clean(st.cache_data.clear)                                    # 記憶體偏高 → 清掉可以重算的快取（已下載的資料保留）
+except Exception:  # noqa: BLE001
+    pass
 CFG0 = effective_config(RES)
 R = research_obj(BID, B, CFG0)
+if R.B is not B:                                                         # 同一個資料版本但重新下載了一份 → 研究物件跟著換（舊的才能釋放）
+    research_obj.clear()
+    R = research_obj(BID, B, CFG0)
+
+
+def _retire(objs):
+    """v3.40 退休舊資料：清空舊 Bundle、舊研究物件的矩陣、舊研究結果——還開著舊頁面的分頁不會再把它們留在記憶體裡。"""
+    b, res, r = objs
+    if b is not None:
+        b.meta["_stale"] = True
+        b.a.clear()
+    if r is not None:
+        for k in ("_views", "_ics", "_sched"):
+            getattr(r, k, {}).clear()
+    if isinstance(res, dict):
+        res.clear()
+
+
+try:
+    if MW.adopt("demo" if B.meta.get("synthetic") else "real", (B, RES, R)):
+        import threading
+        _t = threading.Timer(MW.RETIRE_DELAY + 5, MW.retire_due, args=(_retire,))   # 沒有人在用 App 時也會按時退休舊資料
+        _t.daemon = True
+        _t.start()
+    MW.retire_due(_retire)
+except Exception:  # noqa: BLE001
+    pass
+
+
+def stale_guard():
+    """自動更新的區塊（fragment）用的還是舊資料（資料已經換新、舊的已退休）→ 整頁重新整理。"""
+    if B.meta.get("_stale"):
+        st.rerun()
 TIDX = {t: j for j, t in enumerate(B.tickers)}
 NAMES, SECTORS, BOARDS = B.meta["names"], B.meta["sectors"], B.meta.get("boards", [""] * len(B.tickers))
 HAS_Q = "Q_C" in B.a and "q_days" in B.meta
@@ -298,7 +341,7 @@ def default_choice(h):
     return "KOSTO", 300, Variant("KOSTO λ=0.40 水位=soft", "opt", 0.40, "soft", True)
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=2)
 def chain_all(bid):
     return {t: chainlib.label(t, s) for t, s in zip(B.tickers, SECTORS)}
 
@@ -336,17 +379,17 @@ def ranks(bid, h) -> pd.DataFrame:
     return R.rank_table(h, rule, size, v).set_index("ticker")
 
 
-@st.cache_data(show_spinner=False, max_entries=600)
+@st.cache_data(show_spinner=False, max_entries=240)
 def raw_frame(bid, j):
     return ta.stock_frame(B, j)
 
 
-@st.cache_data(show_spinner=False, max_entries=600)
+@st.cache_data(show_spinner=False, max_entries=240)
 def ind_frame(bid, j, period="D"):
     return ta.indicators(ta.resample(raw_frame(bid, j), period))
 
 
-@st.cache_data(show_spinner=False, max_entries=600)
+@st.cache_data(show_spinner=False, max_entries=240)
 def chips(bid, j):
     return planlib.chip_summary(raw_frame(bid, j))
 
@@ -422,7 +465,7 @@ def quote_hub():
     return hub
 
 
-@st.cache_data(ttl=10, show_spinner=False)
+@st.cache_data(ttl=10, show_spinner=False, max_entries=16)
 def fugle_live(codes: tuple) -> pd.DataFrame:
     from kosto.quotes import fugle_quotes
     try:
@@ -554,7 +597,7 @@ def world_snapshot() -> dict:
     return out
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=2)
 def link_stats(bid) -> dict:
     if RES and RES.get("world") and len(RES["world"].get("overnight", [])):
         return RES["world"]
@@ -956,6 +999,7 @@ def header(world: bool = True):
 
     @st.fragment(run_every=15 if live else None)
     def bar():
+        stale_guard()
         st.markdown(header_html(world), unsafe_allow_html=True)
     bar()
     flash_header()                                                      # v3.33 即時快訊列＋顯示設定
@@ -1166,7 +1210,7 @@ def chips_html(c) -> str:
 
 
 # ================================================================== v2.1 同族群比較、國際同業
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=2)
 def world_frame(bid) -> pd.DataFrame:
     keys = B.meta.get("world_keys") or []
     if "WORLD" not in B.a or not keys:
@@ -1179,7 +1223,7 @@ def _seg_of(t):
     return lab.get("segment") or lab.get("group") or "其他"
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=2)
 def seg_members(bid) -> dict:
     out = {}
     for k, t in enumerate(B.tickers):
@@ -1701,7 +1745,7 @@ def entry_setups() -> dict:
     return out
 
 
-@st.cache_data(show_spinner="檢驗進場方式（歷史名單 × 6 種進場方式；第一次約 10～60 秒）…", max_entries=2)
+@st.cache_resource(show_spinner="檢驗進場方式（歷史名單 × 6 種進場方式；第一次約 10～60 秒）…", max_entries=1)
 def entry_compute(bid) -> dict:
     from kosto import entry as EN
     return EN.summary(R, entry_setups())
@@ -1756,10 +1800,34 @@ def entry_section(h: str):
                 continue
             pick = dd["decision"]["rule"]
             st.markdown(f"<b>{HZ[hh]}</b>（{dd['n_lists']} 份名單，{ui.esc(dd['since'])} 起）", unsafe_allow_html=True)
-            st.markdown(ui.table(["進場方式", "名額", "買到", "每個名額平均（沒買到放 0050）", "沒買到放現金", "買到的平均", "前半", "後半", ""],
-                                 [[ui.esc(f"{r['rule']} {r['zh']}"), str(r["n"]), f"{r['fill']:.0%}", ui.pct(r["avg_0050"], 2, color=True),
-                                   ui.pct(r["avg_cash"], 2, color=True), ui.pct(r["avg_filled"], 2, color=True), ui.pct(r["h1"], 2, color=True),
-                                   ui.pct(r["h2"], 2, color=True), "⭐" if r["rule"] == pick else ""] for _, r in t.iterrows()], left=(0,)),
+            ci = dd.get("ci") if isinstance(dd.get("ci"), pd.DataFrame) and len(dd["ci"]) else pd.DataFrame()
+            cm = ci.set_index("rule") if len(ci) else pd.DataFrame()
+            g = lambda k, c: cm.loc[k, c] if k in cm.index else np.nan          # noqa: E731
+            st.markdown(ui.table(["進場方式", "買到", "每個名額平均（沒買到放 0050）", "比現行多", "90% 區間", "名單較好比例", "沒買到放現金", "前半", "後半", ""],
+                                 [[ui.esc(f"{r['rule']} {r['zh']}"), f"{r['fill']:.0%}", ui.pct(r["avg_0050"], 2, color=True),
+                                   ui.pct(g(r["rule"], "diff"), 2, color=True) if r["rule"] != "B" else "（基準）",
+                                   (f"{ui.pct(g(r['rule'], 'lo'), 2)}～{ui.pct(g(r['rule'], 'hi'), 2)}" if ui.ok(g(r["rule"], "lo")) else "–"),
+                                   (f"{g(r['rule'], 'win_lists'):.0%}" if ui.ok(g(r["rule"], "win_lists")) else "–"),
+                                   ui.pct(r["avg_cash"], 2, color=True), ui.pct(r["h1"], 2, color=True), ui.pct(r["h2"], 2, color=True),
+                                   "⭐" if r["rule"] == pick else ""] for _, r in t.iterrows()], left=(0,)),
+                        unsafe_allow_html=True)
+            sens = dd.get("sens") if isinstance(dd.get("sens"), pd.DataFrame) else pd.DataFrame()
+            fw = dd.get("forward") or {}
+            extra = []
+            if len(sens):
+                extra.append("等拉回的天數（只報告）：" + "；".join(f"等 {int(r['wait'])} 天 現行 {ui.pct(r['B'], 2)}、只等拉回買點 {ui.pct(r['C'], 2)}"
+                                                         for _, r in sens.iterrows()))
+            if ui.ok(dd.get("locked")):
+                extra.append(f"開盤就鎖漲停買不到的比例 {dd['locked']:.1%}（這些改成隔天開盤或等拉回才買，已照實計算）")
+            if fw.get("n_lists"):
+                ft_ = fw.get("table")
+                if isinstance(ft_, pd.DataFrame) and len(ft_):
+                    f2 = ft_.set_index("rule")
+                    extra.append(f"前瞻（{fw['from']} 規則寫好之後的 {fw['n_lists']} 份名單）：開盤直接買 {ui.pct(f2.loc['A', 'avg_0050'], 2)}、"
+                                 f"現行 {ui.pct(f2.loc['B', 'avg_0050'], 2)}")
+            else:
+                extra.append(f"前瞻：{fw.get('from', '2026-12-10')} 之後的名單要到換股日才有結果（短線約 1 週、中線約 1 個月、長線約 3 個月）")
+            st.markdown("<div class='kq-muted' style='font-size:12.5px;margin:-4px 0 10px'>" + "<br>".join(ui.esc(x) for x in extra) + "</div>",
                         unsafe_allow_html=True)
         st.caption("報酬＝從買到那天到模型換股日開盤（同一個賣出點）；等拉回最多等 5 個交易日。候補＝同一組權重下名單以外分數最高的 8 檔（近似）。"
                    "判定：比現行多 0.1 個百分點以上、而且前後兩半都比較好才建議改。只檢驗執行方式，不改選股模型。")
@@ -1993,6 +2061,7 @@ def best_now_section(h: str):
 
     @st.fragment(run_every=15 if auto else None)
     def body():
+        stale_guard()
         from kosto.charts import pick_map
         st.markdown(ui.section(f"⚡ 現在最值得買（{HZ[h]}，即時）", "模型排名 × 即時價位：誰現在可以買、誰要等"), unsafe_allow_html=True)
         b = best_now(h)
@@ -2049,6 +2118,7 @@ def page_live():
 
     @st.fragment(run_every=15 if auto else None)
     def board():
+        stale_guard()
         member = {}
         for h in lists:
             for p in latest(h)["picks"]:
@@ -2257,7 +2327,7 @@ def position_section(t: str, j: int, vs: dict, bq, live_px):
         safe_block("持股健檢", holdcheck_section, t, j, float(px), float(cost), model)            # v3.37
 
 
-@st.cache_data(show_spinner="整理歷史機率（第一次約 5～20 秒）…", max_entries=2)
+@st.cache_resource(show_spinner="整理歷史機率（第一次約 5～20 秒）…", max_entries=1)    # v3.40：大表共用一份、不每次複製
 def hold_base(bid) -> pd.DataFrame:
     from kosto import holdcheck as HC
     return HC.base_table(B)
@@ -2461,7 +2531,7 @@ def no50(w: dict) -> dict:
     return {k: v / tot for k, v in ww.items()}
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=8)
 def mix_stats(bid, weights: tuple, cash: bool = False):
     """cash=True：模型沒買滿時空出的資金放現金（完全不含 0050）。"""
     if not RES:
@@ -2637,7 +2707,7 @@ def chart_controls(key: str, ma_default: list, ind_opts: dict, ind_default: list
     return per, rng, mas, inds
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=2)
 def market_frame(bid) -> tuple[pd.DataFrame, bool]:
     """加權指數日資料：開高低收、成交金額(億)、三大法人(億)、融資券(億)、漲跌家數；第二個值＝是否有官方開高低。"""
     if "Q_MKT" in B.a and B.meta.get("q_mkt_cols"):
@@ -2793,7 +2863,7 @@ def data_strip(keys=("price", "institutional", "margin", "valuation", "revenue",
 
 
 # ================================================================== v2.0 市場解讀
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=2)
 def insight_frame(bid):
     from kosto import market as mklib
     df, _ = market_frame(bid)
@@ -2807,7 +2877,7 @@ def insight_frame(bid):
     return df, c, sto
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=8)
 def group_moves(bid, n=5):
     """類股（細產業）近 5／20 日中位數報酬與上漲家數比例（成交金額前 500 名）。"""
     if "Q_C" not in B.a:
@@ -2953,7 +3023,7 @@ def ban_xs_html() -> str:
                    "".join(mrows))
 
 
-@st.cache_data(ttl=600, show_spinner=False)
+@st.cache_data(ttl=600, show_spinner=False, max_entries=16)
 def news_headlines(query: str, n: int = 6, days: int = 3) -> list:
     from kosto import news
     return news.google_news(query, n=n, days=days)
@@ -2998,7 +3068,7 @@ def material_html(tickers) -> str:
     return ui.table(["股票", "時間", "主旨"], rows, left=(0, 2))
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=2)
 def shock_df(bid) -> pd.DataFrame:
     from kosto import review as rv
     return rv.shock_events(B)
@@ -3067,7 +3137,7 @@ def shock_study_html() -> str:
                 "「急漲＋法人買」在最近 12 個月較好，列入觀察（不能用最近一年挑模型）。"])))
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=2)
 def nv_chain_set(bid) -> set:
     from kosto import review as rv
     return rv.nv_chain(CH)
@@ -3106,7 +3176,7 @@ def nv_event_html() -> str:
     return out
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=2)
 def egg_cached(bid):
     from kosto import egg
     md = egg.market_stage(B)
@@ -3293,7 +3363,7 @@ def balance_html() -> str:
     return ui.resp(ui.table(["期間", "技術面", "基本面", "籌碼", "科斯托蘭尼", "其中動能", "最大單一因子"], rows, left=(0,)), "".join(mrows))
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=2)
 def short_crowded_df(bid) -> pd.DataFrame:
     from kosto import review as rv
     return rv.short_crowded(B)
@@ -3337,7 +3407,7 @@ def lead_section(compact: bool = False) -> None:
         unsafe_allow_html=True)
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=2)
 def adr_premium(bid) -> dict:
     """台積電 ADR 溢價（研究資料）：最新值與 60 日平均（v2.3：溢價相對平均偏高 → 台積電之後偏強，關係弱）。"""
     keys = B.meta.get("world_keys") or []
@@ -3380,7 +3450,7 @@ def staged_plan_html(cur, sto, live_checks) -> str:
     return ui.resp(ui.table(["分批", "觸發條件", "目前", "狀態"], rows, left=(0, 1, 2)), "".join(mrows))
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=2)
 def model_health(bid) -> tuple[pd.DataFrame, dict]:
     """各期間模型 vs 0050：自高點回落、近 1／6／12 月、今年；以及 0050 核心（0／30／50%）的效果（中線）。"""
     rows, mix = [], {}
@@ -3564,7 +3634,7 @@ def turning_html() -> str:
 ENV_WORLD = [("標普 500", "GSPC"), ("那斯達克", "IXIC"), ("費城半導體", "SOX")]
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=2)
 def env_cards(bid) -> list:
     """台股加權＋美股三個指數的環境判定卡（美股依台股交易日對齊＝前一晚收盤）。"""
     from kosto import env as E
@@ -3605,13 +3675,13 @@ def env_panel_html() -> str:
 
 
 # ================================================================== v3.17 崩跌因應（kosto/crash.py；docs/v3.17_protocol.md）
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=2)
 def crash_state(bid) -> dict:
     from kosto import crash as C
     return C.market_state(B)
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=2)
 def crash_risk_map(bid) -> dict:
     from kosto import crash as C
     return C.crash_risk(B)
@@ -3784,6 +3854,7 @@ def xmarket_section():
 
     @st.fragment(run_every=15 if auto else None)
     def body():
+        stale_guard()
         us = xm_us_now()
         st.markdown(ui.section("🔗 台美即時連動", f"更新 {now_tw():%H:%M:%S}｜美股 12/07 起台北 10:00～16:55 也在交易（夜盤），"
                                                   "和台股 10:00～13:30 同時；美股＝前一晚收盤 ⊕ 收盤後到現在（盤後＋夜盤）"), unsafe_allow_html=True)
@@ -3970,6 +4041,7 @@ def home_dashboard():
 
     @st.fragment(run_every=30 if auto else None)
     def body():
+        stale_guard()
         b = best_now("mid")
         try:
             us = xm_us_now()
@@ -4033,6 +4105,7 @@ def news_live_section():
 
     @st.fragment(run_every=60 if auto else None)
     def body():
+        stale_guard()
         wd = world_intraday([k for k, _ in NEWS_LIVE])
         rows = [(nm, wd.get(k), "") for k, nm in NEWS_LIVE if k != "IXIC"]
         chg = {k: (d["last"] / d["prev"] - 1) if d and d.get("prev") else None for k, d in wd.items()}
@@ -4054,7 +4127,7 @@ def news_live_section():
     overnight_section()
 
 
-@st.cache_data(ttl=60, show_spinner=False)
+@st.cache_data(ttl=60, show_spinner=False, max_entries=4)
 def overnight_rows(slot: str) -> list:
     """v3.26 美股夜盤（Yahoo，含盤前盤後與夜盤）：v3.31 每 30 秒最多抓一次（12 檔並行）。"""
     try:
@@ -4104,6 +4177,7 @@ def overnight_section():
 
     @st.fragment(run_every=60 if on else None)
     def body():
+        stale_guard()
         fx = (world_snapshot().get("TWD") or {}).get("price")
         tw = None
         q, _ = quotes_for(["2330"])
@@ -4207,7 +4281,7 @@ def weather_now(cur: dict | None = None) -> dict:
     return weather_cached(BID, tuple(sorted(live.items())))
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=8)
 def weather_cached(bid, live: tuple) -> dict:
     from kosto import crash as C
     return C.model_weather(B, dict(live))
@@ -4771,7 +4845,7 @@ def morning_files() -> tuple[dict, list]:
     return rep, hist
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=8)
 def morning_score(bid, hist_json: str) -> dict:
     import json
     from kosto import morning as M
@@ -5042,7 +5116,7 @@ def env_tab_html(df: pd.DataFrame) -> str:
     return h
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=2)
 def tag_context(bid) -> dict:
     """個股標籤需要的全市場資料：族群帶頭名單、最近一次營收公布的反應分類。"""
     from kosto.sources.official import revenue_available_date
@@ -5580,7 +5654,7 @@ def page_insight():
 
 
 # ================================================================== v2.0 精選 ETF
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=2)
 def etf_table(bid) -> pd.DataFrame:
     t = pd.DataFrame(B.meta.get("etf_table") or [])
     return t
@@ -5590,7 +5664,7 @@ def etf_table(bid) -> pd.DataFrame:
 HOLD_COLS = ["code", "name", "mkt", "kind", "weight", "shares"]
 
 
-@st.cache_data(ttl=3 * 3600, show_spinner=False)
+@st.cache_data(ttl=3 * 3600, show_spinner=False, max_entries=4)
 def _announce_ok(slot: str) -> pd.DataFrame:
     from kosto import holdings as HD
     df = HD.fetch_twt48u(timeout=8)
@@ -6131,7 +6205,7 @@ def page_etf():
                     "這就是建議「ETF 核心＋個股衛星」而不是二選一的原因。</div>", unsafe_allow_html=True)
 
 
-@st.cache_data(ttl=6 * 3600, show_spinner=False)
+@st.cache_data(ttl=6 * 3600, show_spinner=False, max_entries=4)
 def us_income(day: str) -> dict:
     """v3.27 美股 ETF（10 年日線、還原收盤）＋美元兌台幣：台幣計價、扣 30% 股利預扣稅的累積指數。每天抓一次（失敗就回傳空的）。"""
     from kosto import income as INC
@@ -6387,7 +6461,7 @@ def etf_correction_section():
         unsafe_allow_html=True)
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=2)
 def etf_tr(bid) -> pd.DataFrame:
     if "ETF_TR" not in B.a or not B.meta.get("etf_tickers"):
         return pd.DataFrame()
@@ -6992,7 +7066,7 @@ def tw_navs(bid) -> dict:
     return out
 
 
-@st.cache_data(ttl=12 * 3600, show_spinner=False)
+@st.cache_data(ttl=12 * 3600, show_spinner=False, max_entries=4)
 def us_mix_navs(day: str) -> dict:
     """美股 ETF 配置（保守／穩健／積極，每日依比重再平衡的近似）與 SPY：Yahoo 10 年還原收盤（含息）。"""
     from kosto import income as INC
@@ -7012,7 +7086,7 @@ def us_mix_navs(day: str) -> dict:
     return out
 
 
-@st.cache_data(ttl=6 * 3600, show_spinner=False)
+@st.cache_data(ttl=6 * 3600, show_spinner=False, max_entries=4)
 def us_audit_json(slot: str) -> dict:
     """美股個股模型的隨機進場檢驗（scripts/us_research.py --audit 每週產生，上傳到研究 release 的 us_audit.json）。"""
     import json
@@ -7457,32 +7531,32 @@ def page_lab():
 
 
 # ================================================================== v3.0 產業鏈地圖（上下游、細族群、AI 伺服器拆解、題材、消息衝擊評估）
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=2)
 def chain_metrics(bid) -> pd.DataFrame:
     from kosto import chainmap as cm
     return cm.metrics(B)
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=2)
 def chain_groups(bid) -> pd.DataFrame:
     from kosto import chainmap as cm
     return cm.group_stats(chain_metrics(bid))
 
 
-@st.cache_data(show_spinner="計算歷史同類事件…")
+@st.cache_data(show_spinner="計算歷史同類事件…", max_entries=8)
 def event_summary_cached(bid, key: str) -> tuple[pd.DataFrame, list]:
     from kosto import impact as I
     ev = I.event_returns(B, I.EVENT_SETS[key][1])
     return I.event_summary(ev), sorted(ev["event"].unique().tolist()) if len(ev) else []
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=8)
 def since_cached(bid, date: str) -> pd.Series:
     from kosto import chainmap as cm
     return cm.since_event(B, date)
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=2)
 def camp_cached(bid):
     """陣營輪動：近 120 日路徑、歷史競爭者利多日的反應（只在該陣營的代表股＋共用）。"""
     from kosto import impact as I
@@ -7519,13 +7593,13 @@ def camp_section(camps, key: str, title: str = "陣營輪動：輝達失分，�
                "模型的動能與營收因子會在 1～2 季內跟著陣營輪動換股（中線名單 2025Q4 偏輝達、2026 上半年轉向 ASIC）。")
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=2)
 def betas_cached(bid) -> pd.Series:
     from kosto import impact as I
     return I.betas(B)
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=8)
 def heat_frame(bid, top: int, elec_only: bool) -> pd.DataFrame:
     from kosto import chainmap as cm
     return cm.treemap_frame(B, chain_metrics(bid), CH, top=top, elec_only=elec_only)
@@ -7538,6 +7612,7 @@ def heatmap_section(key: str, height: int | None = None, default_top: int = 300)
 
     @st.fragment(run_every=30 if auto else None)
     def body():
+        stale_guard()
         _heatmap_body(key, height, default_top)
     body()
 
@@ -7626,7 +7701,7 @@ def chain_position_html(t: str) -> str:
 
 
 # ================================================================== v3.22 盤中即時分析（kosto/live.py）
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=2)
 def vol20_series(bid) -> pd.Series:
     """近 20 日平均成交量（張），算量比用。"""
     if "Q_V" not in B.a:
@@ -7678,6 +7753,7 @@ def chain_live_section():
 
     @st.fragment(run_every=30 if auto else None)
     def body():
+        stale_guard()
         gl, q, label, is_live = chain_live_data()
         tx = taiex_now()
         br = LV.breadth(q)
@@ -8108,6 +8184,7 @@ def us_live_tab(B, clk):
 
     @st.fragment(run_every=90 if auto and ph == "regular" else None)
     def board():
+        stale_guard()
         cands = UE.candidates(B, 30)
         q, bars = us_quotes(tuple(cands), us_slot(ph in ("pre", "regular", "post") or OVN.active()))
         live = None
@@ -8427,6 +8504,7 @@ def home_live_strip():
 
     @st.fragment(run_every=15 if live_on else None)
     def body():
+        stale_guard()
         cap = np.nan_to_num(np.asarray(B.a["CAP"][-1], float)) if "CAP" in B.a else np.zeros(len(B.tickers))
         top = [B.tickers[j] for j in np.argsort(-cap)[:300]]
         q, label, is_live = live_today(top)
@@ -8697,6 +8775,7 @@ def flash_header():
     with c1:
         @st.fragment(run_every=30 if flash_live_now() else None)
         def strip():
+            stale_guard()
             try:
                 st.markdown(flash_strip_html(flash_state()), unsafe_allow_html=True)
             except Exception:  # noqa: BLE001
@@ -8796,6 +8875,7 @@ def page_flash():
 
     @st.fragment(run_every=30 if flash_live_now() else None)
     def body():
+        stale_guard()
         fs = flash_state()
         if fs["alerts"]:
             st.markdown(flash_detail_html(fs), unsafe_allow_html=True)
@@ -9213,7 +9293,7 @@ def now_tpe() -> pd.Timestamp:
     return now_tw()
 
 
-@st.cache_data(ttl=60, show_spinner=False)
+@st.cache_data(ttl=60, show_spinner=False, max_entries=16)
 def sync_fetch(syms: tuple, _slot: str) -> dict:
     """台美同步走勢的 5 分 K（60 秒快取；_slot 讓不同分鐘重抓）。"""
     return SY.fetch_many(list(syms), rng="5d")
@@ -9468,7 +9548,7 @@ def health_section():
 
 
 # ================================================================== v3.38 美股權值股 × 台股個股（kosto/uslink.py）
-@st.cache_data(show_spinner="估計美股權值股 × 台股個股的連動（第一次約 5～20 秒）…", max_entries=2)
+@st.cache_resource(show_spinner="估計美股權值股 × 台股個股的連動（第一次約 5～20 秒）…", max_entries=1)
 def uslink_study(bid) -> dict:
     from kosto import uslink as UL
     return UL.study(B)
@@ -9562,11 +9642,51 @@ def page_rebound():
     st.caption("僅供研究參考，非投資建議；系統不會自動下單。")
 
 
+@st.cache_data(show_spinner=False, max_entries=2)
+def data_sizes(bid) -> dict:
+    """研究資料（陣列）與研究結果各占多少記憶體（結果用序列化後的大小估計）。"""
+    out = {"bundle": sum(getattr(v, "nbytes", 0) for v in B.a.values()) / 1e6, "res": None, "views": len(getattr(R, "_views", {}))}
+    try:
+        out["res"] = len(pickle.dumps(RES, protocol=4)) / 1e6 if RES else 0.0
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+def memory_section():
+    """v3.40 記憶體：現在用了多少、上限、自動回收紀錄；可以手動釋放（只清計算快取，已下載的研究資料保留）。"""
+    from kosto import memwatch as MW
+    m = MW.snapshot()
+    ds = data_sizes(BID)
+    st.markdown(ui.section("🧠 記憶體（Streamlit Community Cloud：保證約 690 MB、最多約 2.7 GB）",
+                           "超過上限 App 會當機、要按 Reboot；v3.40 起偏高時會自動清掉可以重算的快取"), unsafe_allow_html=True)
+    f = lambda x: f"{x:,.0f} MB" if x is not None else "–"                  # noqa: E731
+    use = m["rss"] / m["limit"] if m.get("rss") and m.get("limit") else None
+    col = "#16a35f" if use is None or use < 0.5 else "#e9a23b" if use < 0.7 else "#f0464b"
+    st.markdown("<div class='kq-hgrid' style='margin-bottom:8px'>"
+                + ui.kpi("現在使用", f(m["rss"]), f"上限 {f(m['limit'])}" + (f"（{use:.0%}）" if use is not None else "（讀不到上限）"), col)
+                + ui.kpi("開機以來最高", f(m["peak"]), "Reboot 後歸零", "#8a94a6")
+                + ui.kpi("自動回收", f"{m['cleaned']} 次", f"門檻 {f(m['threshold'])}"
+                         + (f"｜上次釋放 {f(m['freed'])}" if m.get("freed") is not None else ""), "#4e9cf5")
+                + ui.kpi("研究資料換新", f"{m['bid_changes']} 次", "換新時自動清掉舊結果", "#8a94a6")
+                + "</div>", unsafe_allow_html=True)
+    st.markdown(f"<div class='kq-muted' style='margin:-2px 0 8px'>其中每日研究資料（陣列）約 {ds['bundle']:,.0f} MB"
+                + (f"、研究結果約 {ds['res']:,.0f} MB" if ds.get("res") is not None else "")
+                + "；其餘是程式本身（約 200 MB）、各頁的計算快取與正在算的暫存。</div>", unsafe_allow_html=True)
+    c1, c2 = st.columns([1, 3], vertical_alignment="center")
+    if c1.button("🧹 釋放記憶體", key="mem_clean"):
+        freed = MW.clean(st.cache_data.clear)
+        st.toast(f"已清除計算快取" + (f"，釋放約 {freed:,.0f} MB" if freed and freed > 0 else ""))
+    c2.markdown("<div class='kq-muted' style='font-size:12.5px'>只清「可以重算的結果」，已下載的每日研究資料保留，不用重新下載；"
+                "下一次打開各頁會重新計算（稍慢幾秒）。</div>", unsafe_allow_html=True)
+
+
 def page_health():
     header()
     st.markdown(ui.section("系統狀態", "資料源是否正常、研究資料是否最新、出錯時的保護機制"), unsafe_allow_html=True)
     st.markdown(vstatus_card(False), unsafe_allow_html=True)
     safe_block("驗證報告下載", report_download, "health")                                      # v3.36
+    safe_block("記憶體", memory_section)                                                       # v3.40
     safe_block("系統狀態", health_section)
 
 
@@ -9609,6 +9729,17 @@ def validation_report_inputs() -> dict:
             out[h] = VR.factor_health(ft, m, t, mp)
         return out
     put("factors", factors)
+
+    def coverage():                                                      # v3.41 母池內的因子覆蓋率
+        pools, wts = {}, {}
+        for h in HORIZON_KEYS:
+            d_rule, d_size, d_v = default_choice(h)
+            ft = cached_factor_table(BID, h, d_rule, d_size, vkey(d_v))
+            pools[h] = (d_rule, int(d_size))
+            wts[h] = dict(zip(ft["factor"], ft["weight"]))
+        return VR.pool_coverage(B, pools, wts)
+    put("coverage", coverage)
+    put("entry", lambda: {h: d for h, d in (entry_data() or {}).items() if h in HORIZON_KEYS})       # v3.41 進場方式檢驗
     inp["watch"] = (RES or {}).get("watch") or {}
 
     def horizons():
@@ -9770,4 +9901,12 @@ pages = {"": [st.Page(guarded(page_home), title="總覽", icon="🏠", url_path=
 _nav = st.navigation(pages, position="top")
 CUR_PAGE = getattr(_nav, "url_path", "") or "home"
 st.markdown(prefs_css(prefs()), unsafe_allow_html=True)                # v3.33 顯示設定（字級、密度、版寬）
-_nav.run()
+try:
+    _nav.run()
+finally:                                                                 # v3.40：這一頁算完就丟掉母池矩陣（結果已經在快取裡），記憶體還給系統
+    try:
+        if R.trim():
+            from kosto import memwatch as _MW
+            _MW.release()
+    except Exception:  # noqa: BLE001
+        pass

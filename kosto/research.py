@@ -145,6 +145,7 @@ class Research:
             self.retrain.append(i)
             d = d + pd.DateOffset(months=r["retrain_months"])
         self._views, self._ics, self._sched = {}, {}, {}
+        self.max_views = 7                       # v3.40：App 只留 3 個母池（每個約 50 MB），每日研究維持原本的 7 個
         if "SECTOR" not in B.a:   # integer sector codes for the per-sector cap (NA → -1 = no cap)
             secs = B.meta.get("sectors") or ["NA"] * len(B.tickers)
             uniq = {x: k for k, x in enumerate(sorted({x for x in secs if x not in ("NA", "", None)}))}
@@ -157,15 +158,22 @@ class Research:
     # ------------------------------------------------------------------ cached pieces
     def view(self, rule: str, size: int) -> PoolView:
         key = (rule, size)
-        if key not in self._views:
-            if len(self._views) > 6:
-                self._views.pop(next(iter(self._views)))
-                self._ics = {k: v for k, v in self._ics.items() if (k[0], k[1]) in self._views}
+        v = self._views.get(key)
+        if v is None:
+            if len(self._views) >= self.max_views:
+                self._views.pop(next(iter(self._views)), None)   # v3.40：IC 很小（訊號日 × 因子），留著；只丟大的母池矩陣
             ri = self.B.meta["rules"].index(rule)
             rk = self.B.a["RANKS"][ri]
             mask = (rk >= 1) & (rk <= size)
-            self._views[key] = pool_view(self.B.a["U"], mask, self.B.a["TRADE"])
-        return self._views[key]
+            v = pool_view(self.B.a["U"], mask, self.B.a["TRADE"])
+            self._views[key] = v
+        return v
+
+    def trim(self) -> int:
+        """v3.40 App 用：丟掉母池矩陣（每個 30～60 MB），IC、權重表留著；下次真的要用時再重算（約 1～3 秒）。回傳丟了幾個。"""
+        n = len(self._views)
+        self._views.clear()
+        return n
 
     def ic(self, rule, size, h) -> np.ndarray:
         key = (rule, size, h)
