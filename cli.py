@@ -81,7 +81,7 @@ def cmd_bundle(a, cfg):
     log(f"bundle 已存：{ART/'bundle.npz'} ({(ART/'bundle.npz').stat().st_size/1e6:.1f} MB)")
 
 
-EXTRA_KEYS = ("phases", "consensus", "beat0050", "morning_model", "shock", "watch", "crowd", "buffett", "plateau", "entry")
+EXTRA_KEYS = ("phases", "consensus", "beat0050", "morning_model", "shock", "watch", "crowd", "buffett", "plateau", "entry", "techsig", "live")
 
 
 def load_prev() -> dict:
@@ -375,6 +375,23 @@ def extras(a, cfg, cfg_eff, B, R, res, room) -> None:
                 log(f"進場方式 {h}：{d['decision']['why']}")
     except Exception as e:  # noqa: BLE001
         log(f"進場方式檢驗略過：{e}")
+    try:                                                              # v3.42 技術訊號全市場回測（只顯示，不進模型）
+        from kosto import techcard
+        res["techsig"] = techcard.signal_stats(B)
+        for k, row in (res["techsig"].get("signals") or {}).items():
+            log(f"技術訊號 {row['name']}：20 日超額 {row.get('ex20', float('nan')):+.2%}（t={row.get('t20', float('nan')):+.1f}）→ "
+                f"{techcard.verdict(row)[0]}")
+    except Exception as e:  # noqa: BLE001
+        log(f"技術訊號回測略過：{e}")
+    try:                                                              # v3.42 上線以來的真實驗效（前瞻紀錄）
+        from kosto import livecheck
+        lg = res["auto"].get("picks_log") or []
+        if lg:
+            res["live"] = livecheck.summary(B, lg, res["auto"].get("live_since"))
+            for x in livecheck.verdict(res["live"]):
+                log(f"上線驗效：{x}")
+    except Exception as e:  # noqa: BLE001
+        log(f"上線驗效略過：{e}")
     try:                                                              # v3.26 美股夜盤（台股盤中時段）紀錄：只收集，滿 120 天再評估
         from kosto import overnight
         res["auto"]["overnight_log"] = overnight.update_log(res["auto"].get("overnight_log"), B)

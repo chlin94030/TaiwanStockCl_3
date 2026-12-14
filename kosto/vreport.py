@@ -347,6 +347,10 @@ def diagnostics(inp: dict) -> list[dict]:
 
 
 # ------------------------------------------------------------------------------------------ 組裝
+CATS_ZH = {"core": "核心・可參考", "weak": "長期有效、近期轉弱", "rev": "近一年反向・觀察", "rev2": "連續兩季反向・依規則做影子",
+           "new": "沒有權重、近期強・需先研究", "noise": "證據不足"}
+
+
 def build(inp: dict) -> bytes:
     """inp 見 app.validation_report_inputs()；回傳 ZIP 位元組。"""
     dx = diagnostics(inp)
@@ -377,7 +381,7 @@ def readme(inp: dict) -> str:
 
 檔案：
 * validation_report.html：給人看的完整報告（用瀏覽器打開，可列印成 PDF）。
-* validation_report.xlsx：每一張表一個工作表（摘要、修正參考、前瞻摘要、前瞻明細、各期間報酬、組合候選、滾動超額、股災表現、策略vs基準、因子健康、影子模型、回測摘要、驗收閘門、資料檢查、稽核摘要、反彈檢驗）。
+* validation_report.xlsx：每一張表一個工作表（摘要、修正參考、前瞻摘要、前瞻明細、上線以來（v3.42）、上線以來明細、因子可參考性、各期間報酬、組合候選、滾動超額、股災表現、策略vs基準、因子健康、影子模型、回測摘要、驗收閘門、資料檢查、稽核摘要、反彈檢驗）。
 * validation_summary.json：機器可讀的摘要；想請 AI 協助看模型怎麼修正時，可以直接附上這個檔案。
 * csv/：同 Excel 的每一張表。
 
@@ -437,6 +441,16 @@ def sheets_of(inp: dict, dx: list[dict]) -> dict:
                             and len(d["table"])], ignore_index=True) if any(isinstance(d, dict) and isinstance(d.get("table"), pd.DataFrame) for d in ent.values()) else pd.DataFrame()
     S["進場方式_區間"] = pd.concat([d["ci"].assign(期間=HZ.get(h, h)) for h, d in ent.items() if isinstance(d, dict) and isinstance(d.get("ci"), pd.DataFrame)
                                and len(d["ci"])], ignore_index=True) if any(isinstance(d, dict) and isinstance(d.get("ci"), pd.DataFrame) and len(d["ci"]) for d in ent.values()) else pd.DataFrame()
+    lv = inp.get("live") or {}                                               # v3.42 上線以來真實驗效
+    S["上線以來"] = pd.DataFrame([{"期間": HZ.get(h, h), **{k: v for k, v in ((lv.get("lists") or {}).get(h) or {}).items()},
+                                **{f"nav_{k}": v for k, v in ((lv.get("nav") or {}).get(h) or {}).items()}}
+                               for h in ("short", "mid", "long") if (lv.get("lists") or {}).get(h)])
+    st_ = lv.get("_stocks")
+    S["上線以來明細"] = st_.assign(date=pd.to_datetime(st_["date"]).dt.strftime("%Y-%m-%d")) if isinstance(st_, pd.DataFrame) and len(st_) else pd.DataFrame()
+    fr = inp.get("factor_ref") or {}
+    S["因子可參考性"] = pd.concat([df.assign(期間=HZ.get(h, h), 判讀=df["cat"].map(lambda c: CATS_ZH.get(c, c)))
+                              for h, df in fr.items() if isinstance(df, pd.DataFrame) and len(df)], ignore_index=True) \
+        if any(isinstance(df, pd.DataFrame) and len(df) for df in fr.values()) else pd.DataFrame()
     S["驗收閘門"] = pd.DataFrame([{"期間": HZ.get(h, h), **{k: x for k, x in r.items() if k != "fmt"}}
                               for h, v in (inp.get("horizons") or {}).items() for r in (v.get("gate_rows") or [])])
     S["資料檢查"] = pd.DataFrame(inp.get("checks") or [])
@@ -479,6 +493,22 @@ def html_of(inp: dict, dx: list[dict]) -> str:
                       for _, r in last.iterrows()]))
     else:
         p.append("<div class='mut'>前瞻紀錄剛開始累積。</div>")
+    lv = inp.get("live") or {}
+    if lv.get("lists"):                                                      # v3.42
+        p.append("<h3>上線以來：已到期／持有中分開、照名單操作的淨值（v3.42）</h3>")
+        rows = []
+        for h in ("short", "mid", "long"):
+            a, n = (lv.get("lists") or {}).get(h), (lv.get("nav") or {}).get(h) or {}
+            if not a:
+                continue
+            rows.append([HZ.get(h, h), f"{a['n']}（到期 {a['matured']}）", (pct(a.get("m_ex"), 2), a.get("m_ex")) if a.get("matured") else "–",
+                         f"{a['m_win']:.0%}" if a.get("matured") else "–", (pct(a.get("o_ex"), 2), a.get("o_ex")) if a.get("open") else "–",
+                         (pct(n.get("ret"), 1), n.get("ret")) if n else "–", pct(n.get("bench"), 1) if n else "–",
+                         pct(n.get("mdd"), 1) if n else "–", f"{n['beta']:.2f}" if _f(n.get("beta")) is not None else "–",
+                         f"{a['eff_n']:.1f}"])
+        p.append(table_html(["期間", "名單數", "已到期超額", "已到期勝率", "持有中超額", "照名單操作", "0050", "回撤", "貝他", "獨立樣本"], rows))
+        from .livecheck import verdict as _lv
+        p.append("<ul>" + "".join(f"<li>{esc(x)}</li>" for x in _lv(lv)) + "</ul>")
     p.append("<h2>3. 模型 vs 0050 各期間（報酬／期間內最大回撤）</h2>")
     wins = inp.get("wins") or {}
     keys = [("1m", "近 1 月"), ("3m", "近 3 月"), ("6m", "近半年"), ("ytd", "今年"), ("1y", "近 1 年"), ("2y", "近 2 年"), ("3y", "近 3 年"), ("all", "全期")]
@@ -595,6 +625,10 @@ def json_of(inp: dict, dx: list[dict]) -> dict:
                       "forward_summary": fs.reset_index().to_dict("records") if fs is not None and len(fs) else [],
                       "windows": inp.get("wins") or {}, "portfolio_pick": {k: v for k, v in (inp.get("pick") or {}).items() if k != "weights"},
                       "factors": fac, "shadow_models": (inp.get("watch") or {}).get("rows") or [], "horizons": inp.get("horizons") or {},
+                      "live": {k: v for k, v in (inp.get("live") or {}).items() if not k.startswith("_")},
+                      "factor_ref": {h: df[["factor", "weight", "t_all", "t_1y"] + [c for c in ("ic_3m", "n_3m", "ic_live", "n_live") if c in df]
+                                           + ["cat"]].to_dict("records") for h, df in (inp.get("factor_ref") or {}).items()
+                                     if isinstance(df, pd.DataFrame) and len(df)},
                       "crashes": {"summary": crash_summary(inp.get("crashes")),
                                   "rows": inp["crashes"].drop(columns=["高點", "低點", "回到前高"], errors="ignore").to_dict("records")
                                   if inp.get("crashes") is not None and len(inp["crashes"]) else []},

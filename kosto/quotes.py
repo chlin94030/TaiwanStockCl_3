@@ -164,7 +164,7 @@ def _health(src: str, ok: bool, err: str = ""):
         pass
 
 
-FUGLE = "https://api.fugle.tw/marketdata/v1.0/stock"
+FUGLE = os.environ.get("KOSTO_FUGLE_HOST", "https://api.fugle.tw/marketdata/v1.0/stock")      # v3.42 測試可指向模擬伺服器
 
 
 def fugle_quotes(tickers, key: str, timeout: float = 5.0, session=None) -> pd.DataFrame:

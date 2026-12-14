@@ -34,7 +34,8 @@ def status(last_date, expected, fwd: pd.DataFrame | None = None, wins: dict | No
     if fwd is not None and len(fwd) and "mid" in fwd.index:
         r = fwd.loc["mid"]
         fw = {"n": int(r.get("筆數", 0)), "matured": int(r.get("已到期", 0)), "ret": _f(r.get("平均報酬")), "bench": _f(r.get("0050同期")),
-              "excess": _f(r.get("平均超額")), "win": _f(r.get("勝過0050比例")), "since": live_since or ""}
+              "excess": _f(r.get("平均超額")), "win": _f(r.get("勝過0050比例")), "since": live_since or "",
+              "m_excess": _f(r.get("已到期平均超額")), "m_win": _f(r.get("已到期勝率")), "o_excess": _f(r.get("持有中平均超額"))}
     fw["days"] = fwd_days
     rc = {}
     if wins:
@@ -52,11 +53,19 @@ def status(last_date, expected, fwd: pd.DataFrame | None = None, wins: dict | No
     else:
         lines.append(f"⛔ 每日研究停了：資料停在 {res['last']}（落後 {behind} 個交易日）→ 驗證也跟著停，請看「系統狀態」或按「立即更新」")
     if fw.get("n"):
-        lead = fw["excess"] > 0 if np.isfinite(fw.get("excess", np.nan)) else None
         prog = f"（累積 {fw['days']} 個交易日，滿 {NEED} 天才下結論）" if fw.get("days") is not None and fw["days"] < NEED else ""
-        lines.append(f"{'📈' if lead else '📉'} 前瞻紀錄（{fw.get('since') or '上線'}起、真的公布過的名單）：{fw['n']} 份、已到期 {fw['matured']} 份；"
-                     f"平均超額 {fw['excess']:+.1%}、勝過 0050 {fw['win']:.0%}{prog}" if np.isfinite(fw.get("excess", np.nan)) else
-                     f"📒 前瞻紀錄累積中：{fw['n']} 份名單（還沒有到期的）")
+        me, oe = fw.get("m_excess", np.nan), fw.get("o_excess", np.nan)
+        if np.isfinite(me if me is not None else np.nan):          # v3.42 已到期與持有中分開，不混在一起算
+            lead = me > 0
+            lines.append(f"{'📈' if lead else '📉'} 前瞻紀錄（中線，{fw.get('since') or '上線'}起、真的公布過的名單）：已到期 {fw['matured']} 份平均超額 "
+                         f"{me:+.1%}、勝過 0050 {fw['m_win']:.0%}" + (f"；持有中 {fw['n'] - fw['matured']} 份（市價）{oe:+.1%}" if np.isfinite(oe) else "")
+                         + prog)
+        elif np.isfinite(fw.get("excess", np.nan)):
+            lead = fw["excess"] > 0
+            lines.append(f"{'📈' if lead else '📉'} 前瞻紀錄（中線，{fw.get('since') or '上線'}起）：{fw['n']} 份都還在持有中，以市價計平均超額 "
+                         f"{fw['excess']:+.1%}{prog}")
+        else:
+            lines.append(f"📒 前瞻紀錄累積中：{fw['n']} 份名單（還沒有到期的）")
     else:
         lines.append("📒 前瞻紀錄剛開始累積（約 3 個月後有參考價值）")
     if rc:
@@ -67,9 +76,12 @@ def status(last_date, expected, fwd: pd.DataFrame | None = None, wins: dict | No
         if "oos" in rc and np.isfinite(rc["oos"]["model"]):
             lines.append(f"🧪 2021 起樣本外年化：模型 {rc['oos']['model']:+.1%}／0050 {rc['oos']['bench']:+.1%}")
     lag = res["state"] != "ok"
-    fw_bad = fw.get("n") and np.isfinite(fw.get("excess", np.nan)) and fw["excess"] < 0
+    fw_x = fw.get("m_excess") if fw.get("matured", 0) >= 5 and np.isfinite(fw.get("m_excess", np.nan) or np.nan) else fw.get("excess", np.nan)
+    fw_bad = bool(fw.get("n")) and np.isfinite(fw_x if fw_x is not None else np.nan) and fw_x < 0
     rc_bad = "1y" in rc and np.isfinite(rc["1y"]["model"]) and rc["1y"]["model"] < rc["1y"]["bench"]
     lamp = "red" if res["state"] == "stopped" else "amber" if (lag or fw_bad or rc_bad) else "green"
     title = {"red": "驗證停了：每日研究沒有更新", "amber": "驗證持續中，但要留意" + ("（研究資料落後）" if lag else "（最近輸 0050）"),
              "green": "驗證持續中：研究正常、前瞻紀錄不輸 0050"}[lamp]
+    if lamp == "amber" and not lag and fw_bad and not rc_bad:
+        title = "驗證持續中，但要留意（已到期的前瞻名單輸 0050；樣本還少）"
     return {"lamp": lamp, "title": title, "lines": lines, "research": res, "forward": fw, "recent": rc}

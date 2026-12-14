@@ -97,5 +97,5 @@ def test_wiring_v341():
     src = (ROOT / "app.py").read_text(encoding="utf-8")
     assert 'put("coverage", coverage)' in src and 'put("entry", lambda:' in src and "VR.pool_coverage(B, pools, wts)" in src
     assert "名單較好比例" in src and "等拉回的天數（只報告）" in src and "開盤就鎖漲停買不到的比例" in src
-    assert '__version__ = "3.41' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")
+    assert '__version__ = "3.' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")
     assert (ROOT / "docs" / "v3.41_notes.md").exists()

@@ -52,4 +52,11 @@ def summary(B, log: list[dict]) -> pd.DataFrame:
     g = t.dropna(subset=["ret"]).groupby("h")
     out = pd.DataFrame({"筆數": g.size(), "已到期": g["matured"].sum(), "平均報酬": g["ret"].mean(), "0050同期": g["bench"].mean(),
                         "平均超額": g["excess"].mean(), "勝過0050比例": g["excess"].apply(lambda s: float((s > 0).mean()))})
+    # v3.42 已到期／持有中分開（上面的「平均超額」含還沒到期、以市價計的名單）
+    m = t.dropna(subset=["ret"])
+    gm = m[m["matured"]].groupby("h")
+    go = m[~m["matured"]].groupby("h")
+    out["已到期平均超額"] = gm["excess"].mean()
+    out["已到期勝率"] = gm["excess"].apply(lambda s: float((s > 0).mean()))
+    out["持有中平均超額"] = go["excess"].mean()
     return out.reindex([h for h in ("short", "mid", "long") if h in out.index])

@@ -28,7 +28,8 @@ PANEL_H = {"volume": 0.13, "kd": 0.12, "macd": 0.12, "inst": 0.14, "margin": 0.1
 
 def kline(ind: pd.DataFrame, mas=(5, 20, 60), boll: bool = True, panels=("volume", "kd", "macd"),
           plan=None, bars: int = 120, height: int | None = None, title: str = "", dark: bool = True,
-          unit: str = "張", vol_label: str = "成交量(張)") -> go.Figure:
+          unit: str = "張", vol_label: str = "成交量(張)", crosses: dict | None = None) -> go.Figure:
+    """crosses（v3.42）：techcard.cross_points() 的結果，在 KD／MACD 副圖標出黃金交叉（紅▲）與死亡交叉（綠▼）。"""
     BG, GRID, TXT, MUTED = THEME[bool(dark)]
     df = ind.tail(bars).copy()
     if df.empty:
@@ -78,11 +79,13 @@ def kline(ind: pd.DataFrame, mas=(5, 20, 60), boll: bool = True, panels=("volume
             fig.add_trace(go.Scatter(x=x, y=df["d"], showlegend=False, name="D(9)", mode="lines", line=dict(color="#38bdf8", width=1.2)), row=r, col=1)
             for lv in (20, 80):
                 fig.add_hline(y=lv, line=dict(color=GRID, width=1, dash="dot"), row=r, col=1)
+            _cross_marks(fig, crosses, ("kd_up", "kd_dn"), "KD", r, set(x))
         elif p == "macd":
             fig.add_trace(go.Bar(x=x, y=df["osc"], showlegend=False, name="OSC", marker_color=np.where(df["osc"] >= 0, UP, DOWN),
                                  marker_line_width=0, opacity=0.8), row=r, col=1)
             fig.add_trace(go.Scatter(x=x, y=df["dif"], showlegend=False, name="DIF", mode="lines", line=dict(color="#f5b942", width=1.2)), row=r, col=1)
             fig.add_trace(go.Scatter(x=x, y=df["dem"], showlegend=False, name="MACD", mode="lines", line=dict(color="#38bdf8", width=1.2)), row=r, col=1)
+            _cross_marks(fig, crosses, ("macd_up", "macd_dn"), "MACD", r, set(x))
         elif p == "inst":
             for col, nm, cc in (("foreign", "外資", "#60a5fa"), ("trust", "投信", "#f472b6"), ("dealer", "自營商", "#facc15")):
                 if col in df:
@@ -122,6 +125,21 @@ def kline(ind: pd.DataFrame, mas=(5, 20, 60), boll: bool = True, panels=("volume
                                   traceorder="normal"),
                       xaxis_rangeslider_visible=False, dragmode="pan")
     return fig
+
+
+def _cross_marks(fig, crosses, keys, label, row, xs) -> None:
+    if not crosses:
+        return
+    for key in keys:
+        xx, yy = crosses.get(key, ([], []))
+        pts = [(a, b) for a, b in zip(xx, yy) if a in xs]
+        if not pts:
+            continue
+        up = key.endswith("_up")
+        fig.add_trace(go.Scatter(x=[a for a, _ in pts], y=[b for _, b in pts], mode="markers", showlegend=False,
+                                 name=f"{label}{'黃金' if up else '死亡'}交叉",
+                                 marker=dict(symbol="triangle-up" if up else "triangle-down", size=9,
+                                             color=UP if up else DOWN, line=dict(width=0))), row=row, col=1)
 
 
 def nav_figure(navs: dict, height: int = 300, log: bool = True, dark: bool = True) -> go.Figure:
@@ -477,4 +495,84 @@ def audit_hist(sample, mean: float, title: str = "", height: int = 260, dark: bo
                       margin=dict(l=8, r=30, t=34, b=30), title=dict(text=title, font=dict(size=12, color=TXT), x=0, xanchor="left", y=0.97))
     fig.update_xaxes(showgrid=False, tickfont=dict(color=MUTED), ticksuffix="%", zeroline=False)
     fig.update_yaxes(gridcolor=GRID, tickfont=dict(color=MUTED), title=None)
+    return fig
+
+
+def vp_figure(ind: pd.DataFrame | None, prof: dict, bars: int = 63, height: int = 420, dark: bool = True,
+              mas=(20, 60)) -> go.Figure:
+    """v3.42 籌碼 K 線式的分價量：左邊 K 線、右邊橫條（每個價位的成交量，紅／綠分開堆疊），虛線＝POC，淡色帶＝價值區（70% 成交量）。
+    ind=None 時只畫分價量（今日）。"""
+    BG, GRID, TXT, MUTED = THEME[bool(dark)]
+    with_k = ind is not None and len(ind) > 0
+    fig = make_subplots(rows=1, cols=2 if with_k else 1, shared_yaxes=True, horizontal_spacing=0.01,
+                        column_widths=[0.76, 0.24] if with_k else None)
+    vc = 2 if with_k else 1
+    if with_k:
+        df = ind.tail(bars)
+        x = [d.strftime("%Y-%m-%d") for d in pd.DatetimeIndex(df.index)]
+        fig.add_trace(go.Candlestick(x=x, open=df["open"], high=df["high"], low=df["low"], close=df["close"], name="K線",
+                                     showlegend=False, increasing=dict(line=dict(color=UP, width=1), fillcolor=UP),
+                                     decreasing=dict(line=dict(color=DOWN, width=1), fillcolor=DOWN)), row=1, col=1)
+        for n in mas:
+            c = f"ma{n}"
+            if c in df and df[c].notna().any():
+                fig.add_trace(go.Scatter(x=x, y=df[c], name=MA_LINES.get(n, f"MA{n}"), mode="lines",
+                                         line=dict(color=MA_COLOR.get(n, "#ccc"), width=1.1)), row=1, col=1)
+        fig.update_xaxes(type="category", showgrid=False, rangeslider_visible=False, nticks=6, row=1, col=1)
+    ctr = np.asarray(prof["centers"], float)
+    widths = np.diff(np.asarray(prof["edges"], float))
+    up, dn = np.asarray(prof["up"], float), np.asarray(prof["dn"], float)
+    src = prof.get("src")
+    nm_up, nm_dn = ("外盤(主動買)", "內盤(主動賣)") if src in ("fugle", "intraday") else ("收紅日量", "收黑日量")
+    unit = "張"
+    fig.add_trace(go.Bar(y=ctr, x=up, orientation="h", name=nm_up, marker_color=UP, marker_line_width=0, opacity=0.85,
+                         width=widths * 0.9, hovertemplate="%{y:.2f}：%{x:,.0f} " + unit + "<extra>" + nm_up + "</extra>"), row=1, col=vc)
+    fig.add_trace(go.Bar(y=ctr, x=dn, orientation="h", name=nm_dn, marker_color=DOWN, marker_line_width=0, opacity=0.85,
+                         width=widths * 0.9, hovertemplate="%{y:.2f}：%{x:,.0f} " + unit + "<extra>" + nm_dn + "</extra>"), row=1, col=vc)
+    if src == "fugle" and prof.get("rest") is not None and np.nansum(prof["rest"]) > 0:
+        fig.add_trace(go.Bar(y=ctr, x=prof["rest"], orientation="h", name="開盤（不分內外）", marker_color="#94a3b8",
+                             marker_line_width=0, opacity=0.7, width=widths * 0.9), row=1, col=vc)
+    fig.update_layout(barmode="stack")
+    for c in range(1, vc + 1):
+        fig.add_hrect(y0=prof["val"], y1=prof["vah"], fillcolor="rgba(233,185,73,0.08)", line_width=0, row=1, col=c)
+        fig.add_hline(y=prof["poc"], line=dict(color="#e9b949", width=1.2, dash="dash"), row=1, col=c)
+        if np.isfinite(prof.get("close", np.nan)):
+            fig.add_hline(y=prof["close"], line=dict(color=TXT, width=1, dash="dot"), row=1, col=c)
+    fig.add_annotation(x=1, xref="paper", y=prof["poc"], yref="y", text=f"POC {prof['poc']:,.2f}", showarrow=False,
+                       xanchor="right", yanchor="bottom", font=dict(size=10, color="#e9b949"), bgcolor=BG)
+    fig.update_xaxes(showgrid=False, showticklabels=False, zeroline=False, row=1, col=vc)
+    fig.update_yaxes(gridcolor=GRID, zerolinecolor=GRID, tickfont=dict(color=MUTED, size=10), side="right")
+    fig.update_layout(height=height, paper_bgcolor=BG, plot_bgcolor=BG, font=dict(color=TXT),
+                      margin=dict(l=8, r=56, t=10, b=24), hovermode="closest", dragmode=False,
+                      legend=dict(orientation="h", yanchor="bottom", y=1.0, x=0, font=dict(size=10), bgcolor="rgba(0,0,0,0)"),
+                      xaxis_rangeslider_visible=False)
+    return fig
+
+
+def bigsmall_figure(df: pd.DataFrame, cols: dict, height: int = 260, dark: bool = True, title: str = "",
+                    unit: str = "張", cumulative: str | None = None) -> go.Figure:
+    """v3.42 大戶／散戶買賣超 bar：cols＝{欄位: (名稱, 顏色)}，正值往上、負值往下（分組並排）。cumulative＝畫累計線的欄位。"""
+    BG, GRID, TXT, MUTED = THEME[bool(dark)]
+    fig = go.Figure()
+    if df is None or df.empty:
+        return fig
+    x = [str(i) if not isinstance(i, pd.Timestamp) else (i.strftime("%H:%M") if i.hour or i.minute else i.strftime("%m/%d"))
+         for i in df.index]
+    for c, (nm, col) in cols.items():
+        if c in df:
+            fig.add_trace(go.Bar(x=x, y=df[c], name=nm, marker_color=col, marker_line_width=0, opacity=0.9,
+                                 hovertemplate="%{x}　%{y:+,.0f} " + unit + "<extra>" + nm + "</extra>"))
+    fig.add_hline(y=0, line=dict(color=MUTED, width=1))
+    fig.update_xaxes(type="category", showgrid=False, tickfont=dict(color=MUTED, size=10), nticks=12)
+    fig.update_yaxes(gridcolor=GRID, zerolinecolor=GRID, tickfont=dict(color=MUTED, size=10), side="right")
+    if cumulative and cumulative in df:                    # 累計線用左軸（設定在共用 y 軸樣式之後，才不會被改回右邊）
+        fig.add_trace(go.Scatter(x=x, y=df[cumulative].cumsum(), name=f"{cols.get(cumulative, (cumulative,))[0]}累計",
+                                 mode="lines", line=dict(color="#e9b949", width=1.6), yaxis="y2"))
+        fig.update_layout(yaxis2=dict(overlaying="y", side="left", showgrid=False, zeroline=False,
+                                      tickfont=dict(color="#e9b949", size=9)))
+    fig.update_layout(barmode="group", height=height, paper_bgcolor=BG, plot_bgcolor=BG, font=dict(color=TXT),
+                      margin=dict(l=8 if not cumulative else 40, r=56, t=30 if title else 8, b=24), dragmode=False,
+                      title=dict(text=title, font=dict(size=13)) if title else None, bargap=0.25,
+                      legend=dict(orientation="h", yanchor="bottom", y=1.0, x=0 if not title else 0.5, font=dict(size=10),
+                                  bgcolor="rgba(0,0,0,0)"))
     return fig

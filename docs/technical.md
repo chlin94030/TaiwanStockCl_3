@@ -1053,3 +1053,16 @@ v1.9 改為每個交易日 **21:40 一次更新全部**（融資融券約 21:00�
 * App：`checkup_data`（cache_data）、`checkup_pick`、`checkup_section`（模型驗證頁最上方）、`_picks_for_mix`、`etf_price`、`money_section`（資金配置頁最上方）、
   `cyber_html`（產業鏈地圖「🛡️ 資安股」分頁，`?tab=cyber`）；HUB 加「💵 我有 X 元怎麼買」「🛡️ 資安股地圖」。
 * 版面：快訊列與快訊大卡改深墨底＋等級色條（`--lvc`），不再整片橘色；`flash.LEVEL_COL`、`STANCE`、`morning.STANCE_ZH` 改灰藍／藍；開盤報 `--acc` 改墨藍；`.kq-mrow`。
+
+
+## v3.42 技術面總結卡・分價量・大戶散戶・上線以來驗效（docs/v3.42_notes.md、v3.42_protocol.md；模型不變）
+
+* `kosto/techcard.py`：`matrix_indicators()`（全市場 [日, 股]，公式與 `ta.indicators` 相同）、`conditions()`（單股與矩陣共用）、`summary()`／`card_html()`／`watch_card()`、
+  `cross_points()`（K 線交叉標記）、`signal_stats(B, chunk=300)`（分批計算的全市場回測；`_fwd` 隔天開盤買、參考價還原）、`verdict()`。每日研究存 `res["techsig"]`。
+* `kosto/vprofile.py`：`from_daily()`（日 K 均分估算）、`from_intraday()`（分時 tick rule；Yahoo 量 ÷1000）、`from_fugle()`（/intraday/volumes）、`value_area()`、`read()`。
+* `kosto/bigsmall.py`：`page_array()`／`frame_from_arrays()`（每筆 6 個 float）、`classify()`（外盤／內盤＋tick rule、大中小單）、`buckets()`、`totals()`、
+  `TradeBook`（sort=asc 增量分頁、換日重來、最多 N 檔、429 停止）、`daily_proxy()`、`weekly_holders()`。
+* `kosto/livecheck.py`：`tranche_nav()`（每天 1/H 分批、等權）、`nav_stats()`（貝他、上漲／下跌捕獲）、`list_stats()`（已到期／持有中、大盤漲跌、獨立樣本）、
+  `stock_entries()`、`concentration()`、`summary()`／`verdict()`；`window_ic()`、`factor_matrix()`（core／weak／rev／rev2／new／noise）。每日研究存 `res["live"]`。
+* `forward.summary()` 多「已到期平均超額」「已到期勝率」「持有中平均超額」；`vstatus.status()` 已到期 ≥5 份時燈號只看已到期。
+* App：`tech_card`、`vp_section`、`bigsmall_section`（fragment 每 30 秒）、`watch_cards`、`live_section`、`factor_section`、`bujin_section`；驗證報告 `live`、`factor_ref`。
