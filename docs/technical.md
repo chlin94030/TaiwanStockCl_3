@@ -1066,3 +1066,30 @@ v1.9 改為每個交易日 **21:40 一次更新全部**（融資融券約 21:00�
   `stock_entries()`、`concentration()`、`summary()`／`verdict()`；`window_ic()`、`factor_matrix()`（core／weak／rev／rev2／new／noise）。每日研究存 `res["live"]`。
 * `forward.summary()` 多「已到期平均超額」「已到期勝率」「持有中平均超額」；`vstatus.status()` 已到期 ≥5 份時燈號只看已到期。
 * App：`tech_card`、`vp_section`、`bigsmall_section`（fragment 每 30 秒）、`watch_cards`、`live_section`、`factor_section`、`bujin_section`；驗證報告 `live`、`factor_ref`。
+
+
+## v3.43 盤中訊號・多空力道・K 線型態・還原權息（docs/v3.43_notes.md；模型不變）
+
+* `kosto/isignal.py`：`levels(daily, today, prev_close)`（不含今天、除權息日等比例換算）、`events(d, lv, live_volume)`（16 種訊號第一次成立的時間、valid）、
+  `latest()`、`vwap()`、`timeline_html()`。
+* `kosto/ta.py`：`adjust_factor(close, ref)`（1 維或 [日, 股]，向後還原）、`adjust(df)`；`indicators()` 多 `power`。
+* `kosto/techcard.py`：`PATTERNS`（8 型態，`conditions()` 內與矩陣共用）、`power_series()`／`power_state()`／`trend_level()`／`trend_bars()`、`focus_of()`、
+  `watch_card(..., intraday, event, focus, live, day_word)`；`signal_stats()` 指標與型態用還原後價格；`cross_points()` 多 `power_up/dn` 與 `patterns`。
+* `kosto/charts.py`：`kline(..., exdiv, marks)` 多空力道副圖、型態標註、最高最低、除權息；`intraday_figure(..., events, vwap)`。
+* App：`ind_frame(bid, j, period, adj)`、`intraday_events()`、`strategy_sets()`／`strategy_tags()`、`short_trend_html()`、`watch_cards(codes, qx, intr, q)`。
+
+## v3.44 線型選股・全因子綜合評分（docs/v3.44_notes.md；模型不變）
+
+* `kosto/composite.py`：`FAMILIES`／`family_of()`／`family_index(B, h)`（direction=+1、適用期間）、`family_pct()`（U→族百分位）、`combine()`、
+  `Calendar`（與 Research 相同的 first_oos／retrain／holdout）、`fam_weights()`（C1 IC-IR 收縮、C2 等權）、`schedule()`、`threshold_series()`、`deciles()`、
+  `main_model_series()`、`run(B, res)`（每期間：mode、weights、table、T、valid、cmp、latest…）、`quick_latest()`（App 備援）、`pool_weights(R, h, mode)`（影子 W15／W16）、
+  `log_lists()`（`auto.composite_log`）。每日研究核心步驟呼叫（cli.py，名單後、選用研究前）。
+* `kosto/us/composite.py`：`FAMS`、`HZ_W`、`family_pct()`、`scores()`、`validate()`、`build()`（engine.build 寫入 `B["composite"]`）、`live()`、`etf_build()`。
+* `kosto/etfscore.py`：`category()`、`frame()`、`price_series()`（由含息淨值與配息往回推股價）、`families_at()`、`combine()`、`latest(B, h)`、`validate(B, h)`、`look_through()`。
+* `kosto/screens.py`：`SCREENS`（32 種）、`market_inputs()`、`conditions()`、`latest(B, rows=140)`、`stats()`（每日累計，記憶體小）、`verdict()`、`overlay()`／`overlay_verdict()`、`focus_tag()`。
+  每日研究選用步驟算 `res["screens"]`（stats、latest、overlay）。
+* `kosto/techcard.py`：多空力道 5MA/40MA、六狀態、`trend_level` ±3／±10、6 種新型態、`trend_svg()`、`watch_card(..., chart_html)`。
+* `kosto/isignal.py`：`upper3`、`lower3`、`lu_open`、`ld_open`、`x_ma5_up/dn`、`vol_5/20/60`。
+* `kosto/kite.py`：`wind_frame()`、`otc_proxy()`、`market()`、`today_play()`、`revenue_yoy_daily()`、`conditions()`（screens 的「策略」類 s_k_w1／w2／o2／b）、`market_arrays()`、`exit_check()`。
+* `kosto/watch.py`：W15、W16。App：`page_score`（url `score`）、`page_screens`（url `screens`）、`stock_comp_html()`、`same_screen_html()`。
+

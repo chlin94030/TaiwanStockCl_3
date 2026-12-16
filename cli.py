@@ -81,7 +81,7 @@ def cmd_bundle(a, cfg):
     log(f"bundle 已存：{ART/'bundle.npz'} ({(ART/'bundle.npz').stat().st_size/1e6:.1f} MB)")
 
 
-EXTRA_KEYS = ("phases", "consensus", "beat0050", "morning_model", "shock", "watch", "crowd", "buffett", "plateau", "entry", "techsig", "live")
+EXTRA_KEYS = ("phases", "consensus", "beat0050", "morning_model", "shock", "watch", "crowd", "buffett", "plateau", "entry", "techsig", "live", "screens")
 
 
 def load_prev() -> dict:
@@ -216,6 +216,12 @@ def cmd_research(a, cfg):
         res["linkage_ic"] = linkage_ic(R, res)                       # v2.1 連動因子逐年有效性（監控用，不進模型）
     except Exception as e:  # noqa: BLE001
         log(f"連動因子監控略過：{e}")
+    try:                                                              # v3.44 全因子綜合評分（每天的排名；不影響正式名單，docs/v3.44_composite_protocol.md）
+        from kosto import composite
+        res["composite"] = composite.run(B, res, log=log)
+        res["auto"]["composite_log"] = composite.log_lists(prev.get("composite_log"), res["composite"])
+    except Exception as e:  # noqa: BLE001
+        log(f"綜合評分略過：{e}")
     ex = carry_extras(prev_res, res)
     log("資料狀態：" + res["data_status"]["text"])
     comparison = run_compare(a.compare, res, B, cfg_eff) if a.compare else None
@@ -383,6 +389,24 @@ def extras(a, cfg, cfg_eff, B, R, res, room) -> None:
                 f"{techcard.verdict(row)[0]}")
     except Exception as e:  # noqa: BLE001
         log(f"技術訊號回測略過：{e}")
+    try:                                                              # v3.44 線型選股＋線型的秘密＋模型 × 線型（docs/v3.44_protocol.md）
+        if not room(3, "線型的秘密"):
+            raise RuntimeError("時間預算不足")
+        from kosto import screens
+        sc = {"stats": screens.stats(B), "latest": screens.latest(B)}
+        setups = {h: (hb["tranches"], int(cfg_eff["horizons"][h]["days"]))
+                  for h, hb in res.get("horizons", {}).items() if hasattr(hb.get("tranches"), "iterrows")}
+        sc["overlay"] = screens.overlay(B, setups) if setups else {}
+        res["screens"] = sc
+        for k, row in (sc["stats"].get("rows") or {}).items():
+            log(f"線型 {row['name']}：20 日超額 {row.get('ex20', float('nan')):+.2%}（t={row.get('t20', float('nan')):+.1f}）→ "
+                f"{screens.verdict(row)[0]}")
+        for h in setups:
+            v = screens.overlay_verdict(sc["overlay"].get(h) or {})
+            if v:
+                log(f"模型 × 線型 {h}：{v}")
+    except Exception as e:  # noqa: BLE001
+        log(f"線型研究略過：{e}")
     try:                                                              # v3.42 上線以來的真實驗效（前瞻紀錄）
         from kosto import livecheck
         lg = res["auto"].get("picks_log") or []

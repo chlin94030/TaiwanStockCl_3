@@ -16,7 +16,18 @@ TOP = {"t_kd": "KD 高檔死亡交叉", "t_macd": "MACD 紅柱連續縮小", "t_
 STAT_SIGNALS = {"bottom2": "底部反轉（≥2 條件）", "top2": "頭部反轉（≥2 條件）", "kd_gold_low": "KD 低檔黃金交叉",
                 "kd_dead_high": "KD 高檔死亡交叉", "macd_gold": "MACD 黃金交叉", "macd_dead": "MACD 死亡交叉",
                 "bull_new": "剛轉多頭排列", "bear_new": "剛轉空頭排列"}
-BULLISH = ("bottom2", "kd_gold_low", "macd_gold", "bull_new")
+PATTERNS = {"p_3red": ("紅三兵", True), "p_3black": ("黑三兵", False), "p_engulf_up": ("長紅吞噬", True),
+            "p_engulf_dn": ("長黑吞噬", False), "p_mstar": ("晨星", True), "p_estar": ("夜星", False),
+            "p_island_bot": ("孤島晨星", True), "p_island_top": ("孤島夜星", False),
+            "p_low_red": ("低檔長紅", True), "p_high_black": ("高檔長黑", False), "p_hammer": ("低檔槌子", True),
+            "p_hanging": ("高檔吊人", False), "p_1s2y": ("一星二陽", True), "p_1s2n": ("一星二陰", False)}
+STAT_SIGNALS.update({k: v[0] for k, v in PATTERNS.items()})
+STAT_SIGNALS.update({"power_up": "趨勢 K 空翻多", "power_dn": "趨勢 K 多翻空"})
+BULLISH = ("bottom2", "kd_gold_low", "macd_gold", "bull_new", "power_up") + tuple(k for k, v in PATTERNS.items() if v[1])
+POWER_FAST, POWER_SLOW = 5, 40                     # v3.44 趨勢 K 線：5MA（短期、約一週）vs 40MA（中期、約兩個月），簡單移動平均
+POWER_STATE = {"flip_up": ("空翻多", "up"), "flip_dn": ("多翻空", "dn"), "bull_up": ("多方轉強", "up"), "bull_dn": ("多方轉弱", "warn"),
+               "bear_dn": ("空方轉強", "dn"), "bear_up": ("空方轉弱", "warn")}
+TREND_LEVEL = {1: "短線大跌", 2: "弱勢", 3: "趨勢不明", 4: "強勢", 5: "短線大漲"}
 HORIZONS = (5, 20)
 MIN_LOTS = 300            # 回測股票池：20 日均量 ≥ 300 張（太冷門的股票訊號雜訊大、也不好買）
 
@@ -101,7 +112,10 @@ def matrix_indicators(O, H, L, C, V) -> dict:
     dn = (-dd.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean()
     out["rsi"] = (100 - 100 / (1 + up / dn.replace(0, np.nan))).to_numpy()
     out["vma20"] = pd.DataFrame(out["v"]).rolling(20, min_periods=5).mean().to_numpy()
-    for key in ("ma5", "ma10", "ma20", "ma60", "k", "d", "dif", "dem", "osc", "rsi"):
+    out["ma40"] = dfc.rolling(POWER_SLOW, min_periods=POWER_SLOW).mean().to_numpy()
+    with np.errstate(invalid="ignore", divide="ignore"):
+        out["power"] = 100 * (out["ma5"] - out["ma40"]) / out["ma40"]
+    for key in ("ma5", "ma10", "ma20", "ma40", "ma60", "k", "d", "dif", "dem", "osc", "rsi", "power"):
         out[key] = np.where(np.isfinite(C), out[key], np.nan)
     return out
 
@@ -111,7 +125,37 @@ def frame_arrays(ind: pd.DataFrame) -> dict:
     g = lambda c: ind[c].to_numpy(float) if c in ind else np.full(len(ind), np.nan)    # noqa: E731
     return {"o": g("open"), "h": g("high"), "l": g("low"), "c": g("close"), "v": g("volume"),
             "ma5": g("ma5"), "ma10": g("ma10"), "ma20": g("ma20"), "ma60": g("ma60"), "k": g("k"), "d": g("d"),
-            "dif": g("dif"), "dem": g("dem"), "osc": g("osc"), "rsi": g("rsi"), "vma20": g("vma20")}
+            "dif": g("dif"), "dem": g("dem"), "osc": g("osc"), "rsi": g("rsi"), "vma20": g("vma20"), "power": g("power"),
+            "ma40": g("ma40")}
+
+
+def power_series(close: pd.Series) -> pd.Series:
+    """多空力道（趨勢 K 線）＝100 ×（5MA − 40MA）÷ 40MA：短期均線比中期均線高（紅柱）或低（綠柱）幾 %。"""
+    m5 = close.rolling(POWER_FAST, min_periods=POWER_FAST).mean()
+    m40 = close.rolling(POWER_SLOW, min_periods=POWER_SLOW).mean()
+    return 100 * (m5 - m40) / m40
+
+
+def power_state(p: np.ndarray) -> str:
+    """六種狀態：顏色看方向、柱子長短看力道。空翻多／多翻空＝今天換顏色；多方／空方轉強＝柱子比昨天長；轉弱＝比昨天短。"""
+    p = np.asarray(p, float)
+    if len(p) < 2 or not np.isfinite(p[-1]) or not np.isfinite(p[-2]):
+        return ""
+    a, b = p[-1], p[-2]
+    if a > 0 >= b:
+        return "flip_up"
+    if a < 0 <= b:
+        return "flip_dn"
+    if a >= 0:
+        return "bull_up" if a > b else "bull_dn"
+    return "bear_dn" if a < b else "bear_up"
+
+
+def trend_level(p: float) -> int:
+    """1～5 格的趨勢強弱（多空力道）：≤−10 短線大跌、−10～−3 弱勢、±3 內不明、3～10 強勢、≥10 短線大漲。"""
+    if p is None or not np.isfinite(p):
+        return 3
+    return 1 if p <= -10 else 2 if p <= -3 else 3 if p < 3 else 4 if p < 10 else 5
 
 
 # ------------------------------------------------------------------ 條件（同一套定義）
@@ -152,6 +196,49 @@ def conditions(a: dict) -> dict:
         upper = h - np.maximum(o, c)
         out["b_tail"] = np.nan_to_num((lower >= 2 * body) & (lower >= 0.5 * rng) & big).astype(bool)
         out["t_tail"] = np.nan_to_num((upper >= 2 * body) & (upper >= 0.5 * rng) & big).astype(bool)
+    # ---- v3.43 K 線型態（請用還原權息後的價格，除權息缺口才不會被當成跳空）
+    with np.errstate(invalid="ignore", divide="ignore"):
+        bp = (c - o) / lc                                   # 實體占前一日收盤的比例（正＝紅、負＝黑）
+    lbp, l2bp = lag(bp), lag(bp, 2)
+    lo_, lc_ = lag(o), lc
+    up3 = _gt(bp, 0.01) & _gt(lbp, 0.01) & _gt(l2bp, 0.01) & _gt(c, lc) & _gt(lc, lag(c, 2)) & _gt(o, lo_) & _gt(lo_, lag(o, 2))
+    dn3 = _lt(bp, -0.01) & _lt(lbp, -0.01) & _lt(l2bp, -0.01) & _lt(c, lc) & _lt(lc, lag(c, 2)) & _lt(o, lo_) & _lt(lo_, lag(o, 2))
+    out["p_3red"] = up3 & ~_lagb(up3)
+    out["p_3black"] = dn3 & ~_lagb(dn3)
+    out["p_engulf_up"] = _gt(bp, 0.02) & _lt(lbp, 0) & ~_gt(o, lc_) & ~_lt(c, lo_)
+    out["p_engulf_dn"] = _lt(bp, -0.02) & _gt(lbp, 0) & ~_lt(o, lc_) & ~_gt(c, lo_)
+    o2, c2 = lag(o, 2), lag(c, 2)
+    small = _lt(np.abs(lbp), 0.006)
+    with np.errstate(invalid="ignore"):
+        mid2 = (o2 + c2) / 2
+        body1_top, body1_bot = np.maximum(lo_, lc_), np.minimum(lo_, lc_)
+    out["p_mstar"] = _lt(l2bp, -0.02) & small & _lt(body1_top, c2) & _gt(bp, 0.015) & _gt(c, mid2)
+    out["p_estar"] = _gt(l2bp, 0.02) & small & _gt(body1_bot, c2) & _lt(bp, -0.015) & _lt(c, mid2)
+    lh, ll = lag(h), lag(l)
+    out["p_island_bot"] = _lt(lh, lag(l, 2)) & _gt(l, lh)
+    out["p_island_top"] = _gt(ll, lag(h, 2)) & _lt(h, ll)
+    # v3.44 位置型態：低檔／高檔看「前一天」在 60 日區間的位置（≤30%＝低檔、≥70%＝高檔）
+    lo60, hi60 = _roll(l, 60, "min"), _roll(h, 60, "max")
+    with np.errstate(invalid="ignore", divide="ignore"):
+        pos = (lc - lag(lo60)) / (lag(hi60) - lag(lo60))
+        body_ = np.abs(c - o)
+        rng_ = h - l
+        low_sh = np.minimum(o, c) - l
+        up_sh = h - np.maximum(o, c)
+    low_zone, high_zone = _lt(pos, 0.3), _gt(pos, 0.7)
+    out["p_low_red"] = _gt(bp, 0.04) & low_zone
+    out["p_high_black"] = _lt(bp, -0.04) & high_zone
+    hammer = _gt(low_sh, 2 * body_) & ~_gt(up_sh, 0.5 * body_ + 0.002 * lc) & _gt(rng_, 0.03 * lc)
+    out["p_hammer"] = hammer & low_zone
+    out["p_hanging"] = hammer & high_zone
+    out["p_1s2y"] = _gt(l2bp, 0.02) & _lt(np.abs(lbp), 0.01) & _gt(bp, 0.02) & _gt(c, c2) & ~_lt(np.minimum(lo_, lc_), c2 * 0.99)
+    out["p_1s2n"] = _lt(l2bp, -0.02) & _lt(np.abs(lbp), 0.01) & _lt(bp, -0.02) & _lt(c, c2) & ~_gt(np.maximum(lo_, lc_), c2 * 1.01)
+    pw = a.get("power")
+    if pw is not None:
+        out["power_up"] = _gt(pw, 0) & ~_gt(lag(pw), 0) & np.isfinite(lag(pw))
+        out["power_dn"] = _lt(pw, 0) & ~_lt(lag(pw), 0) & np.isfinite(lag(pw))
+    else:
+        out["power_up"] = out["power_dn"] = np.zeros_like(np.asarray(c), dtype=bool)
     nb = sum(out[x].astype(int) for x in BOTTOM)
     nt = sum(out[x].astype(int) for x in TOP)
     out["n_bottom"], out["n_top"] = nb, nt
@@ -238,7 +325,18 @@ def summary(ind: pd.DataFrame) -> dict | None:
             crosses.append((idx[i], nm))
     crosses.sort(reverse=True)
     exd = ex_dates(ind)
+    pw = a["power"]
+    pst = power_state(pw)
+    pats = []
+    for key, (nm, bull) in PATTERNS.items():
+        w = np.flatnonzero(cd[key][-5:])
+        if len(w):
+            pats.append((idx[len(idx) - 5 + int(w[-1])] if len(idx) >= 5 else idx[int(w[-1])], nm, bull))
+    pats.sort(reverse=True)
+    for dt, nm, bull in pats[:2]:
+        tags.append((f"{nm}（{pd.Timestamp(dt):%m/%d}）", "up" if bull else "dn"))
     return {"tone": tone, "score": score, "tags": tags, "close": c, "ma20": ma20, "ma60": ma60,
+            "power": _last(pw), "power_state": pst, "level": trend_level(_last(pw)), "patterns": pats,
             "bias20": c / ma20 - 1 if np.isfinite(ma20) and ma20 > 0 else np.nan,
             "bias60": c / ma60 - 1 if np.isfinite(ma60) and ma60 > 0 else np.nan,
             "k": k, "d": d, "dif": dif, "dem": dem, "osc": osc, "macd_txt": macd_txt, "rsi": rsi,
@@ -253,7 +351,8 @@ def ex_dates(ind: pd.DataFrame, days: int = 90, thr: float = 0.004) -> list:
     if "ref" not in ind or "close" not in ind:
         return []
     t = ind.tail(days)
-    pc = t["close"].shift(1)
+    raw_c = t["close"] / t["adj"] if "adj" in t else t["close"]        # 還原過的價格要先換回原始價格再比
+    pc = raw_c.shift(1)
     m = (t["ref"] > 0) & (pc > 0) & (t["ref"] < pc * (1 - thr))
     return list(pd.DatetimeIndex(t.index[m.fillna(False).to_numpy()]))
 
@@ -267,9 +366,15 @@ def cross_points(ind: pd.DataFrame, bars: int) -> dict:
     x = [t.strftime("%Y-%m-%d") for t in pd.DatetimeIndex(ind.index)]
     n0 = max(0, len(x) - bars)
     out = {}
-    for key, val in (("kd_up", "k"), ("kd_dn", "k"), ("macd_up", "dif"), ("macd_dn", "dif")):
+    for key, val in (("kd_up", "k"), ("kd_dn", "k"), ("macd_up", "dif"), ("macd_dn", "dif"), ("power_up", "power"), ("power_dn", "power")):
         w = [i for i in np.flatnonzero(cd[key]) if i >= n0]
         out[key] = ([x[i] for i in w], [float(a[val][i]) for i in w])
+    pts = []
+    for key, (nm, bull) in PATTERNS.items():
+        for i in np.flatnonzero(cd[key]):
+            if i >= n0:
+                pts.append((x[i], nm, bull, float(a["l"][i] if bull else a["h"][i])))
+    out["patterns"] = pts
     return out
 
 
@@ -334,7 +439,13 @@ def signal_stats(B, horizons=HORIZONS, min_lots: float = MIN_LOTS, chunk: int = 
         acc = {k: {h: {"xs": [], "s": np.zeros(D), "n": np.zeros(D)} for h in horizons} for k in STAT_SIGNALS}
         for c0 in range(0, N, chunk):
             cols = slice(c0, min(N, c0 + chunk))
-            a = matrix_indicators(arr("Q_O", cols), arr("Q_H", cols), arr("Q_L", cols), arr("Q_C", cols),
+            Cc = arr("Q_C", cols)
+            if "Q_RF" in B.a:                                  # v3.43 指標與型態用還原權息後的價格（除權息缺口不算跳空）
+                from .ta import adjust_factor
+                kf = adjust_factor(Cc, arr("Q_RF", cols))
+            else:
+                kf = 1.0
+            a = matrix_indicators(arr("Q_O", cols) * kf, arr("Q_H", cols) * kf, arr("Q_L", cols) * kf, Cc * kf,
                                   np.asarray(B.a["Q_V"][:, cols], float))
             cd = conditions(a)
             del a
@@ -491,31 +602,116 @@ def stats_table_rows(stats: dict) -> list:
     return rows
 
 
-def watch_card(code: str, name: str, px, chg, closes, s: dict | None, href: str = "", extra: str = "") -> str:
-    """自選股卡片：價格、漲跌、迷你走勢、綜合標籤、KD、MACD 柱、均線排列、乖離、量比、60 日區間。"""
+def trend_bars(level: int, w: int = 34, h: int = 22) -> str:
+    """5 格訊號強弱圖示（看盤 App 的「昨日趨勢」）：亮幾格＝強弱，紅偏多、綠偏空、灰不明。"""
+    col = "#f0464b" if level >= 4 else ("#16a35f" if level <= 2 else "#94a3b8")
+    n = {1: 1, 2: 2, 3: 3, 4: 4, 5: 5}.get(int(level), 3)
+    bw = w / 5 - 2
+    rects = "".join(f"<rect x='{i * (bw + 2):.1f}' y='{h - (i + 1) * h / 5:.1f}' width='{bw:.1f}' height='{(i + 1) * h / 5:.1f}' rx='1'"
+                    f" fill='{col if i < n else 'var(--track)'}'/>" for i in range(5))
+    return f"<svg width='{w}' height='{h}' viewBox='0 0 {w} {h}' style='vertical-align:middle'>{rects}</svg>"
+
+
+def focus_of(row: dict | None, min_share: float = 0.05, min_lots: float = 100) -> tuple[str, str]:
+    """今日焦點：三大法人中買賣超占成交量最大的那一個（≥5% 且 ≥100 張）→ 外資搶／投信拋…；不夠就「焦點不明」。"""
+    if not row:
+        return "焦點不明", ""
+    v = row.get("volume")
+    best, bv = None, 0.0
+    for k, nm in (("foreign", "外資"), ("trust", "投信"), ("dealer", "自營")):
+        x = row.get(k)
+        if x is None or not np.isfinite(x) or not v or not np.isfinite(v) or v <= 0:
+            continue
+        if abs(x) >= min_lots and abs(x) / v >= min_share and abs(x) / v > bv:
+            best, bv = (nm, x), abs(x) / v
+    if not best:
+        return "焦點不明", ""
+    return f"{best[0]}{'搶' if best[1] > 0 else '拋'}", ("up" if best[1] > 0 else "dn")
+
+
+def trend_svg(close, ma5=None, ma40=None, power=None, w: int = 240, h: int = 64, bars: int = 60) -> str:
+    """迷你「趨勢 K 線」：上方收盤（灰）＋5MA（黃）＋40MA（青），下方多空力道柱（紅＝5MA 在 40MA 上、綠＝下）。可縮放（寬 100%）。"""
+    c = np.asarray(close, float)[-bars:]
+    if len(c) < 3 or not np.isfinite(c).any():
+        return ""
+    s = pd.Series(np.asarray(close, float))
+    m5 = (np.asarray(ma5, float) if ma5 is not None else s.rolling(POWER_FAST).mean().to_numpy())[-bars:]
+    m40 = (np.asarray(ma40, float) if ma40 is not None else s.rolling(POWER_SLOW).mean().to_numpy())[-bars:]
+    pw = (np.asarray(power, float) if power is not None else 100 * (m5 - m40) / m40)[-bars:]
+    top, gap = h * 0.66, 3
+    allv = np.r_[c, m5, m40]
+    allv = allv[np.isfinite(allv)]
+    lo, hi = float(allv.min()), float(allv.max())
+    span = (hi - lo) or 1.0
+    n = len(c)
+    xs = np.linspace(1, w - 1, n)
+
+    def path(y, col, wd):
+        pts = [f"{xs[i]:.1f},{top - 2 - (y[i] - lo) / span * (top - 4):.1f}" for i in range(n) if np.isfinite(y[i])]
+        return f"<polyline points='{' '.join(pts)}' fill='none' stroke='{col}' stroke-width='{wd}' vector-effect='non-scaling-stroke'/>" if len(pts) > 1 else ""
+    pm = np.nanmax(np.abs(pw)) if np.isfinite(pw).any() else 0
+    bh = h - top - gap
+    mid = top + gap + bh / 2
+    bw = max(1.0, (w - 2) / n - 0.8)
+    rects = []
+    for i in range(n):
+        v = pw[i]
+        if not np.isfinite(v) or pm <= 0:
+            continue
+        hh = abs(v) / pm * bh / 2
+        rects.append(f"<rect x='{xs[i] - bw / 2:.1f}' y='{(mid - hh) if v >= 0 else mid:.1f}' width='{bw:.1f}' height='{max(hh, 0.6):.1f}'"
+                     f" fill='{'#f0464b' if v >= 0 else '#16a35f'}'/>")
+    return (f"<svg viewBox='0 0 {w} {h}' preserveAspectRatio='none' style='width:100%;height:{h}px;display:block'>"
+            + path(c, "#94a3b8", 1.1) + path(m40, "#2dd4bf", 1.4) + path(m5, "#f5b942", 1.4)
+            + f"<line x1='0' x2='{w}' y1='{mid:.1f}' y2='{mid:.1f}' stroke='var(--line2)' stroke-width='0.6'/>" + "".join(rects) + "</svg>")
+
+
+def watch_card(code: str, name: str, px, chg, closes, s: dict | None, href: str = "", extra: str = "",
+               intraday: dict | None = None, event: dict | None = None, focus: tuple | None = None,
+               live: bool = True, day_word: str = "昨日", chart_html: str | None = None) -> str:
+    """自選股卡片（v3.43 參考看盤 App）：名稱／代號、大字價格與漲跌、分時（平盤虛線）或近 60 日走勢；
+    盤中＝「即時強弱」（最新盤中訊號）＋「昨日趨勢」（5 格）；盤後＝「今日焦點」（法人）＋「今日趨勢」；下方一列技術數字。"""
     from . import ui
-    sp = ui.spark(closes, w=110, h=30) if closes is not None and len(closes) > 2 else ""
-    tags = ""
-    rows = ""
+    from .isignal import STYLE
+    c = ui.color_of(chg)
+    if chart_html:
+        chart = chart_html
+    elif intraday:
+        chart = ui.intraday_mini(intraday, h=46, labels=False)
+    else:
+        chart = ui.spark(closes, w=220, h=40, fluid=True) if closes is not None and len(closes) > 2 else ""
+    if live:
+        if event:
+            col = STYLE["stale"] if not event.get("valid", True) else STYLE[event["kind"]]
+            left = (f"<span class='kq-wbox' style='color:{col};border-color:{col};background:color-mix(in srgb,{col} 12%,transparent)'>"
+                    f"{ui.esc(event['label'])}</span>")
+        else:
+            left = "<span class='kq-wbox' style='color:var(--muted)'>尚無訊號</span>"
+        lt, rt = "即時強弱", f"{day_word}趨勢"
+    else:
+        txt, kind = focus or ("焦點不明", "")
+        col = {"up": "#f0464b", "dn": "#16a35f"}.get(kind, "#94a3b8")
+        left = (f"<span class='kq-wbox pill' style='color:{col};border-color:{col};background:color-mix(in srgb,{col} 12%,transparent)'>"
+                f"{ui.esc(txt)}</span>")
+        lt, rt = f"{day_word}焦點", f"{day_word}趨勢"
+    lvl = s.get("level", 3) if s else 3
+    lcol = "#f0464b" if lvl >= 4 else ("#16a35f" if lvl <= 2 else "var(--muted)")
+    right = f"<div class='tr'>{trend_bars(lvl)}<b style='color:{lcol}'>{TREND_LEVEL.get(lvl, '')}</b></div>"
+    row = ""
     if s:
+        pst = POWER_STATE.get(s.get("power_state", ""), ("", ""))
         tc = TONE_COLOR.get(s["tone"], "#64748b")
-        tags = f"<span class='kq-tt big' style='background:{tc};font-size:11.5px;padding:1px 8px'>{s['tone']}</span>" + "".join(
-            f"<span class='kq-tt {k}' style='font-size:11px;padding:1px 7px'>{ui.esc(t)}</span>" for t, k in s["tags"][:3])
-        if s["rev"]:
-            tags += f"<span class='kq-tt {'up' if s['rev'] == 'bottom' else 'dn'}' style='font-size:11px;padding:1px 7px'>{'底部' if s['rev'] == 'bottom' else '頭部'}反轉訊號</span>"
         pos = s["pos60"]
-        rows = ("<div class='row'>"
-                f"<span>KD<b>{_f(s['k'], 0)}/{_f(s['d'], 0)}</b></span>"
-                f"<span>MACD 柱<b style='color:{ui.color_of(s['osc'])}'>{_f(s['osc'], 2, True)}</b></span>"
-                f"<span>均線<b>{s['align']}</b></span>"
-                f"<span>月線乖離<b>{_pc(s['bias20'])}</b></span>"
-                f"<span>量比<b>{_f(s['vol_ratio'], 2)}</b></span>"
-                f"<span>60日位置<b>{pos * 100:.0f}%</b></span></div>" if np.isfinite(pos) else
-                f"<div class='row'><span>KD<b>{_f(s['k'], 0)}/{_f(s['d'], 0)}</b></span></div>")
-        if np.isfinite(pos):
-            rows += (f"<div class='kq-rng' style='margin:6px 0 0'><div class='bar' style='height:5px'><i style='left:{np.clip(pos, 0, 1) * 100:.1f}%;height:12px;top:-4px'></i></div>"
-                     f"<div class='lb'><span>{ui.price(s['lo60'])}</span><span>{ui.price(s['hi60'])}</span></div></div>")
+        row = (f"<div class='row'><span>多空力道<b style='color:{ui.color_of(s.get('power'))}'>{_f(s.get('power'), 1, True)}</b>"
+               f"<i>{pst[0]}</i></span><span>KD<b>{_f(s['k'], 0)}/{_f(s['d'], 0)}</b></span>"
+               f"<span>60日位置<b>{pos * 100:.0f}%</b></span></div>" if np.isfinite(pos) else "")
+        row += (f"<div class='tg'><span class='kq-tt big' style='background:{tc};font-size:11px;padding:1px 8px'>{s['tone']}</span>"
+                + "".join(f"<span class='kq-tt {k}' style='font-size:11px;padding:1px 7px'>{ui.esc(t)}</span>" for t, k in s["tags"][:2])
+                + "</div>")
     a0, a1 = (f"<a class='kq-wc' href='{href}' target='_self'>", "</a>") if href else ("<div class='kq-wc'>", "</div>")
-    return (f"{a0}<div class='top'><div><span class='cd'>{ui.esc(code)}</span><span class='nm'>{ui.esc(name)}</span>{extra}"
-            f"<div>{sp}</div></div><div class='px'>{ui.price(px)}<small>{ui.chg(chg, px=px)}</small></div></div>"
-            f"<div class='tg'>{tags}</div>{rows}{a1}")
+    return (f"{a0}<div class='top'><span class='nm'>{ui.esc(name)}</span><span class='cd2'>{ui.esc(code)}</span></div>"
+            f"<div class='pxrow'><span class='big' style='color:{c}'>{ui.price(px)}</span>"
+            f"<span class='ch' style='color:{c}'>{ui.chg(chg, px=px)}</span></div>{extra and f'<div>{extra}</div>'}"
+            f"<div class='ch2'>{chart}</div>"
+            f"<div class='duo'><div><div class='lb'>{lt}</div>{left}</div><div><div class='lb'>{rt}</div>{right}</div></div>"
+            f"{row}{a1}")

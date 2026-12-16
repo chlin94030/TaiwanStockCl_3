@@ -21,15 +21,17 @@ except Exception:  # noqa: BLE001
 
 UP, DOWN = "#f0464b", "#16a35f"
 THEME = {True: ("#0f1726", "#1e2a3f", "#d6deeb", "#8a97ad"), False: ("#ffffff", "#e5eaf1", "#1e293b", "#64748b")}
-MA_COLOR = {5: "#f5b942", 10: "#e879f9", 20: "#38bdf8", 50: "#a3e635", 60: "#a3e635", 120: "#fb923c", 200: "#c084fc", 240: "#c084fc"}
-PANELS = {"volume": "成交量", "kd": "KD", "macd": "MACD", "inst": "三大法人", "margin": "融資券", "holders": "大戶持股"}
-PANEL_H = {"volume": 0.13, "kd": 0.12, "macd": 0.12, "inst": 0.14, "margin": 0.12, "holders": 0.11}
+MA_COLOR = {5: "#f5b942", 10: "#e879f9", 20: "#38bdf8", 40: "#2dd4bf", 50: "#a3e635", 60: "#a3e635", 120: "#fb923c", 200: "#c084fc", 240: "#c084fc"}
+PANELS = {"volume": "成交量", "kd": "KD", "macd": "MACD", "inst": "三大法人", "margin": "融資券", "holders": "大戶持股", "power": "多空力道"}
+PANEL_H = {"volume": 0.13, "kd": 0.12, "macd": 0.12, "inst": 0.14, "margin": 0.12, "holders": 0.11, "power": 0.13}
 
 
 def kline(ind: pd.DataFrame, mas=(5, 20, 60), boll: bool = True, panels=("volume", "kd", "macd"),
           plan=None, bars: int = 120, height: int | None = None, title: str = "", dark: bool = True,
-          unit: str = "張", vol_label: str = "成交量(張)", crosses: dict | None = None) -> go.Figure:
-    """crosses（v3.42）：techcard.cross_points() 的結果，在 KD／MACD 副圖標出黃金交叉（紅▲）與死亡交叉（綠▼）。"""
+          unit: str = "張", vol_label: str = "成交量(張)", crosses: dict | None = None, exdiv=None,
+          marks: bool = True) -> go.Figure:
+    """crosses（v3.42）：techcard.cross_points() 的結果，在 KD／MACD 副圖標出黃金交叉（紅▲）與死亡交叉（綠▼）。
+    v3.43：crosses["patterns"] 的 K 線型態標在主圖（紅框偏多、綠框偏空）；marks＝標出區間最高、最低價；exdiv＝除權息日（主圖底部「除」）。"""
     BG, GRID, TXT, MUTED = THEME[bool(dark)]
     df = ind.tail(bars).copy()
     if df.empty:
@@ -65,6 +67,28 @@ def kline(ind: pd.DataFrame, mas=(5, 20, 60), boll: bool = True, panels=("volume
                 fig.add_hline(y=y, line=dict(color=col, width=1, dash=dash), row=1, col=1,
                               annotation_text=f"{nm} {y:g}", annotation_position="top left",
                               annotation_font=dict(color=col, size=10), annotation_bgcolor=BG)
+    if marks and len(df) >= 5:                              # v3.43 區間最高／最低
+        ih, il = int(np.nanargmax(df["high"].to_numpy(float))), int(np.nanargmin(df["low"].to_numpy(float)))
+        right = lambda i: i > len(df) * 0.6                # noqa: E731  靠右邊的點，文字放左邊
+        fig.add_annotation(x=x[ih], y=float(df["high"].iloc[ih]), text=(f"{df['high'].iloc[ih]:,.2f}→" if right(ih) else f"←{df['high'].iloc[ih]:,.2f}"),
+                           showarrow=False, xanchor="right" if right(ih) else "left", yanchor="bottom", font=dict(color=UP, size=11),
+                           row=1, col=1)
+        fig.add_annotation(x=x[il], y=float(df["low"].iloc[il]), text=(f"{df['low'].iloc[il]:,.2f}→" if right(il) else f"←{df['low'].iloc[il]:,.2f}"),
+                           showarrow=False, xanchor="right" if right(il) else "left", yanchor="top", font=dict(color=DOWN, size=11),
+                           row=1, col=1)
+    pats = [p for p in ((crosses or {}).get("patterns") or []) if p[0] in set(x)][-8:]
+    for xx, nm, bull, yy in pats:                          # v3.43 K 線型態
+        col = UP if bull else DOWN
+        fig.add_annotation(x=xx, y=yy, text=nm, showarrow=True, arrowhead=0, arrowwidth=1, arrowcolor=col,
+                           ax=0, ay=28 if bull else -28, font=dict(color=col, size=10), bgcolor=BG, bordercolor=col, borderwidth=1,
+                           borderpad=2, row=1, col=1)
+    ex = [d.strftime("%Y-%m-%d") for d in pd.DatetimeIndex(exdiv or [])]
+    ex = [d for d in ex if d in set(x)]
+    if ex:
+        lo_ = float(np.nanmin(df["low"].to_numpy(float)))
+        fig.add_trace(go.Scatter(x=ex, y=[lo_] * len(ex), mode="markers+text", text=["除"] * len(ex), textposition="bottom center",
+                                 textfont=dict(size=9, color="#e9b949"), marker=dict(symbol="triangle-up", size=8, color="#e9b949"),
+                                 name="除權息", showlegend=False, hovertemplate="%{x} 除權息<extra></extra>"), row=1, col=1)
     r, mrow = 2, None
     up = (df["close"] >= df["open"]).to_numpy()
     for p in panels:
@@ -97,6 +121,10 @@ def kline(ind: pd.DataFrame, mas=(5, 20, 60), boll: bool = True, panels=("volume
             if "sbal" in df:
                 fig.add_trace(go.Scatter(x=x, y=df["sbal"], showlegend=False, name=f"融券餘額({unit})", mode="lines",
                                          line=dict(color="#34d399", width=1.4)), row=r, col=1, secondary_y=True)
+        elif p == "power" and "power" in df:              # v3.43 多空力道
+            fig.add_trace(go.Bar(x=x, y=df["power"], showlegend=False, name="多空力道(5MA−40MA %)",
+                                 marker_color=np.where(df["power"] >= 0, UP, DOWN), marker_line_width=0, opacity=0.85), row=r, col=1)
+            _cross_marks(fig, crosses, ("power_up", "power_dn"), "多空力道", r, set(x))
         elif p == "holders":
             fig.add_trace(go.Scatter(x=x, y=df["big400"], showlegend=False, name="大戶≥400張(%)", mode="lines", connectgaps=True,
                                      line=dict(color="#f59e0b", width=1.6, shape="hv")), row=r, col=1)
@@ -137,7 +165,7 @@ def _cross_marks(fig, crosses, keys, label, row, xs) -> None:
             continue
         up = key.endswith("_up")
         fig.add_trace(go.Scatter(x=[a for a, _ in pts], y=[b for _, b in pts], mode="markers", showlegend=False,
-                                 name=f"{label}{'黃金' if up else '死亡'}交叉",
+                                 name=(f"{label}{'翻正' if up else '翻負'}" if label == "多空力道" else f"{label}{'黃金' if up else '死亡'}交叉"),
                                  marker=dict(symbol="triangle-up" if up else "triangle-down", size=9,
                                              color=UP if up else DOWN, line=dict(width=0))), row=row, col=1)
 
@@ -200,7 +228,8 @@ def _nice_step(amp_pct: float) -> float:
 
 
 def intraday_figure(d: dict, height: int = 300, dark: bool = True, digits: int = 2, volume: bool = True,
-                    vol_div: float = 1000.0, vol_label: str = "量(張)", snap: bool = False, etf: bool = False) -> go.Figure:
+                    vol_div: float = 1000.0, vol_label: str = "量(張)", snap: bool = False, etf: bool = False,
+                    events=None, vwap=None) -> go.Figure:
     """分時走勢：平盤虛線置中（上下對稱），右側價格、左側漲跌幅；線在平盤上方為紅、下方為綠；
     標出最高、最低與最新價；有成交量時下方畫量（紅＝比前一筆漲、綠＝跌）。"""
     BG, GRID, TXT, MUTED = THEME[bool(dark)]
@@ -272,6 +301,21 @@ def intraday_figure(d: dict, height: int = 300, dark: bool = True, digits: int =
                            showarrow=True, arrowhead=0, arrowwidth=1, arrowcolor=col, ax=0, ay=-10 if ya == "bottom" else 10,
                            xanchor="left" if fx < 0.15 else ("right" if fx > 0.85 else "center"),
                            font=dict(size=10.5, color=col), bgcolor=BG, borderpad=1, row=1, col=1)
+    if vwap is not None and len(vwap) == len(t) and np.isfinite(vwap).any():          # v3.43 均價線
+        fig.add_trace(go.Scatter(x=t, y=vwap, mode="lines", line=dict(color="#cbd5e1" if dark else "#475569", width=1.2),
+                                 name="均價", hovertemplate="%{x|%H:%M}　均價 %{y:,.2f}<extra></extra>", showlegend=False), row=1, col=1)
+    if events:                                                                        # v3.43 盤中訊號
+        grp = {}
+        for e in events:
+            grp.setdefault((e["time"], e["kind"]), []).append(e)
+        for (tm, kind), es in grp.items():
+            col = {"bull": UP, "bear": DOWN, "vol": "#e9a23b"}[kind]
+            sym = {"bull": "triangle-up", "bear": "triangle-down", "vol": "diamond"}[kind]
+            yy_ = es[0]["price"]
+            fig.add_trace(go.Scatter(x=[tm], y=[yy_], mode="markers", showlegend=False, name="訊號",
+                                     marker=dict(symbol=sym, size=10, color=col, line=dict(color=BG, width=1)),
+                                     hovertemplate=f"{pd.Timestamp(tm):%H:%M}　" + "、".join(e["label"] for e in es) + "<extra></extra>",
+                                     cliponaxis=False), row=1, col=1)
     last = float(y[-1])
     lc = UP if last > base else (DOWN if last < base else MUTED)
     fig.add_trace(go.Scatter(x=[t[-1]], y=[last], mode="markers", marker=dict(size=8, color=lc, line=dict(color=BG, width=2)),

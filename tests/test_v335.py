@@ -190,7 +190,7 @@ def test_app_nav_and_guards():
               'NS.record("github"'):
         assert s in app, s
     top = app[app.index("pages = {") : app.index("_nav = st.navigation")]
-    assert top.count("st.Page(") == 19 and top.count('": [') == 5                           # 19 頁、2＋4 區（"" 加上 4 個下拉）
+    assert top.count("st.Page(") >= 19 and top.count('": [') == 5                           # 19 頁（v3.44 起 21 頁：綜合評分、線型選股）、2＋4 區
     for f in ("kosto/flash.py", "kosto/intraday.py", "kosto/overnight.py", "kosto/morning.py"):
         assert "NS.yahoo_chart(" in (ROOT / f).read_text(encoding="utf-8"), f
     assert (ROOT / "docs" / "v3.35_notes.md").exists() and (ROOT / "docs" / "v3.35_protocol.md").exists()

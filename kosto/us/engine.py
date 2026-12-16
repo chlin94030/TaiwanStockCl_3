@@ -155,7 +155,13 @@ def build(P: dict | None = None, info: pd.DataFrame | None = None, prev: dict | 
                              "px": [float(RAW.at[day, t]) if t in RAW else np.nan for t in p["names"]]})
     log_hist = log_hist[-600:]
     tail = slice(max(0, len(C) - TAIL), len(C))
-    B = {"version": VERSION, "asof": str(day.date()), "built": pd.Timestamp.now(tz="Asia/Taipei").strftime("%Y-%m-%d %H:%M"),
+    try:                                                             # v3.44 美股綜合分（docs/v3.44_composite_protocol.md）
+        from . import composite as UC
+        comp = UC.build(Cs, Vs, MK["all"], F)
+        comp["etf"] = UC.etf_build(C, etf)
+    except Exception as e:  # noqa: BLE001
+        comp = {"error": f"{type(e).__name__}: {e}"}
+    B = {"version": VERSION, "asof": str(day.date()), "composite": comp, "built": pd.Timestamp.now(tz="Asia/Taipei").strftime("%Y-%m-%d %H:%M"),
          "tickers": stocks, "etfs": etf, "info": info, "summary": summ, "factor_rank": fr, "factor_value": fv,
          "scores": scores, "universe": u_all, "umask": um, "picks": picks, "picks_log": log_hist,
          "reference": {h: list(v) for h, v in REFERENCE.items()}, "watch": list(WATCH),

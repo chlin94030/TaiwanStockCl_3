@@ -50,6 +50,10 @@ ITEMS = [
      "why": "v3.26：巴菲特「只買好公司」；ROE 持續性＝最近四個季點的 ROE 百分位取最低（buffett.py）。只擋新買進、已持有照模型續抱"},
     {"key": "W14", "since": "2026-12-09", "hz": ("mid", "long"), "kind": "return", "name": "加「展望組合」15%（獲利上修＋營收驚喜各 7.5%）",
      "why": "v3.37 使用者：推薦除了跌深，也要看預期績效、業績成長、展望。中長線已有營收成長類因子，缺的是「預期」：獲利上修、營收驚喜（docs/v3.37_protocol.md）"},
+    {"key": "W15", "since": "2026-12-16", "hz": ("short", "mid", "long"), "kind": "return", "name": "全因子綜合評分（族權重 IC-IR 收縮）",
+     "why": "v3.44 使用者：所有因子分 8 族計分、權重不同；同母池、同取前 8 名，只把權重換成綜合分（docs/v3.44_composite_protocol.md）"},
+    {"key": "W16", "since": "2026-12-16", "hz": ("short", "mid", "long"), "kind": "return", "name": "全因子綜合評分（8 族等權）",
+     "why": "v3.44：同 W15，族權重固定等權（不估權重，最不容易過度擬合）"},
 ]
 CROWD = "c_trust60"                                                    # v3.24 擁擠度：投信 60 日累計買超（占股本）
 MOM_GROUP = ("t_rs120", "t_mom120x20", "t_high252", "t_mom60", "t_high20", "t_rmom240")    # v3.18 動能群
@@ -183,6 +187,9 @@ def variant(R, key: str, h: str, rule: str, size: int, v, W: list, spec):
         W2 = [None if w is None else (np.r_[0.85 * _norm(np.asarray(w, float)), 0.15] if sgn[i] != 0 else np.r_[np.asarray(w, float), 0.0]).astype(np.float32)
               for i, w in enumerate(W)]
         return W2, spec, v2
+    if key in ("W15", "W16"):                                           # v3.44 全因子綜合評分（kosto/composite.py）
+        from .composite import pool_weights
+        return pool_weights(R, h, "C1" if key == "W15" else "C2"), spec
     if key == "W5":
         if "t_mom_secrel" not in F:
             return None

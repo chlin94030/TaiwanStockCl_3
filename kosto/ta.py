@@ -8,7 +8,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-MA_LINES = {5: "週線(5)", 10: "雙週線(10)", 20: "月線(20)", 60: "季線(60)", 120: "半年線(120)", 240: "年線(240)"}
+MA_LINES = {5: "週線(5)", 10: "雙週線(10)", 20: "月線(20)", 40: "中期線(40)", 60: "季線(60)", 120: "半年線(120)", 240: "年線(240)"}
 FIELDS = {"Q_O": "open", "Q_H": "high", "Q_L": "low", "Q_C": "close", "Q_V": "volume", "Q_FI": "foreign",
           "Q_TR": "trust", "Q_DL": "dealer", "Q_MB": "mbal", "Q_SB": "sbal", "Q_ML": "mlimit", "Q_FR": "fr",
           "Q_H400": "big400", "Q_H1000": "big1000", "Q_HR": "retail50", "Q_HN": "holders", "Q_RF": "ref"}
@@ -21,6 +21,38 @@ def stock_frame(B, j: int) -> pd.DataFrame:
     idx = pd.DatetimeIndex(B.meta["q_days"])
     df = pd.DataFrame({col: B.a[k][:, j].astype(float) for k, col in FIELDS.items() if k in B.a}, index=idx)
     return df[df["close"].notna() & (df["close"] > 0)]
+
+
+def adjust_factor(close, ref) -> np.ndarray:
+    """v3.43 還原權息（向後還原）：每個除權息／減資日 f＝參考價÷前一日收盤，日期 t 的係數＝t 之後所有 f 的乘積；
+    最新一天係數＝1（現價不變，只有過去的價格被等比例調整）。close、ref 可為 1 維或 [日, 股]。"""
+    C = np.asarray(close, float)
+    RF = np.asarray(ref, float)
+    prev = np.full_like(C, np.nan)
+    prev[1:] = C[:-1]
+    with np.errstate(invalid="ignore", divide="ignore"):
+        f = RF / prev
+    f = np.where(np.isfinite(f) & (f > 0.2) & (f < 5.0) & (np.abs(f - 1) > 0.002), f, 1.0)
+    # 係數(t)＝∏_{s>t} f(s)：反向累乘後往前移一格
+    rev = np.cumprod(f[::-1], axis=0)[::-1]
+    out = np.ones_like(f)
+    out[:-1] = rev[1:]
+    return out
+
+
+def adjust(df: pd.DataFrame) -> pd.DataFrame:
+    """日 K 的開高低收乘上還原係數（量不變）；沒有參考價欄位就原樣回傳。"""
+    if df is None or df.empty or "ref" not in df or df["ref"].notna().sum() == 0:
+        return df
+    k = adjust_factor(df["close"].to_numpy(float), df["ref"].to_numpy(float))
+    if np.allclose(k, 1.0):
+        return df
+    out = df.copy()
+    for c in ("open", "high", "low", "close"):
+        if c in out:
+            out[c] = out[c].to_numpy(float) * k
+    out["adj"] = k
+    return out
 
 
 def resample(df: pd.DataFrame, period: str = "D") -> pd.DataFrame:
@@ -88,6 +120,7 @@ def indicators(df: pd.DataFrame) -> pd.DataFrame:
     out["bb_mid"], out["bb_up"], out["bb_dn"] = mid, mid + 2 * sd, mid - 2 * sd
     out["rsi"] = rsi(c)
     out["atr"] = atr(out)
+    out["power"] = 100 * (out["ma5"] - out["ma40"]) / out["ma40"]   # v3.44 多空力道（趨勢 K 線）＝5MA 與 40MA 的差距 %
     out["vma5"] = out["volume"].rolling(5, min_periods=1).mean()
     out["vma20"] = out["volume"].rolling(20, min_periods=1).mean()
     return out

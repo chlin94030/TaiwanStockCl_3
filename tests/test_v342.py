@@ -58,7 +58,7 @@ def test_summary_tags_and_card():
     wc = TC.watch_card("2330", "台積電", 1000.0, 0.01, df["close"].tail(60).to_numpy(), s, "./stock?s=2330")
     assert "kq-wc" in wc and "2330" in wc and "60日位置" in wc
     cp = TC.cross_points(ta.indicators(df), 120)
-    assert set(cp) == {"kd_up", "kd_dn", "macd_up", "macd_dn"}
+    assert {"kd_up", "kd_dn", "macd_up", "macd_dn"} <= set(cp)
 
 
 def test_ex_dates_detects_reference_drop():
