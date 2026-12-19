@@ -161,8 +161,10 @@ def test_get_batch_raises_on_empty_and_fugle_parse(monkeypatch):
                       "total": {"tradeVolume": 12345}, "lastUpdated": 1796363465000000, "bids": [{"price": 1499.5}], "asks": [{"price": 1500.0}]})
     f = Q.fugle_quotes(["2330"], "k", session=S())
     assert f["src"].iloc[0] == "fugle" and abs(f["chg"].iloc[0] - (1500 / 1490 - 1)) < 1e-12 and len(f["time"].iloc[0]) == 8
-    bq = IDY.best_quote(f.iloc[0].to_dict(), None, 1490.0, 0.0, "2026-12-03", today="2026-12-04")
-    assert bq["src_zh"] == "富果即時" and bq["live"]
+    bq = IDY.best_quote(f.iloc[0].to_dict(), None, 1490.0, 0.0, "2026-12-03", today="2026-12-04 "+f.iloc[0]["time"])
+    assert bq["src_zh"] == "富果即時" and bq["newer_than_close"] and not bq["live"]  # 13:51 已收盤
+    q2 = dict(f.iloc[0], time="10:31:05")
+    assert IDY.best_quote(q2, None, 1490., 0., "2026-12-03", today="2026-12-04 10:31:30")["live"]
 
 
 def test_app_wiring_v329():

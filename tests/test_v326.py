@@ -109,18 +109,18 @@ def test_research_publishes_core_then_extras(tmp_path, monkeypatch):
     logs = []
     monkeypatch.setattr(cli, "log", lambda m: logs.append(str(m)))
     a = argparse.Namespace(bundle=str(tmp_path / "artifacts" / "bundle.npz"), quick=False, horizons="mid", compare=None,
-                           publish="python -c \"import pathlib,pickle;r=pickle.load(open('artifacts/results.pkl','rb'))['res'];"
+                           publish="python -c \"import pathlib,pickle;r=pickle.loads(pathlib.Path('artifacts/results.pkl').read_bytes())['res'];"
                                    "pathlib.Path('pub.txt').write_text(str(sorted(r.get('extras',{}).get('keys',[]))))\"")
     cli.cmd_research(a, cfg)
     assert (tmp_path / "pub.txt").read_text() == "[]"                    # 先發布時：只有核心，還沒有選用研究
-    res = pickle.load(open(tmp_path / "artifacts" / "results.pkl", "rb"))["res"]
+    res = pickle.loads((tmp_path / "artifacts" / "results.pkl").read_bytes())["res"]
     assert res["timing"]["core_done"] and res["timing"].get("published_core") and "extras_min" in res["timing"]
     assert res["extras"]["date"] == res["protocol"]["last_date"] and res["extras"]["fresh"] and "buffett" in res
     assert any("名單已先發布" in x for x in logs) and any("① 核心名單完成" in x for x in logs)
     logs.clear()
     cli.cmd_research(argparse.Namespace(**{**vars(a), "publish": None}), cfg)  # 同一天再跑（21:13 補融資券那次）→ 沿用
     assert any("沿用" in x for x in logs) and not any("② 選用研究完成" in x for x in logs)
-    res2 = pickle.load(open(tmp_path / "artifacts" / "results.pkl", "rb"))["res"]
+    res2 = pickle.loads((tmp_path / "artifacts" / "results.pkl").read_bytes())["res"]
     assert res2["extras"]["fresh"] and res2["extras"]["carried"] and res2.get("buffett", {}).get("asof") == res["buffett"]["asof"]
 
 

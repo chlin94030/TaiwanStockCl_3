@@ -155,8 +155,9 @@ def test_parse_mis_and_channels():
     assert q.loc["6488", "src"] == "bid" and q.loc["2330", "src"] == "trade"
     assert channel("6488", "TPEX") == "otc_6488.tw" and channel("2330", "TWSE") == "tse_2330.tw"
     assert market_phase(pd.Timestamp("2026-10-24 10:00", tz="Asia/Taipei")) == "休市"
-    assert market_phase(pd.Timestamp("2026-10-26 10:00", tz="Asia/Taipei")) == "盤中"
-    assert market_phase(pd.Timestamp("2026-10-26 15:00", tz="Asia/Taipei")) == "盤後"
+    assert market_phase(pd.Timestamp("2026-10-26 10:00", tz="Asia/Taipei")) == "休市"
+    assert market_phase(pd.Timestamp("2026-10-27 10:00", tz="Asia/Taipei")) == "盤中"
+    assert market_phase(pd.Timestamp("2026-10-27 15:00", tz="Asia/Taipei")) == "盤後"
 
 
 # ------------------------------------------------------------------ 看盤資料包 + 全排名
@@ -204,7 +205,7 @@ def test_rank_table_consistent_with_latest(small):
     from kosto.plan import trade_plan
     for p in lt["picks"]:
         j = small.B.tickers.index(p["ticker"])
-        pl = trade_plan(ta.indicators(ta.stock_frame(small.B, j)), "mid")
+        pl = trade_plan(ta.indicators(ta.stock_frame(small.B, j).loc[:small.B.sig_dates[-1]]), "mid")
         assert p["stop_price"] == pytest.approx(pl.alert)
         assert p["close"] == pytest.approx(pl.close)
     # v2.3.2 參考價（Q_RF）存在，收盤÷參考價＝報酬

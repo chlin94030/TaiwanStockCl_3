@@ -116,10 +116,10 @@ def test_best_quote_fallbacks():
     # 1. 證交所有價格
     bq = I.best_quote({"price": 132.5, "prev": 120.5, "src": "limit_up", "lock": "up", "open": 125, "high": 132.5, "low": 124,
                        "volume": 80000}, d, 120.5, -0.0549, rd)
-    assert bq["live"] and bq["src"] == "limit_up" and bq["lock"] == "up" and bq["chg"] == pytest.approx(0.0996, abs=1e-3)
+    assert not bq["live"] and bq["newer_than_close"] and bq["src"] == "limit_up" and bq["lock"] == "up" and bq["chg"] == pytest.approx(0.0996, abs=1e-3)
     # 2. 證交所沒有價格 → 今天的分時（不可退回 11/06 的 120.5 ▼5.49%）
     bq = I.best_quote({"price": np.nan, "prev": 120.5}, d, 120.5, -0.0549, rd)
-    assert bq["live"] and bq["src"] == "yahoo" and bq["px"] == 132.5 and bq["chg"] > 0.09 and bq["lock"] == "up"
+    assert not bq["live"] and bq["newer_than_close"] and bq["src"] == "yahoo" and bq["px"] == 132.5 and bq["chg"] > 0.09 and bq["lock"] == "up"
     assert bq["volume"] == pytest.approx(3500)
     # 3. 都沒有 → 研究資料收盤並標日期
     bq = I.best_quote(None, None, 120.5, -0.0549, rd)
@@ -148,7 +148,7 @@ def test_best_quote_ignores_quotes_not_newer_than_research():
     bq = I.best_quote(q, None, 132.5, 0.0996, rd)      # 晚上研究已更新到 11/09：證交所資料也是 11/09 → 不是新的
     assert not bq["live"] and bq["label"] == "11/09 收盤" and bq["chg"] == pytest.approx(0.0996)
     bq = I.best_quote(dict(q, date="20261110", prev=132.5, price=135.0), None, 132.5, 0.0996, rd)
-    assert bq["live"] and bq["chg"] == pytest.approx(135 / 132.5 - 1)
+    assert not bq["live"] and bq["newer_than_close"] and bq["chg"] == pytest.approx(135 / 132.5 - 1)
 
 
 def test_merge_live_does_not_draw_bid_only_new_day():

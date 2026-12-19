@@ -194,7 +194,9 @@ def test_v19_tournament_rules():
     res["protocol"]["last_date"] = "2026-11-13"
     old_rule = {**cfg, "research": {**cfg["research"], "auto_forward_days": 0}}
     st_old = T.update(st, rows(0.03), res, old_rule, T.apply(cfg, st.get("champions")))
-    assert T.key(st_old["champions"]["mid"]) == T.key(better) and st_old["log"][-1]["h"] == "mid"   # 舊規則：第 10 天換上
+    assert T.key(st_old["champions"]["mid"]) == T.key(champ) and not st_old["log"]  # 停用時不得晉級
+    assert cfg["research"]["auto_promote"] is False
+    cfg["research"]["auto_promote"]=True
     st = T.update(st, rows(0.03), res, cfg, T.apply(cfg, st.get("champions")))
     assert T.key(st["champions"]["mid"]) == T.key(champ) and st["observe"]["mid"]["key"] == T.key(better)   # v3.15：先前瞻觀察
     st2 = T.update({}, rows(0.01), res, cfg, cfg)                                                # 差距不足 → 不算領先
@@ -206,7 +208,7 @@ def test_v19_forward_and_market_pack(world):
     from kosto.bundle import market_pack
     B = world.B
     log = [{"date": str(B.sig_dates[-30].date()), "h": "mid", "days": 20, "picks": B.tickers[:5]},
-           {"date": str(B.sig_dates[-1].date()), "h": "mid", "days": 20, "picks": B.tickers[:5]}]
+           {"date": str(B.days[-1].date()), "h": "mid", "days": 20, "picks": B.tickers[:5]}]
     t = forward.entry_returns(B, log)
     assert len(t) == 2 and bool(t.iloc[0]["matured"]) and not bool(t.iloc[1]["matured"])
     assert forward.summary(B, log).loc["mid", "筆數"] == 1          # 今天的名單還沒有報酬

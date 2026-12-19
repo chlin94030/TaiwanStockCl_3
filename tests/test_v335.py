@@ -173,13 +173,15 @@ def test_vstatus_lamps():
     fwd = pd.DataFrame({"筆數": [30], "已到期": [20], "平均報酬": [0.02], "0050同期": [0.01], "平均超額": [0.01], "勝過0050比例": [0.6]}, index=["mid"])
     wins = {"中線模型": {"1y": {"ret": 0.3}, "1m": {"ret": 0.01}, "3m": {"ret": 0.05}}, "0050": {"1y": {"ret": 0.2}, "1m": {"ret": 0.0}, "3m": {"ret": 0.02}}}
     ok = VS.status("2026-12-07", "2026-12-07", fwd, wins, {"樣本外年化_平均": 0.2, "0050樣本外": 0.15}, "2026-10-23", 32)
-    assert ok["lamp"] == "green" and any("前瞻紀錄" in x for x in ok["lines"]) and any("滿 120 天" in x for x in ok["lines"])
+    assert ok["lamp"] == "amber" and ok["model_evidence"]=="insufficient" and any("前瞻紀錄" in x for x in ok["lines"]) and any("滿 120 天" in x for x in ok["lines"])
     late = VS.status("2026-12-03", "2026-12-07", fwd, wins)
     assert late["lamp"] == "amber" and late["research"]["behind"] == 2
     stop = VS.status("2026-10-23", "2026-12-07")
     assert stop["lamp"] == "red" and "停了" in stop["title"]
     lose = VS.status("2026-12-07", "2026-12-07", fwd.assign(平均超額=[-0.02]), wins)
     assert lose["lamp"] == "amber"
+    settled=VS.status("2026-12-07","2026-12-07",fwd.assign(已到期平均超額=[.01]),wins,fwd_days=120)
+    assert settled["lamp"]=="green"
 
 
 # ------------------------------------------------------------------ App 結構

@@ -40,7 +40,7 @@ def test_watch_w5():
 
 def _rows(champ_fwd, chal_fwd, days, champ, chal, d_ex=0.03):
     out = []
-    for ph in range(3):
+    for ph in range(5):
         out.append({"phase": ph, "h": "mid", "key": T.key(champ), "params": champ, "champion": True, "dev_excess": 0.30, "dev_ir": 0.9,
                     "dev_mdd": -0.40, "hold_cagr": 0.5, "fwd_ret": champ_fwd, "fwd_days": days})
         out.append({"phase": ph, "h": "mid", "key": T.key(chal), "params": chal, "champion": False, "dev_excess": 0.30 + d_ex,
@@ -50,6 +50,8 @@ def _rows(champ_fwd, chal_fwd, days, champ, chal, d_ex=0.03):
 
 def test_three_tier_promotion():
     cfg = load_config()
+    assert cfg["research"]["auto_promote"] is False
+    cfg["research"]["auto_promote"]=True
     assert cfg["research"]["auto_forward_days"] == 60 and cfg["research"]["auto_reset"] is False
     champ = T.base_params(cfg, "mid")
     chal = T.challengers(champ)[0]
@@ -69,7 +71,8 @@ def test_three_tier_promotion():
     assert st4["observe"]["mid"]["fwd_days"] == 30 and abs(st4["observe"]["mid"]["fwd_diff"] - 0.03) < 1e-9
     nav = pd.Series([1.0, 1.1, 1.2, 1.32], index=pd.bdate_range("2026-12-01", periods=4))
     r, d = T.forward_since(nav, "2026-12-02")
-    assert abs(r - 0.2) < 1e-9 and d == 3 and T.forward_since(nav, "2027-01-01") == (np.nan, 0) or np.isnan(T.forward_since(nav, "2027-01-01")[0])
+    assert abs(r - 0.2) < 1e-9 and d == 2
+    assert np.isnan(T.forward_since(nav, "2027-01-01")[0])
     cli = (ROOT / "cli.py").read_text(encoding="utf-8")
     assert 'observe=prev.get("observe")' in cli and 'cfg["research"].get("auto_reset")' in cli
 

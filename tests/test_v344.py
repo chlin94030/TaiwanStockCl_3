@@ -231,7 +231,8 @@ def test_composite_run_finds_signal_and_reports():
     L = o["latest"]
     assert L["rank"].iloc[0] == 1 and L["score"].is_monotonic_decreasing and set(o["fams"]) <= set(L.columns)
     lg = CP.log_lists([], out)
-    assert lg and lg[0]["h"] == "mid" and 3 <= len(lg[0]["picks"]) <= 15
+    assert lg and lg[0]["h"] == "mid" and len(lg[0]["picks"]) <= 15
+    assert lg[0]["picks"] == (L.loc[L["pass"],"ticker"].head(15).tolist() if o["valid"]["pass"] else [])
     q = CP.quick_latest(B, "mid", o["weights"], o["T"])
     assert abs(q["score"].iloc[0] - L["score"].iloc[0]) < 0.2
 
@@ -260,7 +261,8 @@ def test_us_composite_and_live():
     assert not c["latest"]["short"]["score"].equals(c["latest"]["mid"]["score"])
     t = B["tickers"][0]
     lv0, lv1 = UC.live(B, {}, "mid"), UC.live(B, {t: float(B["RAW"][t].iloc[-1]) * 1.25}, "mid")
-    assert lv1.loc[t, "live_chg"] > 0.2 and lv1.loc[t, "score"] != lv0.loc[t, "score"]
+    assert lv1.loc[t, "live_chg"] > 0.2 and lv1.loc[t, "score"] == lv0.loc[t, "score"]
+    assert not lv1["pass"].any() and lv1["live_chg"].notna().sum()==1
 
 
 def test_etf_score_latest_validate_and_look_through():
@@ -302,7 +304,7 @@ def test_composite_protocol_and_wiring():
 
 def test_version():
     from kosto import __version__
-    assert __version__ == "3.44.0"
+    assert __version__ == "3.49.0"
 
 
 # ------------------------------------------------------------------ 放風箏策略

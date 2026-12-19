@@ -17,5 +17,6 @@ def test_status_evening_without_run_time():
 
 
 def test_app_guard_present():
-    src = open("app.py", encoding="utf-8").read()
+    from pathlib import Path
+    src = Path("app.py").read_text(encoding="utf-8")
     assert "def _data_status()" in src and "更新狀態暫時無法判斷" in src

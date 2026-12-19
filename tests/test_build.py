@@ -62,6 +62,13 @@ def test_finmind_transforms(monkeypatch):
 
 
 def test_auto_build_two_threads_and_progress(tmp_path, monkeypatch):
+    # Network-independent integration test. Block any providers not covered by the fixtures.
+    import requests,time
+    from types import SimpleNamespace
+    def offline(*args,**kwargs):
+        raise requests.ConnectionError("offline integration")
+    monkeypatch.setattr(requests.sessions.Session,"send",offline)
+    monkeypatch.setattr(O,"time",SimpleNamespace(time=time.time,sleep=lambda n:None))
     from kosto.build import auto_build, progress
     from kosto.sources.finmind import FinMind
 

@@ -1,0 +1,10 @@
+{
+  "name": "kosto-daily",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/compose.mjs offline.html",
+    "test": "node scripts/tests.mjs",
+    "dev": "node scripts/preview.mjs"
+  }
+}

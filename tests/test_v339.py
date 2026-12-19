@@ -104,7 +104,7 @@ def test_summary_and_advice():
 def test_wiring():
     src = (ROOT / "app.py").read_text(encoding="utf-8")
     assert "def entry_section" in src and 'safe_block("進場方式檢驗", entry_section, h)' in src and "def entry_compute" in src
-    assert "價位都比追價上限高（不是沒推薦）" in src
+    assert "價位都比追價上限高（不是沒推薦）" not in src and "取得新價" in src
     cli = (ROOT / "cli.py").read_text(encoding="utf-8")
     assert 'res["entry"] = entry.summary(R, setups)' in cli and '"entry"' in cli
     assert (ROOT / "docs" / "v3.39_protocol.md").exists() and '__version__ = "3.' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")
