@@ -1,0 +1,9 @@
+# KOSTO 人工簽核紀錄（docs/v3.49.1_protocol.md 第 4.5 節）
+# 只在這裡新增，不刪改舊紀錄；用 GitHub 網頁編輯後 commit，git 會留下誰、何時改的。
+# 每筆：id（照研究室「實績閉環 → 調整提案」顯示的編號）、date、decision（approve／reject）、note。
+# 例：
+#   - id: B-cost-整股-5～20 萬
+#     date: 2027-03-31
+#     decision: approve
+#     note: 前瞻成本試算改為 14.2bp，不回改歷史回測
+signoff: []

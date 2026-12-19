@@ -125,6 +125,8 @@ def list_stats(B, log: list[dict]) -> dict:
     if t.empty:
         return out
     t = t.dropna(subset=["ret"]).copy()
+    if t.empty:                                   # v3.49.1：只有今天一份（還沒有任何報酬）時不算，避免 NaT 讓整頁出錯
+        return out
     t["excess"] = t["ret"] - t["bench"]
     span = len(pd.bdate_range(pd.Timestamp(t["date"].min()), pd.Timestamp(B.days[-1])))
     for h, g in t.groupby("h"):

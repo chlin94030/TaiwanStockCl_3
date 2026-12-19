@@ -6,6 +6,11 @@
 做法：每日研究多算幾個影子模型——與正式模型相同的資料、母池、走勢前進權重，只多一個預先寫好的改動——
 與現行模型比較 SINCE（v3.12 研究沒有看過的第一天）之後的表現。不影響選股、不會自動換模型；
 前瞻期滿 NEED_DAYS 個交易日後，依預先寫好的規則標示「前瞻支持／前瞻不支持」，由下一版決定是否採用。
+
+v3.49.1（同儕審查 R-03，docs/v3.49.1_protocol.md）：W 系列改為「第一階段初篩」。
+零超額模擬（16 條線、120 日、本專案實際的 10 條報酬型＋6 條平衡型規則）：至少一條「通過」的機率 87%～99.9%，
+報酬型單條約 42%～50%（等於擲硬幣）。所以「通過」只代表「沒有明顯變差、可以送進確認軌」，不代表勝出，
+也不能單獨作為換模理由；確認軌沿用 RC11（735 日、QS 檢定、Holm、急跌段閘門），並把 W 線數計入變體台帳 N。
 """
 from __future__ import annotations
 
@@ -55,7 +60,12 @@ ITEMS = [
      "why": "v3.44 使用者：所有因子分 8 族計分、權重不同；同母池、同取前 8 名，只把權重換成綜合分（docs/v3.44_composite_protocol.md）"},
     {"key": "W16", "since": "2026-12-16", "hz": ("short", "mid", "long"), "kind": "return", "name": "全因子綜合評分（8 族等權）",
      "why": "v3.44：同 W15，族權重固定等權（不估權重，最不容易過度擬合）"},
+    {"key": "W17", "since": "2026-12-21", "wait_since": True, "hz": ("short", "mid", "long"), "kind": "balanced", "name": "不讓資料決定正負號：移除 4 個方向未定的因子",
+     "why": "v3.49.1 同儕審查 Q2：B0 的精簡模型讓 t_vol_surge、c_dealer5、c_short_ratio、f_size 依 |t|>1 由資料定號；"
+            "3.36 發現其中 3 個權重方向與近一年 IC 相反。同母池重估權重、只把這 4 個排除在可選因子外"},
 ]
+DIR0_ACTIVE = ("t_vol_surge", "c_dealer5", "c_short_ratio", "f_size")   # v3.49.1：B0 可挑選、方向未定（由資料定號）的因子
+STAGE_ZH = "第一階段初篩"                                              # v3.49.1 R-03：W 線只能初篩，不能單獨換模
 CROWD = "c_trust60"                                                    # v3.24 擁擠度：投信 60 日累計買超（占股本）
 MOM_GROUP = ("t_rs120", "t_mom120x20", "t_high252", "t_mom60", "t_high20", "t_rmom240")    # v3.18 動能群
 REBOUND = (("t_mom20", -1), ("t_high60", -1), ("f_rev_rel", 1), ("c_trust20", -1))
@@ -192,6 +202,13 @@ def variant(R, key: str, h: str, rule: str, size: int, v, W: list, spec):
     if key in ("W15", "W16"):                                           # v3.44 全因子綜合評分（kosto/composite.py）
         from .composite import pool_weights
         return pool_weights(R, h, "C1" if key == "W15" else "C2"), spec
+    if key == "W17":                                                    # v3.49.1：方向未定的因子不准由資料定號
+        drop = tuple(f for f in DIR0_ACTIVE if f in F)
+        if not drop:
+            return None
+        v2 = dataclasses.replace(v, exclude=tuple(v.exclude) + drop)
+        W2, _ = R.schedule(rule, size, h, v2)
+        return W2, spec
     if key == "W5":
         if "t_mom_secrel" not in F:
             return None
@@ -298,7 +315,8 @@ def verdict(kind: str, days: int, d_ret, d_mdd, need: int = NEED_DAYS) -> tuple[
         good = d_mdd >= 0.02 and d_ret >= -0.02
     if days < need:
         return "accum", f"累積中 {days}／{need} 日（目前{'領先' if good else '落後'}）"
-    return ("pass", "前瞻支持（下一版可採用）") if good else ("fail", "前瞻不支持（移出觀察）")
+    # v3.49.1 R-03：「通過」只是初篩，不是勝出；要換模必須進確認軌（RC11：735 日、QS 檢定、Holm、急跌段閘門）
+    return ("pass", "通過初篩（不代表勝出；需進確認軌才可換模）") if good else ("fail", "未通過初篩（移出觀察）")
 
 
 def evaluate(R, res: dict, since: str = SINCE, need: int = NEED_DAYS) -> dict:
@@ -307,6 +325,9 @@ def evaluate(R, res: dict, since: str = SINCE, need: int = NEED_DAYS) -> dict:
     out = {"since": since, "need": need, "asof": str((res.get("protocol") or {}).get("last_date", "")), "rows": [], "errors": []}
     base_cache = {}
     for it in ITEMS:
+        if it.get("wait_since") and str(it["since"]) > out["asof"]:       # v3.49.1：前瞻起點之前不計算（沒有新資料可比）
+            out.setdefault("pending", []).append(it["key"])
+            continue
         for h in it["hz"]:
             hb = (res.get("horizons") or {}).get(h)
             if not hb:

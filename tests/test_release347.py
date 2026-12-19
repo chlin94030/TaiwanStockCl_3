@@ -250,7 +250,7 @@ def test_release_version_and_offline_build_present():
     from pathlib import Path
     from kosto import __version__
     root = Path(__file__).resolve().parents[1]
-    assert __version__ == "3.49.0"                    # 3.49：只改版本號（行動版與離線檔仍是 3.48，未改動）；其餘檢查不變
+    assert __version__ == "3.49.1"                    # 3.49／3.49.1：只改版本號（行動版與離線檔仍是 3.48，未改動）；其餘檢查不變
     html = (root / "KOSTO_348_Offline.html").read_text(encoding="utf-8")
     assert "3.48.0" in html and "/manifest.webmanifest" not in html
     assert not (root / "KOSTO_346_Offline.html").exists() and not (root / "KOSTO_347_Offline.html").exists()

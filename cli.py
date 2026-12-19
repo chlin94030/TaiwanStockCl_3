@@ -229,6 +229,15 @@ def cmd_research(a, cfg):
         res["decide"]["forward"] = compdecide.settle_log(B, res["auto"]["decide_log"])
     except Exception as e:  # noqa: BLE001
         log(f"綜合分決策層略過：{e}")
+    try:                                                              # v3.49.1 決策層修正版（同儕審查 R-08；docs/v3.49.1_protocol.md）
+        from kosto import compdecide
+        old = compdecide.settle_log(B, res["auto"].get("decide_log") or [], compdecide.R3491) or {}
+        stop = {h: bool((o or {}).get("g1_stop")) for h, o in old.items()}
+        res["decide3491"] = compdecide.run(B, res.get("composite"), log=log, rules=compdecide.R3491, g1_stop=stop)
+        res["auto"]["decide_log"] = compdecide.log_decisions(res["auto"].get("decide_log"), res["decide3491"], rules=compdecide.R3491)
+        res["decide3491"]["forward"] = compdecide.settle_log(B, res["auto"]["decide_log"], compdecide.R3491)
+    except Exception as e:  # noqa: BLE001
+        log(f"決策層 3.49.1 略過：{e}")
     try:                                                              # v3.49 RC11 R2′ 影子模型（研究副本，不進正式名單；docs/v3.49_protocol.md）
         from kosto import r349
         res["r349"] = r349.run(B, res, log=log, prev_log=prev.get("r349_log"))
@@ -237,6 +246,13 @@ def cmd_research(a, cfg):
     except Exception as e:  # noqa: BLE001
         log(f"R2′ 影子模型略過：{e}")
     ex = carry_extras(prev_res, res)
+    try:                                                              # v3.49.1 實績驗效閉環：正式封存＋雜湊鏈、停滯、成績榜、燈號、提案（只記錄、只提示）
+        from kosto import __version__ as _ver, loop
+        res["loop"] = loop.daily(B, res, res["auto"], cfg_eff, _ver, log=log)
+        res["auto"]["seals"] = res["loop"].pop("_chain")
+        res["auto"]["registry_seen"] = res["loop"].pop("_registry_seen")
+    except Exception as e:  # noqa: BLE001
+        log(f"實績閉環略過：{e}")
     log("資料狀態：" + res["data_status"]["text"])
     comparison = run_compare(a.compare, res, B, cfg_eff) if a.compare else None
     core_min = (time.time() - t0) / 60

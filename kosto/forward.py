@@ -59,4 +59,25 @@ def summary(B, log: list[dict]) -> pd.DataFrame:
     out["已到期平均超額"] = gm["excess"].mean()
     out["已到期勝率"] = gm["excess"].apply(lambda s: float((s > 0).mean()))
     out["持有中平均超額"] = go["excess"].mean()
+    # v3.49.1 同儕審查 R-09：每天一份名單、持有 H 天 → 相鄰名單高度重疊。另列「不重疊」的已到期份數與平均超額（獨立樣本）
+    ind = independent(B, m[m["matured"]])
+    out["不重疊已到期份數"] = pd.Series({h: len(v) for h, v in ind.items()})
+    out["不重疊平均超額"] = pd.Series({h: float(np.mean(v)) if v else np.nan for h, v in ind.items()})
     return out.reindex([h for h in ("short", "mid", "long") if h in out.index])
+
+
+def independent(B, matured: pd.DataFrame) -> dict:
+    """已到期紀錄中，持有期互不重疊的子集合（由最早一筆開始，下一筆的進場日至少在上一筆出場日之後）的超額報酬。"""
+    out = {}
+    if matured is None or matured.empty:
+        return out
+    days = B.days
+    for h, g in matured.groupby("h"):
+        last, vals = -10**9, []
+        for _, x in g.sort_values("date").iterrows():
+            t = int(days.searchsorted(pd.Timestamp(x["date"])))
+            if t >= last + int(x.get("days", 20)) + 1:
+                vals.append(float(x["excess"]))
+                last = t
+        out[h] = vals
+    return out

@@ -10,6 +10,11 @@ R2′（中線 20 日）：
   穩健 t_lowidio_rc11、t_lowbeta_rc11 ｜ 籌碼 c_foreign20s、c_trust20s、c_inst60（對動能做連續分段殘差）
   核心四族 90%：(1−g)×等權 ＋ g×正 IC-IR 比例，g＝0.5·S/(S+U)；單族 ≤35%、動能＋營收 ≤55%；籌碼 10%。
   前 8 名、名次權重 1.5→0.5、續抱至名次跌出 16；四批、每批 20 日輪動一次。
+
+v3.49.1 勘誤 E1（同儕審查 R-05／R-06／R-07／R-10；前瞻起算日 2026-12-21 之前修正，spec = r2p-rc11-e1）：
+  同分先比動能族分數再比代號；估值改用 f_bp_rc11（負淨值排最後）；籌碼有效家數 < 150 時分段迴歸降為線性殘差；
+  資料契約加「覆蓋率比前 20 期中位數驟降 > 5pp」「上市／上櫃分開檢查」「前一期有值、本期突然缺值 > 1%」。
+  正常 500 檔母池下，分段迴歸、權重公式與名單規則都和 RC11 相同。
 """
 from __future__ import annotations
 
@@ -20,23 +25,27 @@ from datetime import date
 import numpy as np
 import pandas as pd
 
-SPEC = "r2p-rc11"
+SPEC = "r2p-rc11-e1"          # v3.49.1 勘誤 E1（前瞻開始前修正；RC11 定義不變，見 docs/v3.49.1_protocol.md）
+SPEC_BASE = "r2p-rc11"
 FAMILIES = {
     "mom": ("動能", ("t_mom120x20", "t_high252")),
     "rev": ("營收", ("f_rev_yoy3", "f_rev_accel", "f_rev_rel")),
-    "val": ("估值", ("f_ep", "f_bp")),
+    "val": ("估值", ("f_ep", "f_bp_rc11")),         # E1：f_bp_rc11＝負淨值排最後（R-06）
     "risk": ("穩健", ("t_lowidio_rc11", "t_lowbeta_rc11")),
     "chip": ("籌碼", ("c_foreign20s", "c_trust20s", "c_inst60")),
 }
 CORE = ("mom", "rev", "val", "risk")
 FAM_ZH = {k: v[0] for k, v in FAMILIES.items()}
 REQUIRED = tuple(f for _, fs in FAMILIES.values() for f in fs)
-VALUATION = ("f_ep", "f_bp")
+VALUATION = ("f_ep", "f_bp_rc11")
 DEFAULTS = {"eb_k0": 10, "core_weight": 0.90, "chip_weight": 0.10, "family_cap": 0.35, "trend_cap": 0.55,
             "min_months": 36, "min_sections": 104, "min_section_n": 30, "nw_lag": 3, "n_pick": 8, "n_hold": 16,
             "pool_rule": "BLEND", "pool_size": 500, "knots": [0.2, 0.4, 0.6, 0.8], "reserve": 0.005,
             "stress_mult": 1.25, "model_mdd": 0.417, "etf_mdd": 0.34, "alarm_c": 2.392,
-            "crit": {"first": 3.621, "second": 3.196, "third": 2.527}, "forward_from": "2026-12-21"}
+            "crit": {"first": 3.621, "second": 3.196, "third": 2.527}, "forward_from": "2026-12-21",
+            # v3.49.1 E1（同儕審查）：小母池降階、覆蓋率驟降、突發缺值；L 增加 50%（容納 K4 時需明確選擇）
+            "spline_min_n": 150, "cov_drop": 0.05, "sudden_missing": 0.01, "board_min_n": 30,
+            "l_choices": [0.10, 0.20, 0.30, 0.40, 0.50]}
 H_MID = 20
 COST_RT = 2 * (0.001425 * 0.6 + 0.001) + 0.003          # 來回成本 0.671%（含滑價）
 
@@ -113,17 +122,25 @@ def eb_industry(pct_univ: np.ndarray, sectors, mask: np.ndarray, k0: float = 10)
     return out
 
 
-def chip_spline(chip: np.ndarray, mom: np.ndarray, valid: np.ndarray, knots=(0.2, 0.4, 0.6, 0.8)) -> tuple[np.ndarray, dict]:
-    """籌碼對動能做連續分段線性迴歸（轉折點＝有效集合內動能的分位數），殘差在有效集合內排百分位；無效者 0.5。"""
+def chip_spline(chip: np.ndarray, mom: np.ndarray, valid: np.ndarray, knots=(0.2, 0.4, 0.6, 0.8),
+                min_n: int = 150) -> tuple[np.ndarray, dict]:
+    """籌碼對動能做連續分段線性迴歸（轉折點＝有效集合內動能的分位數），殘差在有效集合內排百分位；無效者 0.5。
+    E1（R-10）：有效家數 < min_n（預設 150，每段平均約 30 檔）時改用線性殘差，避免 6 個參數配適小樣本；< 12 全部 0.5。"""
     chip, mom, valid = np.asarray(chip, float), np.asarray(mom, float), np.asarray(valid, bool)
     v = valid & np.isfinite(chip) & np.isfinite(mom)
     out = np.full(chip.shape, 0.5)
     diag = {"n": int(v.sum())}
     if v.sum() < 12:
-        return out, {**diag, "note": "有效家數不足，全部 0.5"}
+        return out, {**diag, "mode": "none", "note": "有效家數不足，全部 0.5"}
     m = mom[v]
-    q = np.quantile(m, knots)
-    X = np.column_stack([np.ones(len(m)), m] + [np.maximum(m - k, 0) for k in q])
+    if v.sum() < int(min_n):
+        X = np.column_stack([np.ones(len(m)), m])
+        diag["mode"] = "linear"
+        diag["note"] = f"有效家數 {int(v.sum())} < {int(min_n)}：分段迴歸降為線性殘差"
+    else:
+        q = np.quantile(m, knots)
+        X = np.column_stack([np.ones(len(m)), m] + [np.maximum(m - k, 0) for k in q])
+        diag["mode"] = "spline"
     beta, *_ = np.linalg.lstsq(X, chip[v], rcond=None)
     res = chip[v] - X @ beta
     out[v] = rowpct(res, np.ones(len(res), bool))
@@ -156,7 +173,7 @@ def family_row(B, i: int, el: np.ndarray, p: dict | None = None) -> tuple[dict, 
         ok[k] = good
         fam[k] = raw if k == "chip" else rowpct(raw, good)
     cv = ok["chip"] & ok["mom"]
-    fam["chip"], diag["chip"] = chip_spline(fam["chip"], fam["mom"], cv, p["knots"])
+    fam["chip"], diag["chip"] = chip_spline(fam["chip"], fam["mom"], cv, p["knots"], int(p.get("spline_min_n", 150)))
     fam["chip"] = np.where(el, fam["chip"], np.nan)
     return fam, {"ok": ok, **diag}
 
@@ -251,6 +268,31 @@ def section_ic(B, fams: dict, els: np.ndarray, p: dict | None = None) -> np.ndar
     return out
 
 
+def ic_monthly(B, fams: dict, els: np.ndarray, ic_all: np.ndarray, p: dict | None = None, n: int = 12) -> list:
+    """v3.49.1 快軌監控（同儕審查第四節）：最近 n 個「不重疊」的已到期截面（每 4 個訊號日取 1，約每月一次）
+    的四族 IC、總分 IC（四族等權＋籌碼，與權重無關）與 Q5−Q1。只用來提示，不參與估權。"""
+    p = p or params(B)
+    sp = np.asarray(B.sig_pos, int)
+    fwd = np.asarray(B.a["FWD"][1], float)
+    done = [k for k in range(len(sp)) if sp[k] + H_MID + 1 <= sp[-1]]
+    pick = sorted(done[::-1][::4][:n])
+    out = []
+    d = pd.DatetimeIndex(B.sig_dates)
+    for k in pick:
+        tot = sum((p["core_weight"] / 4 if f in CORE else p["chip_weight"]) * np.where(np.isfinite(fams[f][k]), fams[f][k], 0.5)
+                  for f in FAMILIES)
+        m = els[k] & np.isfinite(fwd[k]) & np.isfinite(fams["mom"][k])
+        ic = spearman(tot, fwd[k], m, p["min_section_n"])
+        q = None
+        if m.sum() >= 50:
+            s_, y = tot[m], fwd[k][m]
+            lo, hi = np.quantile(s_, [0.2, 0.8])
+            q = float(y[s_ >= hi].mean() - y[s_ <= lo].mean())
+        out.append({"date": str(d[k].date()), "ic": None if not np.isfinite(ic) else float(ic), "q51": q,
+                    **{f: (None if not np.isfinite(ic_all[k, j]) else float(ic_all[k, j])) for j, f in enumerate(CORE)}})
+    return out
+
+
 def estimate_weights(B, r: int, ic_all: np.ndarray, p: dict | None = None) -> dict:
     """以訊號日 r「當時」可知的資料估權重：只用 20 日報酬窗在 r 之前已結束的截面（擴張視窗）。"""
     p = p or params(B)
@@ -287,13 +329,24 @@ def estimate_weights(B, r: int, ic_all: np.ndarray, p: dict | None = None) -> di
 
 
 # ================================================================== 資料契約（失效即停）
+def _coverage(B, i: int, el: np.ndarray) -> dict:
+    """訊號日 i 在母池 el 內的籌碼覆蓋率（三個籌碼因子平均）與低 β 覆蓋率。"""
+    if not np.asarray(el, bool).any():
+        return {"chip": 0.0, "beta": 0.0}
+    chip = float(np.mean([float(np.isfinite(upct(B, i, f))[el].mean()) for f in FAMILIES["chip"][1]]))
+    beta = float(np.isfinite(upct(B, i, "t_lowbeta_rc11"))[el].mean())
+    return {"chip": chip, "beta": beta}
+
+
 def contract(B, i: int, el: np.ndarray, p: dict | None = None) -> list[dict]:
-    """回傳檢查清單：{name, ok, text}。任一 ok=False → 當天不發新名單。"""
+    """回傳檢查清單：{name, ok, text}。任一 ok=False → 當天不發新名單。
+    E1（同儕審查 R-07）：籌碼與 0050 覆蓋率除了絕對門檻 50%，還要不低於前 20 期中位數 5 個百分點以上；
+    上市、上櫃分開檢查（避免單一市場斷線被整體平均稀釋）；前一期有值、本期突然缺值的比例 ≤ 1%。"""
     p = p or params(B)
     out = []
     missing = [f for f in REQUIRED if f not in B.factors]
     out.append({"name": "必要因子", "ok": not missing,
-                "text": "R2′ 需要的 12 個因子都在資料包內" if not missing else "缺少：" + "、".join(missing) + "（等下一次 GitHub 資料包重建）"})
+                "text": f"R2′ 需要的 {len(REQUIRED)} 個因子都在資料包內" if not missing else "缺少：" + "、".join(missing) + "（等下一次 GitHub 資料包重建）"})
     if missing:
         return out
     tr = np.asarray(B.a["TRADE"], bool).sum(axis=1).astype(float)
@@ -301,10 +354,11 @@ def contract(B, i: int, el: np.ndarray, p: dict | None = None) -> list[dict]:
     okc = abs(tr[i] - base) <= 0.03 * max(base, 1)
     out.append({"name": "家數區間", "ok": bool(okc), "text": f"有成交家數 {int(tr[i])}（前 20 期中位數 {int(base)}，容許 ±3%）"})
     U = B.a["U"]
+    els = {k: eligible_row(B, k, p) for k in range(max(0, i - 60), i + 1)}
     bad = []
     for f in REQUIRED:
         j = list(B.factors).index(f)
-        miss = lambda k: float((np.asarray(U[k, :, j]) == 0)[eligible_row(B, k, p)].mean()) if eligible_row(B, k, p).any() else 1.0  # noqa: E731
+        miss = lambda k: float((np.asarray(U[k, :, j]) == 0)[els[k]].mean()) if els[k].any() else 1.0  # noqa: E731
         now = miss(i)
         hist = [miss(k) for k in range(max(0, i - 60), i)]
         lim = (float(np.quantile(hist, 0.99)) if hist else 0.0) + 0.01
@@ -312,10 +366,40 @@ def contract(B, i: int, el: np.ndarray, p: dict | None = None) -> list[dict]:
             bad.append(f"{f} {now:.0%}（上限 {lim:.0%}）")
     out.append({"name": "缺值率", "ok": not bad, "text": "各因子缺值率都在前 60 期 99 百分位內（容許 1 個百分點）" if not bad
                 else "缺值率異常：" + "、".join(bad)})
-    chip_cov = np.mean([float((upct(B, i, f)[el] >= 0).mean()) if el.any() else 0.0 for f in FAMILIES["chip"][1]])
-    out.append({"name": "籌碼資料源", "ok": bool(chip_cov >= 0.5), "text": f"籌碼因子覆蓋率 {chip_cov:.0%}（低於 50% 視為資料源中斷）"})
-    beta_cov = float(np.isfinite(upct(B, i, "t_lowbeta_rc11"))[el].mean()) if el.any() else 0.0
-    out.append({"name": "0050 報酬", "ok": beta_cov >= 0.5, "text": f"低 β 覆蓋率 {beta_cov:.0%}（低於 50% 視為 0050 報酬缺漏）"})
+    # E1：突發缺值（前一期有值、本期缺值）
+    if i >= 1:
+        both = els[i] & els[i - 1]
+        jumps = []
+        for f in REQUIRED:
+            j = list(B.factors).index(f)
+            was, now_ = np.asarray(U[i - 1, :, j]) > 0, np.asarray(U[i, :, j]) > 0
+            r = float((was & ~now_)[both].sum() / max(int((was & both).sum()), 1))
+            if r > float(p.get("sudden_missing", 0.01)):
+                jumps.append(f"{f} {r:.1%}")
+        out.append({"name": "突發缺值", "ok": not jumps,
+                    "text": f"前一期有值、本期缺值的比例都在 {float(p.get('sudden_missing', 0.01)):.0%} 以內" if not jumps
+                    else "突然缺值：" + "、".join(jumps) + "（可能是資料源改版或中斷）"})
+    cov_now = _coverage(B, i, el)
+    hist_cov = [_coverage(B, k, els[k]) for k in range(max(0, i - 20), i)]
+    drop = float(p.get("cov_drop", 0.05))
+    for key, name, zh in (("chip", "籌碼資料源", "籌碼因子覆蓋率"), ("beta", "0050 報酬", "低 β 覆蓋率")):
+        med = float(np.median([h[key] for h in hist_cov])) if hist_cov else cov_now[key]
+        ok = cov_now[key] >= 0.5 and cov_now[key] >= med - drop - 1e-12
+        out.append({"name": name, "ok": bool(ok),
+                    "text": f"{zh} {cov_now[key]:.0%}（前 20 期中位數 {med:.0%}；低於 50% 或驟降超過 {drop:.0%} 視為資料源中斷）"})
+    boards = list((B.meta or {}).get("boards") or [])
+    if len(boards) == len(B.tickers):
+        bd = np.asarray([str(x or "") for x in boards], object)
+        groups = [g for g in pd.unique(bd[el]) if g and int((el & (bd == g)).sum()) >= int(p.get("board_min_n", 30))]
+        if len(groups) >= 2:
+            weak = []
+            for g in groups:
+                m = el & (bd == g)
+                c = _coverage(B, i, m)
+                if c["chip"] < 0.5 or c["beta"] < 0.5:
+                    weak.append(f"{g}（籌碼 {c['chip']:.0%}、低 β {c['beta']:.0%}）")
+            out.append({"name": "上市上櫃分開", "ok": not weak,
+                        "text": "、".join(groups) + " 各自的覆蓋率都 ≥ 50%" if not weak else "單一市場資料偏少：" + "、".join(weak)})
     out.append({"name": "母池", "ok": int(el.sum()) >= 2 * int(p["n_hold"]), "text": f"母池 {int(el.sum())} 檔"})
     return out
 
@@ -326,11 +410,14 @@ def rank_weights(n: int) -> np.ndarray:
     return w / w.sum()
 
 
-def select(score: np.ndarray, tickers, prev_hold: list | None = None, n_pick: int = 8, n_hold: int = 16) -> list[dict]:
-    """前 n_pick 名；同批上一期持股名次 ≤ n_hold 者續抱；同分依代碼。名次權重 1.5→0.5。"""
+def select(score: np.ndarray, tickers, prev_hold: list | None = None, n_pick: int = 8, n_hold: int = 16,
+           mom: np.ndarray | None = None) -> list[dict]:
+    """前 n_pick 名；同批上一期持股名次 ≤ n_hold 者續抱。名次權重 1.5→0.5。
+    同分：E1（R-05）依 RC11 4.5 先比動能族分數（高者在前），再比代號；沒給動能分數時只比代號（3.49.0 行為）。"""
     tk = np.asarray(tickers, object)
     s = np.asarray(score, float)
-    order = sorted([j for j in range(len(s)) if np.isfinite(s[j])], key=lambda j: (-s[j], str(tk[j])))
+    mm = np.zeros(len(s)) if mom is None else np.where(np.isfinite(np.asarray(mom, float)), np.asarray(mom, float), -1.0)
+    order = sorted([j for j in range(len(s)) if np.isfinite(s[j])], key=lambda j: (-s[j], -mm[j], str(tk[j])))
     rank = {j: r + 1 for r, j in enumerate(order)}
     keep = []
     for t in prev_hold or []:
@@ -373,6 +460,7 @@ def run(B, res: dict | None = None, log=None, prev_log: list | None = None, cfg:
         for k in FAMILIES:
             fams[k][k_] = fr[k]
     ic_all = section_ic(B, fams, els, p)
+    out["ic_monthly"] = ic_monthly(B, fams, els, ic_all, p)
     hist = [estimate_weights(B, r, ic_all, p) for r in reestimation_rows(B) if r <= i]
     if not hist:
         hist = [estimate_weights(B, i, ic_all, p)]
@@ -393,7 +481,7 @@ def run(B, res: dict | None = None, log=None, prev_log: list | None = None, cfg:
         if e.get("batch") == batch and e.get("spec") == SPEC and e.get("date") < out["asof"]:
             prev_hold = [x["ticker"] for x in e.get("picks", [])]
             break
-    picks = select(s, B.tickers, prev_hold, int(p["n_pick"]), int(p["n_hold"]))
+    picks = select(s, B.tickers, prev_hold, int(p["n_pick"]), int(p["n_hold"]), mom=fam["mom"])
     names = (B.meta or {}).get("names") or [""] * len(B.tickers)
     order = np.argsort(-np.where(np.isfinite(s), s, -1))[:30]
     out["table"] = [{"ticker": str(B.tickers[j]), "name": str(names[j]), "score": float(s[j]), "rank": r + 1,
@@ -485,6 +573,84 @@ def batch_cost(capital: float, exposure: float, n: int = 8, batches: int = 4, mi
     amt = bt * rank_weights(n)
     fees = 2 * np.maximum(min_fee, amt * fee)
     return {"batch": bt, "fee": float(fees.sum()), "rate": float((fees.sum() + (tax + 2 * slip) * bt) / bt)}
+
+
+# ================================================================== v3.49.1 同儕審查 R-02／R-04／R-11：同一個帳戶引擎
+MODEL_KEYS = ("short", "mid", "long")
+MIX_ZH = {"short": "短線模型", "mid": "中線模型", "long": "長線模型", "0050": "含息 0050", "TSMC": "台積電", "cash": "現金"}
+
+
+def mix_stress(mix: dict, mdd: dict, mult: float = 1.25) -> float:
+    """配置的同步壓力跌幅＝Σ 比重 × 1.25 × 各自歷史最大回撤（現金 0）。mdd 缺的資產視為無法估計 → NaN。"""
+    tot = 0.0
+    for k, w in (mix or {}).items():
+        if k == "cash" or not w:
+            continue
+        if k not in mdd or mdd[k] is None or not np.isfinite(float(mdd[k])):
+            return float("nan")
+        tot += float(w) * stress_of(float(mdd[k]), mult)
+    return float(tot)
+
+
+def required_L(mix: dict, mdd: dict, reserve: float = 0.005, mult: float = 1.25) -> float:
+    """要容納這個配置（未回撤時），可承受回撤 L 至少要多少。"""
+    return mix_stress(mix, mdd, mult) + float(reserve)
+
+
+def fit_mix_to_L(mix: dict, L: float, mdd: dict, d: float = 0.0, reserve: float = 0.005, mult: float = 1.25) -> dict:
+    """R-02：推薦組合（例如 K4）與帳戶壓力預算合成一套規則。
+    先保留非模型資產（0050、台積電），模型部位依剩餘預算等比例下修；非模型資產本身就超過預算時，全部等比例下修。差額放現金。"""
+    mix = {k: float(v) for k, v in (mix or {}).items() if v}
+    budget = remaining_buffer(L, d) - float(reserve)
+    s_m = sum(w * stress_of(mdd[k], mult) for k, w in mix.items() if k in MODEL_KEYS)
+    s_o = sum(w * stress_of(mdd[k], mult) for k, w in mix.items() if k not in MODEL_KEYS and k != "cash")
+    before = s_m + s_o
+    if budget <= 0:
+        fm = fo = 0.0
+    elif before <= budget + 1e-12:
+        fm = fo = 1.0
+    elif s_o <= budget:
+        fm, fo = (budget - s_o) / s_m if s_m > 0 else 1.0, 1.0
+    else:
+        fm = fo = budget / before
+    new = {k: (w * (fm if k in MODEL_KEYS else fo) if k != "cash" else w) for k, w in mix.items()}
+    new["cash"] = max(0.0, 1.0 - sum(v for k, v in new.items() if k != "cash"))
+    after = sum(w * stress_of(mdd[k], mult) for k, w in new.items() if k != "cash")
+    return {"mix": new, "conflict": bool(before > budget + 1e-12), "budget": float(budget), "stress_before": float(before),
+            "stress_after": float(after), "needed_L": float(before + reserve), "scale_model": float(fm), "scale_other": float(fo)}
+
+
+def forced_sell_path(L: float, held: float, model_mdd: float = 0.417, reserve: float = 0.005, mult: float = 1.25,
+                     drops=(0.10, 0.20, 0.30, 0.40), others: list | None = None) -> list[dict]:
+    """R-11：回撤預算的「順週期」性質（CPPI）。模型下跌時帳戶回撤加深、上限下降；若要守住上限，必須在低點賣出。
+    假設其他資產與現金不變；只用來事先看清楚「跌多少要賣多少」，不是下單指令。"""
+    rows = []
+    for x in drops:
+        acct = 1.0 - float(held) * float(x)
+        d = 1.0 - acct
+        nat = float(held) * (1 - float(x)) / acct
+        a = account_cap(L, d, model_mdd, reserve, others, mult)
+        rows.append({"drop": float(x), "acct_dd": float(d), "natural": float(nat), "cap": a["cap"], "sell": float(max(0.0, nat - a["cap"]))})
+    return rows
+
+
+def capital_no_min_fee(batches: int, n: int = 8, min_fee: float = 20, fee: float = 0.001425 * 0.6, exposure: float = 1.0) -> float:
+    """R-04：要讓名次權重最小的一檔也不碰到最低手續費，模型部位（滿倉）需要的總資金。"""
+    return float(min_fee) / float(fee) / float(rank_weights(n).min()) * int(batches) / max(float(exposure), 1e-9)
+
+
+def effective_cost(capital: float, exposure: float = 1.0, batches_list=(1, 4, 12), n: int = 8, min_fee: float = 20,
+                   fee: float = 0.001425 * 0.6, tax: float = 0.003, slip: float = 0.001) -> list[dict]:
+    """R-04：依實際資金與批數計的來回成本（每檔各買賣一次、最低手續費）。回測假設的名目成本約 0.671%。"""
+    nominal = 2 * (fee + slip) + tax
+    rows = []
+    for b in batches_list:
+        bc = batch_cost(capital, exposure, n, b, min_fee, fee, tax, slip)
+        amt = bc["batch"] * rank_weights(n)
+        rows.append({"batches": int(b), "batch": bc["batch"], "smallest": float(amt.min()) if len(amt) else 0.0,
+                     "hits": int((amt * fee < min_fee).sum()), "rate": bc["rate"], "extra": float(bc["rate"] - nominal),
+                     "need": capital_no_min_fee(b, n, min_fee, fee, exposure)})
+    return rows
 
 
 # ================================================================== 落後警戒線（自我標準化，試行）

@@ -12,7 +12,8 @@ def obs():
 def test_baseline_scope_344(obs):
     # v3.44 control only. Version or retire this guard if the registry changes.
     # v3.49：註冊表多 4 個 R2′ 專用因子（direction 0、inactive，不進綜合分與正式模型）→ 68 + 4；下一行的族計數不變。
-    assert obs['registry_n']==68+4
+    # v3.49.1：再多 1 個 R2′ 專用 f_bp_rc11（負淨值排最後；direction 0、inactive）→ 68 + 5。
+    assert obs['registry_n']==68+5
     assert [sum(d.values()) for d in obs['families'].values()]==[26,54,47]
 
 def test_no_immature_labels_in_model_selection(obs):

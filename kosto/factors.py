@@ -774,3 +774,13 @@ def _t_lowidio_rc11(c):
     b = cxy / cxx.where(cxx > 1e-12)
     rss = (cyy - b * cxy).clip(lower=0)
     return -np.sqrt(rss / (n - 2))
+
+
+# ================================================================== v3.49.1 同儕審查 R-06：負淨值排最後（R2′ 專用）
+# 原 f_bp 把「股價淨值比 ≤ 0（負淨值）」與「沒有資料」都記成缺值；R2′ 規格要求負淨值在估值族排最後。
+# 這裡另立 R2′ 專用版本（direction 0、列在 inactive_factors）：正式模型 B0 的 f_bp 完全不變。
+# 限制：若官方資料把負淨值公司的淨值比直接留空，仍無法與缺值區分（P1 以財報淨值欄位補）。
+@factor("f_bp_rc11", "F", 0, ("mid", "long"), "淨值股價比(負淨值排最後；R2′ 專用)")
+def _f_bp_rc11(c):
+    pb = c.P["pb"].astype(float)
+    return (1 / pb.where(pb > 0)).where(~(pb <= 0), -1.0)

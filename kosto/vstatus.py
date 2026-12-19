@@ -35,7 +35,9 @@ def status(last_date, expected, fwd: pd.DataFrame | None = None, wins: dict | No
         r = fwd.loc["mid"]
         fw = {"n": int(r.get("筆數", 0)), "matured": int(r.get("已到期", 0)), "ret": _f(r.get("平均報酬")), "bench": _f(r.get("0050同期")),
               "excess": _f(r.get("平均超額")), "win": _f(r.get("勝過0050比例")), "since": live_since or "",
-              "m_excess": _f(r.get("已到期平均超額")), "m_win": _f(r.get("已到期勝率")), "o_excess": _f(r.get("持有中平均超額"))}
+              "m_excess": _f(r.get("已到期平均超額")), "m_win": _f(r.get("已到期勝率")), "o_excess": _f(r.get("持有中平均超額")),
+              "ind_n": int(r.get("不重疊已到期份數") or 0) if pd.notna(r.get("不重疊已到期份數", np.nan)) else None,
+              "ind_excess": _f(r.get("不重疊平均超額", np.nan))}
     fw["days"] = fwd_days
     rc = {}
     if wins:
@@ -60,6 +62,10 @@ def status(last_date, expected, fwd: pd.DataFrame | None = None, wins: dict | No
             lines.append(f"{'📈' if lead else '📉'} 前瞻紀錄（中線，{fw.get('since') or '上線'}起、真的公布過的名單）：已到期 {fw['matured']} 份平均超額 "
                          f"{me:+.1%}、勝過 0050 {fw['m_win']:.0%}" + (f"；持有中 {fw['n'] - fw['matured']} 份（市價）{oe:+.1%}" if np.isfinite(oe) else "")
                          + prog)
+            if fw.get("ind_n") is not None:                         # v3.49.1 同儕審查 R-09：每天一份、持有 20 天 → 名單互相重疊
+                ie = fw.get("ind_excess")
+                lines.append(f"　其中持有期互不重疊的獨立批次只有 {fw['ind_n']} 份" + (f"（平均超額 {ie:+.1%}）" if ie is not None and np.isfinite(ie) else "")
+                             + "：已到期份數多半是重疊的同一段行情，不是獨立證據")
         elif np.isfinite(fw.get("excess", np.nan)):
             lead = fw["excess"] > 0
             lines.append(f"{'📈' if lead else '📉'} 前瞻紀錄（中線，{fw.get('since') or '上線'}起）：{fw['n']} 份都還在持有中，以市價計平均超額 "

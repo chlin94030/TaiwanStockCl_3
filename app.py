@@ -1071,6 +1071,16 @@ def header_html(world: bool = True) -> str:
         st_html = (f"<a href='{url}' target='_blank' rel='noopener' title='{ui.esc(tip)}' style='text-decoration:none'>"
                    f"{st_html}</a>")
     html.append(f"<span class='kq-item'>研究資料日<b>{B.sig_dates[-1]:%m/%d}</b></span><span class='kq-small'>{st_html}</span>")
+    try:                                                                  # v3.49.1：正式封存停滯 → 頂端提示（點進實績閉環）
+        _chain = ((RES or {}).get("auto") or {}).get("seals") or []
+        if _chain:
+            from kosto import loop as _LP
+            _stl = _LP.stale_status(_chain, now)
+            if _stl["stale"]:
+                html.append(f"<a href='./lab?tab=loop' target='_self' style='text-decoration:none'><span class='kq-pill' style='background:#be185d;color:#fff'>"
+                            f"⚠ 資料停滯：{ui.esc(_stl['expected'])} 尚無正式封存</span></a>")
+    except Exception:  # noqa: BLE001
+        pass
     if world:
         snap = world_snapshot()
         ti = tx_item("kq-item kq-hide-m")                               # v3.38 台指期（日盤／夜盤）
@@ -5677,7 +5687,7 @@ def v312_html() -> str:
                         ui.esc(it["why"])] for it in wt.ITEMS], left=(0, 3))
         h += "<div class='kq-muted'>下一次每日研究（v3.12 起）開始計算。</div>"
     h += ("<div class='kq-muted'>判定規則（預先寫好）：報酬型＝" + ui.esc(wt.RULE["return"]) + "；平衡型＝" + ui.esc(wt.RULE["balanced"])
-          + "。「前瞻支持」才在下一版正式採用；「前瞻不支持」就移出觀察、不再重測。</div>")
+          + "。v3.49.1 起「通過初篩」只代表沒有明顯變差、可送進確認軌（RC11：735 日、QS 檢定、Holm、急跌段閘門），不能單獨作為換模理由；「未通過初篩」就移出觀察。</div>")
     return h
 
 
@@ -7972,10 +7982,14 @@ def page_validate():
 def page_lab():
     header()
     st.markdown(ui.section("研究室", "模型回測、母池測試、因子與完整報告（進階）"), unsafe_allow_html=True)
-    names_lab = ["🤖 自動研究結果", "⚡ 自行試驗（選用）", "🧪 母池測試", "📊 因子", "⚖️ 新舊比較", "📥 報告/系統", "🧬 3.49 R2′（研究副本）"]
-    tabs = st.tabs(names_lab, default=names_lab[-1] if st.query_params.get("tab", "") == "r349" else None)   # v3.49：?tab=r349 直接開
+    names_lab = ["🤖 自動研究結果", "⚡ 自行試驗（選用）", "🧪 母池測試", "📊 因子", "⚖️ 新舊比較", "📥 報告/系統", "🧬 3.49 R2′（研究副本）",
+                 "🔁 實績閉環"]
+    jump = {"r349": names_lab[6], "loop": names_lab[7]}                 # v3.49：?tab=r349；v3.49.1：?tab=loop 直接開
+    tabs = st.tabs(names_lab, default=jump.get(st.query_params.get("tab", "")))
     with tabs[6]:
         safe_block("3.49 R2′ 研究副本", lab_r349_tab)
+    with tabs[7]:
+        safe_block("3.49.1 實績閉環", lab_loop_tab)
     with tabs[0]:
         auto_research_tab()
     with tabs[1]:
@@ -9706,6 +9720,18 @@ def checkup_section():
                 + ui.kpi(f"近 1 年：{tn}一檔", ui.pct(g(ts_w, "1y"), 1), f"最大回撤 {ui.pct(g(ts_w, '1y', 'mdd'), 1)}", "#e5484d")
                 + ui.kpi("推薦組合（規則選出）", f"{pick['key']}", ui.esc(pick["zh"]), "#16a35f" if pick.get("passed") else "#8a94a6")
                 + "</div>", unsafe_allow_html=True)
+    try:                                                                  # v3.49.1 同儕審查 R-02：推薦組合需要的可承受回撤
+        from kosto import r349 as _R2
+        _p, _ctx = _R2.params(B), account_ctx()
+        _mdd = {"mid": _p["model_mdd"], "short": _p["model_mdd"], "long": _p["model_mdd"], "0050": _p["etf_mdd"], "TSMC": _p["etf_mdd"]}
+        _mdd.update({k: v for k, v in (_ctx.get("mdd") or {}).items() if k in ("long", "short", "TSMC") and v is not None})   # 中線、0050 用設定檔值
+        need = _R2.required_L(pick.get("weights") or {}, _mdd, _p["reserve"], _p["stress_mult"])
+        if ui.ok(need):
+            (st.warning if need > 0.40 + 1e-9 else st.caption)(
+                f"推薦組合 {pick['key']} 的同步壓力跌幅約 {100 * (need - _p['reserve']):.1f}%：要容納它，可承受回撤 L 至少 {100 * need:.1f}%。"
+                "L 較低時，請到「研究室 → 🧬 3.49 R2′ → 帳戶壓力預算」或「我有 X 元怎麼買」選 L，依同一套規則下修（差額放現金）。")
+    except Exception:  # noqa: BLE001
+        pass
     # 結論
     lines = []
     if ui.ok(a1.get("total")) and ui.ok(a1.get("anchor_share")):
@@ -9820,6 +9846,31 @@ def money_section():
     disc = c3.number_input("手續費折扣", min_value=0.1, max_value=1.0, value=0.6, step=0.05, key="mn_disc", help="例：6 折填 0.6")
     minfee = c4.selectbox("最低手續費", [1, 20], index=0, key="mn_minfee", help="多數券商零股最低 1 元；整股多為 20 元，依你的券商")
     wts = dict(modes[mode] or pick.get("weights") or CK.weights_of(CK.FALLBACK))
+    adj_cash = 0.0
+    try:                                                                  # v3.49.1 同儕審查 R-02：配置與帳戶壓力預算用同一套規則
+        from kosto import r349 as _R2
+        _ctx = account_ctx()
+        _p = _R2.params(B)
+        _mdd = {"mid": _p["model_mdd"], "short": _p["model_mdd"], "long": _p["model_mdd"], "0050": _p["etf_mdd"], "TSMC": _p["etf_mdd"]}
+        _mdd.update({k: v for k, v in (_ctx.get("mdd") or {}).items() if k in ("long", "short", "TSMC") and v is not None})   # 中線、0050 用設定檔值
+        need = _R2.required_L(wts, _mdd, _p["reserve"], _p["stress_mult"])
+        lopt = st.segmented_control("依可承受回撤 L 調整（不調整＝照配置）", ["不調整"] + [f"{100 * x:.0f}%" for x in _p["l_choices"]],
+                                    default="不調整", key="mn_L") or "不調整"
+        msg = f"這個配置的同步壓力跌幅約 {100 * (need - _p['reserve']):.1f}%（各資產 1.25 × 歷史最大回撤加權），需要可承受回撤 L ≥ {100 * need:.1f}%。"
+        if lopt != "不調整":
+            fit = _R2.fit_mix_to_L(wts, float(lopt.rstrip("%")) / 100, _mdd, 0.0, _p["reserve"], _p["stress_mult"])
+            if fit["conflict"]:
+                adj_cash = fit["mix"].get("cash", 0.0)
+                wts = {k: v for k, v in fit["mix"].items() if k != "cash" and v > 0}
+                tot = sum(wts.values()) or 1.0
+                wts = {k: v / tot for k, v in wts.items()}
+                msg += f" 你選 L＝{lopt}：依帳戶壓力預算下修，{100 * adj_cash:.1f}% 留現金，其餘照比例。"
+            else:
+                msg += f" 你選 L＝{lopt}：不衝突。"
+        (st.warning if need > 0.40 + 1e-9 and lopt == "不調整" else st.caption)(msg)
+    except Exception:  # noqa: BLE001
+        adj_cash = 0.0
+    amt = float(amt) * (1 - adj_cash)
     tk, j = CK.anchor(B)
     mix = {"0050": wts.get("0050", 0.0), "TSMC": wts.get("TSMC", 0.0), "stocks": sum(v for k, v in wts.items() if k in HZ)}
     stocks = _picks_for_mix(wts) if mix["stocks"] > 0 else []
@@ -9842,7 +9893,8 @@ def money_section():
                      f"<div class='a'><b>{(r['cost'] if r['shares'] else r['budget']):,.0f} 元</b><small>{sh}"
                      + (f"｜{ui.price(px)}" if ui.ok(px) else "") + (f"｜手續費 {r['fee']:,.0f}" if r["fee"] else "") + "</small></div></div>")
     st.markdown("<div class='kq-mlist'>" + "".join(cards) + "</div>", unsafe_allow_html=True)
-    st.markdown(f"<div class='kq-muted' style='margin-top:6px'>合計手續費約 {pl['fee_total']:,.0f} 元（占 {pl['fee_drag']:.2%}）；剩餘現金 {pl['cash']:,.0f} 元。"
+    st.markdown(f"<div class='kq-muted' style='margin-top:6px'>合計手續費約 {pl['fee_total']:,.0f} 元（占 {pl['fee_drag']:.2%}）；剩餘現金 {pl['cash']:,.0f} 元"
+                + (f"（另有依 L 保留的現金 {amt / max(1 - adj_cash, 1e-9) * adj_cash:,.0f} 元）" if adj_cash > 0 else "") + "。"
                 + (f"金額較小，名次較後的 {('、'.join(pl['dropped']))} 先不買（每檔至少 3,000 元，避免手續費比例太高），比例還給前面的名單股。" if pl["dropped"] else "")
                 + "參考價＝研究資料最後收盤；實際以成交價為準。ETF 參考價抓不到時只顯示金額。</div>", unsafe_allow_html=True)
     cd = checkup_data(BID)
@@ -10792,6 +10844,43 @@ def decide_valid_block(h: str, o: dict, d: dict):
     st.caption("規則在看到結果之前寫好（docs/v3.48_protocol.md）：次日開盤進場、第 H＋1 日開盤出場；跳空 ≥ 3.5%、≤ −9% 或超過追價上限不成交，"
                "保留現金不遞補；出場日開盤跌停保守多扣 10%；成本約 0.67%，另報雙倍成本。通過＝批次 ≥ 12、費後報酬 > 0、保守估計 > 0、"
                "雙倍成本超額 > 0、批次回撤 ≥ −20%、成交率 ≥ 75%。")
+    safe_block("決策層 3.49.1 對照", lambda: decide3491_block(h))
+
+
+@st.cache_data(show_spinner="計算決策層 3.49.1 修正版…", max_entries=2)
+def decide3491_fallback(bid) -> dict:
+    from kosto import compdecide as CD
+    try:
+        if B.meta.get("synthetic") or len(B.tickers) <= 400:
+            return CD.run(B, RES, rules=CD.R3491)
+    except Exception:  # noqa: BLE001
+        pass
+    return {}
+
+
+def decide3491_block(h: str):
+    """v3.49.1 同儕審查 R-08：保守估計改 t 分布＋5 個門檻 Bonferroni、出場跌停改順延、G1 失效停用、雙向跳空對照。"""
+    d = (RES or {}).get("decide3491") or (decide3491_fallback(BID) if "R" in B.a else {})
+    o = (d or {}).get(h) or {}
+    if not o or o.get("error"):
+        return
+    hb, sg = o.get("hold") or {}, o.get("sym_gap") or {}
+    lm = o.get("lcb_mult") or {}
+    rows = [["門檻", f"{o['T']} 分" + ("" if o.get("calibrated") else "（未校準）")],
+            ["保守估計倍數", f"批次 8 時 {lm.get('dev_n8', '–')}、30 時 {lm.get('dev_n30', '–')}（3.48 固定 2.6）"],
+            ["盲測費後超額／保守估計", f"{ui.pct(hb.get('mean'), 2)}／{ui.pct(hb.get('lower'), 2)}（{hb.get('n', 0)} 批）"],
+            ["判定", "通過" if o.get("pass") else "未通過"],
+            ["雙向跳空對照（開盤跌 3.5% 以上也不買）", f"{ui.pct(sg.get('mean'), 2)}（{sg.get('n', 0)} 批；只報告）"],
+            ["G1 風度閘門", ("已採用" if (o.get("g1") or {}).get("adopted") else "未採用") + ("；前瞻效果為負已停用" if (o.get("g1") or {}).get("stopped") else "")]]
+    fw = (d.get("forward") or {}).get(h) or {}
+    if fw:
+        rows.append(["前瞻（2026-12-21 起）", f"{fw.get('records', 0)} 筆、不重疊已到期 {fw.get('n', 0)} 批"])
+    today = o.get("today") or {}
+    rows.append(["今日名單", "、".join(today.get("picks") or []) or "空手"])
+    st.markdown(ui.panel("決策層 3.49.1 修正版（同儕審查；與上方 3.48 並列對照）", ui.table(["項目", "內容"], [[a, ui.esc(b)] for a, b in rows], left=(0, 1))
+                         + "<div class='kq-muted'>修正：保守估計＝平均 − t(1 − 0.5%／5, n − 1) × 標準誤（小樣本尾端＋5 個門檻多重校正）；出場日開盤跌停改為順延到"
+                           "第一個沒跌停的開盤賣出（與正式模型相同），不再假設多扣 10%；G1 採用後前瞻 ≥ 12 批效果為負就停用。docs/v3.49.1_protocol.md</div>"),
+                unsafe_allow_html=True)
 
 
 @st.cache_data(show_spinner=False, max_entries=2)
@@ -11481,7 +11570,33 @@ def lab_r349_tab():
         if st.session_state.get("r349_try") or st.button("在 App 內試算 R2′ 研究名單（約 10～60 秒）", key="r349_btn"):
             st.session_state["r349_try"] = True
             out = r349_fallback(BID, B)
-    r349_page.render(out or {}, bool((RES or {}).get("r349")), r349.params(B))
+    r349_page.render(out or {}, bool((RES or {}).get("r349")), r349.params(B), account_ctx())
+
+
+def account_ctx() -> dict:
+    """v3.49.1 R-02：帳戶壓力預算用的推薦組合與各資產歷史最大回撤（取自「模型全面體檢」；沒有就用設定檔預設）。"""
+    out = {"rec": {}, "mdd": {}}
+    try:
+        cd = checkup_data(BID)
+    except Exception:  # noqa: BLE001
+        cd = {}
+    if cd:
+        pk = cd.get("pick") or {}
+        out["rec"] = {"key": pk.get("key"), "zh": pk.get("zh"), "weights": pk.get("weights") or {}}
+        ser = cd.get("series") or {}
+        name = {"中線模型": "mid", "短線模型": "short", "長線模型": "long", "0050": "0050"}
+        for k, v in ser.items():
+            key = name.get(k) or ("TSMC" if k.endswith("一檔") else None)
+            if key and v is not None and len(v) > 20:
+                x = v.to_numpy(float)
+                out["mdd"][key] = float(-(x / np.maximum.accumulate(x) - 1).min())
+    return out
+
+
+def lab_loop_tab():
+    """研究室 →「🔁 實績閉環」分頁（v3.49.1；不新增頁面）。"""
+    from kosto import loop_page
+    loop_page.render(RES or {}, B)
 
 
 def page_desk():

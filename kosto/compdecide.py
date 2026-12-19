@@ -4,6 +4,13 @@
 合格與名次分開、最多 3 檔或空手、次日開盤成交檢查（跳空或超過追價上限不成交、不遞補）、
 不重疊批次、門檻用保守估計（平均超額 − 2.6 標準誤）選、雙倍成本、成交率、批次回撤、前瞻只收第一次。
 另有預先登錄的候選 G1「風度閘門」（大盤無風就空手），驗證通過才套用。
+
+v3.49.1（同儕審查 R-08，docs/v3.49.1_protocol.md）新增規則組 R3491（策略識別碼 comp-decide-3491，前瞻自 2026-12-21）：
+  * 保守估計改用 t 分布：平均超額 − t(1 − 0.5%／5, n−1) × 標準誤（小樣本尾端＋5 個門檻的 Bonferroni 校正）；
+  * 出場日開盤跌停（≤ −9.5%）不再「再扣 10%」，改為順延到之後第一個沒有跌停的開盤賣出（與正式模型 sell_block 相同）；
+  * G1 風度閘門採用後若前瞻 ≥ 12 批、閘門效果為負 → 自動停用（只會變得更保守）；
+  * 另報「雙向跳空」對照（開盤跌 3.5% 以上也不買），只報告、不參與選擇。
+3.48 規則組（R348，預設）完全不變，前瞻紀錄續存作對照。
 """
 from __future__ import annotations
 
@@ -11,6 +18,7 @@ import hashlib
 import json
 import math
 import warnings
+from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
@@ -26,6 +34,90 @@ FALLBACK_T = 65
 LCB_Z = 2.6
 FORWARD_FROM = "2026-12-16"
 REASONS = ("流動性不足或暫停交易", "股價低於 10 元", "跌破 60 日線", "20 日波動過高", "當日漲跌過大", "超出追價上限", "資料不足")
+
+
+@dataclass(frozen=True)
+class Rules:
+    """決策層規則組。R348＝3.48 原規則（預設，不變）；R3491＝3.49.1 同儕審查修正版。"""
+    policy: str
+    forward_from: str
+    protocol: str
+    lcb: str = "z"                  # "z"：平均 − 2.6 × 標準誤；"t_bonf"：平均 − t(1 − alpha/m, n−1) × 標準誤
+    alpha: float = 0.005
+    m: int = 5
+    exit: str = "penalty"           # "penalty"：出場跌停再扣 10%（乘法）；"defer"：順延到之後第一個沒有跌停的開盤
+    gap_dn: float = GAP_DN
+    g1_stop: bool = False           # G1 採用後前瞻效果為負就停用
+
+
+R348 = Rules("comp-decide-348", FORWARD_FROM, "docs/v3.48_protocol.md")
+R3491 = Rules("comp-decide-3491", "2026-12-21", "docs/v3.49.1_protocol.md", lcb="t_bonf", exit="defer", g1_stop=True)
+DEFER_MAX = 10                       # 順延出場最多看 10 個交易日
+
+
+# ------------------------------------------------------------------ Student t 分位數（不用 scipy：3.47 起的依賴原則）
+def _betacf(a: float, b: float, x: float) -> float:
+    qab, qap, qam = a + b, a + 1, a - 1
+    c, d = 1.0, 1 - qab * x / qap
+    d = 1 / (d if abs(d) > 1e-300 else 1e-300)
+    h = d
+    for m in range(1, 300):
+        m2 = 2 * m
+        aa = m * (b - m) * x / ((qam + m2) * (a + m2))
+        d = 1 + aa * d
+        d = 1 / (d if abs(d) > 1e-300 else 1e-300)
+        c = 1 + aa / c
+        c = c if abs(c) > 1e-300 else 1e-300
+        h *= d * c
+        aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2))
+        d = 1 + aa * d
+        d = 1 / (d if abs(d) > 1e-300 else 1e-300)
+        c = 1 + aa / c
+        c = c if abs(c) > 1e-300 else 1e-300
+        de = d * c
+        h *= de
+        if abs(de - 1) < 1e-14:
+            break
+    return h
+
+
+def _ibeta(a: float, b: float, x: float) -> float:
+    if x <= 0:
+        return 0.0
+    if x >= 1:
+        return 1.0
+    lb = math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b) + a * math.log(x) + b * math.log(1 - x)
+    if x < (a + 1) / (a + b + 2):
+        return math.exp(lb) * _betacf(a, b, x) / a
+    return 1 - math.exp(lb) * _betacf(b, a, 1 - x) / b
+
+
+def t_cdf(t: float, df: float) -> float:
+    x = df / (df + t * t)
+    tail = 0.5 * _ibeta(df / 2, 0.5, x)
+    return 1 - tail if t >= 0 else tail
+
+
+def t_ppf(q: float, df: float) -> float:
+    """Student t 分布的 q 分位數（二分法，誤差 < 1e-10）。"""
+    lo, hi = -1e3, 1e3
+    for _ in range(200):
+        mid = (lo + hi) / 2
+        if t_cdf(mid, df) < q:
+            lo = mid
+        else:
+            hi = mid
+        if hi - lo < 1e-11:
+            break
+    return (lo + hi) / 2
+
+
+def lcb_mult(n: int, rules: "Rules | None" = None) -> float:
+    """保守估計用的倍數：R348 固定 2.6；R3491 為 t(1 − alpha/m, n − 1)。"""
+    r = rules or R348
+    if r.lcb == "z":
+        return LCB_Z
+    return float(t_ppf(1 - r.alpha / r.m, max(int(n) - 1, 1)))
 
 
 # ------------------------------------------------------------------ 價位與合格（全部只用訊號日收盤以前的資料）
@@ -78,8 +170,26 @@ def _open_gap(R: np.ndarray, OC: np.ndarray, d: int) -> np.ndarray:
         return (1 + R[d]) / (1 + OC[d]) - 1
 
 
-def batch(B, i: int, H: int, picks: list, el_row: np.ndarray, fwd: np.ndarray, ceil_ratio: np.ndarray, cost: float) -> dict | None:
+def deferred_exit(R: np.ndarray, OC: np.ndarray, j: int, d0: int, limit: float = EXIT_LIMIT, max_days: int = DEFER_MAX):
+    """R3491：出場日 d0 開盤跌停時，順延到之後第一個開盤沒有跌停的交易日。
+    回傳（從 d0 開盤到實際賣出開盤的倍數, 順延天數, 是否在 max_days 內賣出）；資料尾端不夠時回 None（未到期）。"""
+    v, k = 1.0, d0
+    while True:
+        if k + 1 >= R.shape[0]:
+            return None
+        v *= (1 + np.nan_to_num(OC[k, j])) * (1 + np.nan_to_num(_open_gap(R, OC, k + 1)[j]))
+        k += 1
+        g = _open_gap(R, OC, k)[j]
+        if not (np.isfinite(g) and g <= limit):
+            return v, k - d0, True
+        if k - d0 >= max_days:
+            return v, k - d0, False
+
+
+def batch(B, i: int, H: int, picks: list, el_row: np.ndarray, fwd: np.ndarray, ceil_ratio: np.ndarray, cost: float,
+          rules: "Rules | None" = None) -> dict | None:
     """一個訊號日的結果。ceil_ratio[j]＝追價上限 ÷ 訊號日收盤（同一尺度）。沒到期回 None；沒有名單＝空手。"""
+    r = rules or R348
     R, OC = np.asarray(B.a["R"], float), np.asarray(B.a["OC"], float)
     t = int(B.sig_pos[i])
     base = el_row & np.isfinite(fwd[i])
@@ -88,14 +198,21 @@ def batch(B, i: int, H: int, picks: list, el_row: np.ndarray, fwd: np.ndarray, c
     if not picks:
         return {"empty": True}
     g_in, g_out = _open_gap(R, OC, t + 1), _open_gap(R, OC, t + H + 1)
-    legs, fills = [], 0
+    legs, fills, deferred = [], 0, 0
     for j in picks:
         gap = g_in[j]
-        ok = bool(np.isfinite(gap) and GAP_DN < gap < GAP_UP - 1e-12 and (1 + gap) <= ceil_ratio[j] + 1e-9 and np.isfinite(fwd[i, j]))
+        ok = bool(np.isfinite(gap) and r.gap_dn < gap < GAP_UP - 1e-12 and (1 + gap) <= ceil_ratio[j] + 1e-9 and np.isfinite(fwd[i, j]))
         if ok:
             gross = float(fwd[i, j])
-            if np.isfinite(g_out[j]) and g_out[j] <= EXIT_LIMIT:            # 出場日開盤跌停：保守假設再多虧 10%
-                gross = (1 + gross) * (1 - EXIT_PENALTY) - 1
+            if np.isfinite(g_out[j]) and g_out[j] <= EXIT_LIMIT:
+                if r.exit == "defer":                                      # R3491：順延到第一個沒有跌停的開盤
+                    dx = deferred_exit(R, OC, j, t + H + 1)
+                    if dx is None:
+                        return None
+                    gross = (1 + gross) * dx[0] - 1
+                    deferred += 1
+                else:                                                      # R348：保守假設再多虧 10%（乘法：0.905 × 0.90 − 1）
+                    gross = (1 + gross) * (1 - EXIT_PENALTY) - 1
             legs.append(gross - cost)
             fills += 1
         else:
@@ -103,11 +220,14 @@ def batch(B, i: int, H: int, picks: list, el_row: np.ndarray, fwd: np.ndarray, c
     net = float(np.mean(legs))
     bench = float(np.mean(fwd[i, base]))
     rate = fills / len(picks)
-    return {"empty": False, "net": net, "bench": bench, "diff": net - bench, "stress": net - rate * cost - bench,
-            "fills": fills, "legs": len(picks)}
+    out = {"empty": False, "net": net, "bench": bench, "diff": net - bench, "stress": net - rate * cost - bench,
+           "fills": fills, "legs": len(picks)}
+    if r.exit == "defer":
+        out["deferred"] = deferred
+    return out
 
 
-def summarize(rows: list) -> dict:
+def summarize(rows: list, rules: "Rules | None" = None) -> dict:
     v = [x for x in rows if x is not None and not x["empty"]]
     out = {"n": len(v), "empty": sum(1 for x in rows if x is not None and x["empty"]), "unknown": sum(1 for x in rows if x is None)}
     if not v:
@@ -118,7 +238,7 @@ def summarize(rows: list) -> dict:
     se = d.std(ddof=1) / math.sqrt(len(d)) if len(d) > 1 else float("nan")
     return {**out, "mean": float(d.mean()), "net": float(net.mean()), "win": float((d > 0).mean()),
             "stress": float(np.mean([x["stress"] for x in v])),
-            "lower": float(d.mean() - LCB_Z * se) if len(d) > 1 else None,
+            "lower": float(d.mean() - lcb_mult(len(d), rules) * se) if len(d) > 1 else None,
             "maxdd": float(np.min(nav / np.maximum.accumulate(nav) - 1)),
             "fill": float(sum(x["fills"] for x in v) / sum(x["legs"] for x in v))}
 
@@ -163,7 +283,7 @@ def schedule_rows(cal, H: int) -> tuple[np.ndarray, np.ndarray]:
 
 
 def evaluate(B, S: np.ndarray, safe: np.ndarray, el: np.ndarray, fwd: np.ndarray, ceil_ratio: np.ndarray, rows, T: float, H: int,
-             cost: float, gate: list | None = None, legacy: bool = False) -> dict:
+             cost: float, gate: list | None = None, legacy: bool = False, rules: "Rules | None" = None) -> dict:
     out = []
     for i in rows:
         if legacy:                                       # v3.44 規則：≥ 門檻前 15 檔、沒有合格濾網、不檢查成交
@@ -180,13 +300,15 @@ def evaluate(B, S: np.ndarray, safe: np.ndarray, el: np.ndarray, fwd: np.ndarray
                 out.append({"empty": False, "net": net, "bench": b, "diff": net - b, "stress": net - cost - b, "fills": len(sel), "legs": len(sel)})
             continue
         p = [] if (gate is not None and gate[i] == "無風") else pick(S[i], safe[i], T, B.tickers)
-        out.append(batch(B, int(i), H, p, el[i], fwd, ceil_ratio[i], cost))
-    return summarize(out)
+        out.append(batch(B, int(i), H, p, el[i], fwd, ceil_ratio[i], cost, rules))
+    return summarize(out, rules)
 
 
-def run(B, comp: dict | None = None, horizons=CP.HZ, log=None) -> dict:
-    """三個期間的決策層：門檻、盲測、對照、G1 候選、今日決策。"""
-    out = {"policy": POLICY, "protocol": "docs/v3.48_protocol.md", "forward_from": FORWARD_FROM, "k": K}
+def run(B, comp: dict | None = None, horizons=CP.HZ, log=None, rules: "Rules | None" = None, g1_stop: dict | None = None) -> dict:
+    """三個期間的決策層：門檻、盲測、對照、G1 候選、今日決策。rules 預設 R348（3.48 原規則）。
+    g1_stop：{期間: True}＝G1 前瞻效果為負，今天起不套用（只有 R3491 會傳）。"""
+    r = rules or R348
+    out = {"policy": r.policy, "protocol": r.protocol, "forward_from": r.forward_from, "k": K}
     need = ("U", "FWD", "R", "OC")
     if any(k not in B.a for k in need):
         out["error"] = "資料包缺少計算決策層需要的欄位（" + "、".join(k for k in need if k not in B.a) + "）"
@@ -204,10 +326,10 @@ def run(B, comp: dict | None = None, horizons=CP.HZ, log=None) -> dict:
     out["wind"] = wind[-1] if wind else ""
     for h in horizons:
         try:
-            out[h] = _one(B, h, int(hd[h]), cal, el, safe, why, L, ceil_ratio, cost, wind)
+            out[h] = _one(B, h, int(hd[h]), cal, el, safe, why, L, ceil_ratio, cost, wind, r, bool((g1_stop or {}).get(h)))
             if log:
                 o = out[h]
-                log(f"綜合分決策層 {CP.HZ_ZH[h]}：門檻 {o['T']}{'' if o['calibrated'] else '（未校準）'}、"
+                log(f"綜合分決策層［{r.policy}］{CP.HZ_ZH[h]}：門檻 {o['T']}{'' if o['calibrated'] else '（未校準）'}、"
                     f"盲測 {o['hold']['n']} 批、{'通過' if o['pass'] else '未通過'}；今日 {len(o['today']['picks'])} 檔"
                     f"{'（空手）' if not o['today']['picks'] else ''}；G1 {'採用' if o['g1']['adopted'] else '不採用'}")
         except Exception as e:  # noqa: BLE001
@@ -217,7 +339,8 @@ def run(B, comp: dict | None = None, horizons=CP.HZ, log=None) -> dict:
     return out
 
 
-def _one(B, h, H, cal, el, safe, why, L, ceil_ratio, cost, wind) -> dict:
+def _one(B, h, H, cal, el, safe, why, L, ceil_ratio, cost, wind, rules: "Rules | None" = None, g1_stopped: bool = False) -> dict:
+    r = rules or R348
     sc = _scores(B, h, H, cal, el)
     mode = sc["mode"]
     S = np.round(sc[mode]["S"], 9)
@@ -226,23 +349,26 @@ def _one(B, h, H, cal, el, safe, why, L, ceil_ratio, cost, wind) -> dict:
     dev, hold = schedule_rows(cal, H)
     table = []
     for T in CP.THRESHOLDS:
-        st = evaluate(B, S, safe, el, fwd, ceil_ratio, dev, T, H, cost)
+        st = evaluate(B, S, safe, el, fwd, ceil_ratio, dev, T, H, cost, rules=r)
         table.append({"T": T, **st, "ok": passed(st, 8)})
     ok = [r for r in table if r["ok"]]
     calibrated = bool(ok)
     T = max(ok, key=lambda r: (r["lower"], r["n"]))["T"] if ok else FALLBACK_T
-    blind = evaluate(B, S, safe, el, fwd, ceil_ratio, hold, T, H, cost)
+    blind = evaluate(B, S, safe, el, fwd, ceil_ratio, hold, T, H, cost, rules=r)
     hold_pass = bool(calibrated and passed(blind, 12))
-    eq = evaluate(B, E, safe, el, fwd, ceil_ratio, hold, T, H, cost)
+    eq = evaluate(B, E, safe, el, fwd, ceil_ratio, hold, T, H, cost, rules=r)
     legacy = evaluate(B, S, safe, el, fwd, ceil_ratio, hold, T, H, cost, legacy=True)
     # G1 風度閘門（預先登錄的採用條件；只有在有大盤資料時才判定）
     has_wind = any(w for w in wind)
-    g_dev = evaluate(B, S, safe, el, fwd, ceil_ratio, dev, T, H, cost, gate=wind)
-    g_hold = evaluate(B, S, safe, el, fwd, ceil_ratio, hold, T, H, cost, gate=wind)
+    g_dev = evaluate(B, S, safe, el, fwd, ceil_ratio, dev, T, H, cost, gate=wind, rules=r)
+    g_hold = evaluate(B, S, safe, el, fwd, ceil_ratio, hold, T, H, cost, gate=wind, rules=r)
     base_dev = next(r for r in table if r["T"] == T)
     adopted = bool(has_wind and g_dev["lower"] is not None and base_dev["lower"] is not None and g_dev["lower"] > base_dev["lower"]
                    and g_hold["mean"] is not None and blind["mean"] is not None and g_hold["mean"] > blind["mean"] and g_hold["n"] >= 12)
-    g1 = {"has_wind": has_wind, "adopted": adopted, "dev": g_dev, "hold": g_hold, "wind_now": wind[-1] if wind else ""}
+    if adopted and r.g1_stop and g1_stopped:
+        adopted = False                                               # R3491：前瞻效果為負 → 停用（只會變保守）
+    g1 = {"has_wind": has_wind, "adopted": adopted, "dev": g_dev, "hold": g_hold, "wind_now": wind[-1] if wind else "",
+          "stopped": bool(g1_stopped)}
     # 今日決策
     i = cal.S - 1
     picks = pick(S[i], safe[i], T, B.tickers)
@@ -253,7 +379,12 @@ def _one(B, h, H, cal, el, safe, why, L, ceil_ratio, cost, wind) -> dict:
     digest = hashlib.sha256(json.dumps({"date": today["date"], "h": h, "T": T, "scores": np.nan_to_num(S[i], nan=-1).round(9).tolist(),
                                         "safe": safe[i].astype(int).tolist()}, separators=(",", ":")).encode()).hexdigest()
     today["digest"] = digest
-    return {"H": H, "mode": mode, "T": int(T), "calibrated": calibrated, "table": table, "hold": blind, "pass": hold_pass,
+    extra = {}
+    if r.policy != R348.policy:                                       # R3491：雙向跳空對照（只報告）與保守估計倍數
+        from dataclasses import replace as _rp
+        extra["sym_gap"] = evaluate(B, S, safe, el, fwd, ceil_ratio, hold, T, H, cost, rules=_rp(r, gap_dn=-GAP_UP))
+        extra["lcb_mult"] = {"dev_n8": round(lcb_mult(8, r), 3), "dev_n30": round(lcb_mult(30, r), 3)}
+    return {**extra, "H": H, "mode": mode, "T": int(T), "calibrated": calibrated, "table": table, "hold": blind, "pass": hold_pass,
             "eq": eq, "legacy": legacy, "g1": g1, "today": today, "dev_n": int(len(dev)), "hold_n": int(len(hold)),
             "dev_from": str(cal.dates[cal.first_oos].date()) if cal.first_oos < cal.S else "",
             "hold_from": str(cal.dates[cal.holdout].date()) if cal.holdout < cal.S else "",
@@ -302,23 +433,30 @@ def _rows(B, sc, s_now, safe_now, why_now, L, i, T, final, mode, h, top: int = 3
 
 
 # ------------------------------------------------------------------ 前瞻紀錄：同一天、同一期間只收第一次
-def log_decisions(prev: list | None, dec: dict, keep: int = 1200) -> list:
+def log_decisions(prev: list | None, dec: dict, keep: int = 1200, rules: "Rules | None" = None) -> list:
+    r = rules or R348
     log = list(prev or [])
-    seen = {(x.get("date"), x.get("h")) for x in log}
+    seen = {(x.get("date"), x.get("h"), x.get("policy", POLICY)) for x in log}
     for h in CP.HZ:
         o = dec.get(h) or {}
         t = o.get("today")
-        if not t or (t["date"], h) in seen or t["date"] < FORWARD_FROM:
+        if not t or (t["date"], h, r.policy) in seen or t["date"] < r.forward_from:
             continue
-        ref = {r["ticker"]: [r["price"], r["ceiling"]] for r in t["rows"] if r["pick"]}
-        log.append({"date": t["date"], "h": h, "H": o["H"], "policy": POLICY, "T": o["T"], "calibrated": o["calibrated"],
-                    "validated": o["pass"], "picks": t["picks"], "ref": ref, "gated": t["gated"], "digest": t["digest"]})
-        seen.add((t["date"], h))
+        ref = {x["ticker"]: [x["price"], x["ceiling"]] for x in t["rows"] if x["pick"]}
+        row = {"date": t["date"], "h": h, "H": o["H"], "policy": r.policy, "T": o["T"], "calibrated": o["calibrated"],
+               "validated": o["pass"], "picks": t["picks"], "ref": ref, "gated": t["gated"], "digest": t["digest"]}
+        if r.policy != R348.policy:
+            row["raw_picks"] = t.get("raw_picks") or []
+            row["ref_raw"] = {x["ticker"]: [x["price"], x["ceiling"]] for x in t["rows"] if x["ticker"] in set(row["raw_picks"])}
+        log.append(row)
+        seen.add((t["date"], h, r.policy))
     return log[-keep:]
 
 
-def settle_log(B, log: list) -> dict:
-    """到期的前瞻紀錄用同一套執行規則結算；每個期間只取不重疊的紀錄。"""
+def settle_log(B, log: list, rules: "Rules | None" = None) -> dict:
+    """到期的前瞻紀錄用同一套執行規則結算；每個期間只取不重疊的紀錄。
+    R3491 另算 G1 前瞻效果（閘門後名單 − 閘門前名單），採用後 ≥ 12 批且效果 < 0 → g1_stop。"""
+    rr = rules or R348
     if not log or any(k not in B.a for k in ("FWD", "R", "OC")):
         return {}
     cs = (B.meta.get("config") or {}).get("costs") or {}
@@ -328,8 +466,8 @@ def settle_log(B, log: list) -> dict:
     el = CP.eligible(B)
     out = {}
     for h in CP.HZ:
-        recs = sorted([x for x in log if x.get("h") == h and x.get("policy") == POLICY], key=lambda x: x["date"])
-        rows, last = [], -10**9
+        recs = sorted([x for x in log if x.get("h") == h and x.get("policy") == rr.policy], key=lambda x: x["date"])
+        rows, raws, last = [], [], -10**9
         for x in recs:
             i = pos.get(x["date"])
             if i is None:
@@ -346,11 +484,28 @@ def settle_log(B, log: list) -> dict:
                     js.append(j)
                     p, c = (x.get("ref") or {}).get(tk, [None, None])
                     cr[j] = (c / p) if p and c else np.inf
-            r = batch(B, i, int(x["H"]), js, el[i], fwd, cr, cost)
+            r = batch(B, i, int(x["H"]), js, el[i], fwd, cr, cost, rr)
             if r is None:
                 continue
             rows.append(r)
+            if rr.g1_stop and x.get("gated"):
+                cr2 = np.full(len(B.tickers), np.inf)
+                js2 = []
+                for tk in x.get("raw_picks") or []:
+                    if tk in tix:
+                        j = tix[tk]
+                        js2.append(j)
+                        p, c = (x.get("ref_raw") or {}).get(tk, [None, None])
+                        cr2[j] = (c / p) if p and c else np.inf
+                r2 = batch(B, i, int(x["H"]), js2, el[i], fwd, cr2, cost, rr)
+                if r2 is not None:
+                    raws.append((r.get("diff", 0.0) if not r.get("empty") else 0.0) - (r2.get("diff", 0.0) if not r2.get("empty") else 0.0))
             last = t
-        st = summarize(rows)
+        st = summarize(rows, rr)
         out[h] = {**st, "records": len(recs), "pass": passed(st, 12)}
+        if rr.g1_stop:
+            eff = float(np.mean(raws)) if raws else None
+            out[h]["g1_effect"] = eff
+            out[h]["g1_batches"] = len(raws)
+            out[h]["g1_stop"] = bool(len(raws) >= 12 and eff is not None and eff < 0)
     return out

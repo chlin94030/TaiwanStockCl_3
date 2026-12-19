@@ -304,7 +304,7 @@ def test_composite_protocol_and_wiring():
 
 def test_version():
     from kosto import __version__
-    assert __version__ == "3.49.0"
+    assert __version__ == "3.49.1"
 
 
 # ------------------------------------------------------------------ 放風箏策略

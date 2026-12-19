@@ -88,7 +88,9 @@ research:
                      # v3.15 產業調整後動能：只透過 momentum_split 使用（目前前瞻觀察中）
                      t_mom_secrel,
                      # v3.49 RC11：R2′ 影子模型專用（kosto/r349.py；docs/v3.49_protocol.md）；正式模型不得挑選
-                     c_foreign20s, c_trust20s, t_lowbeta_rc11, t_lowidio_rc11]
+                     c_foreign20s, c_trust20s, t_lowbeta_rc11, t_lowidio_rc11,
+                     # v3.49.1 同儕審查 R-06：R2′ 專用「負淨值排最後」的淨值股價比
+                     f_bp_rc11]
   overlay:                             # v1.9 研究唯一通過門檻者：以固定 15% 權重加入三個期間的分數（其餘 85% 為原模型）
     f_rev_rel: 0.15                    #   營收年增相對同業：中線 +1.6pp／資訊比率 +0.02、長線 +8.0pp、短線 −0.8pp（容許 1pp 內）
                                        # v3.14（同儕評審 3.1）：「同業」改用官方產業別（原為 2026 年整理的產業鏈族群，有前視風險）；
@@ -223,3 +225,17 @@ r349:                      # v3.49 RC11 R2′ 影子模型（研究副本，不�
   etf_mdd: 0.34            # 含息 0050 歷史最大回撤
   alarm_c: 2.392           # 自我標準化警戒倍數（試行；P1 以開發期重播量測誤報率後定案）
   crit: {first: 3.621, second: 3.196, third: 2.527}   # QS fixed-b b=0.2 試算臨界值（RC11）；P1 calib 每格 100 萬次重算後覆寫
+  # v3.49.1 勘誤 E1（同儕審查；前瞻起算前修正，docs/v3.49.1_protocol.md）
+  spline_min_n: 150        # 籌碼有效家數 < 150 → 分段迴歸降為線性殘差（R-10）
+  cov_drop: 0.05           # 籌碼、0050 覆蓋率比前 20 期中位數低 5 個百分點以上 → 停發（R-07）
+  sudden_missing: 0.01     # 前一期有值、本期突然缺值 > 1% → 停發（R-07）
+  board_min_n: 30          # 上市、上櫃各自 ≥ 30 檔時分開檢查覆蓋率
+  l_choices: [0.10, 0.20, 0.30, 0.40, 0.50]   # 可承受回撤 L；50% 需明確選擇（容納 K4 這類高曝險配置；R-02）
+
+loop:                      # v3.49.1 實績驗效閉環（kosto/loop.py；docs/v3.49.1_protocol.md 第 4 節）——只記錄、只提示
+                           # 這裡是說明用的對照值：程式常數在 kosto/loop.py，tests/test_v3491.py 會檢查兩邊一致
+  seal_hour: 23            # 台北 23:00 之後第一次資料已定版的每日研究＝當天正式封存；之後重跑只記稽核
+  stale_hour: 7            # 交易日 D 的正式封存最晚 D+1 日 07:00（排程最後一次 06:23）
+  confirm_days: 735        # 確認軌（RC11）；W 系列只做第一階段初篩
+  cost_min_n: 30           # 實帳成本提案：每組至少 30 筆，且中位滑價偏差 > 5bp
+  cost_min_gap_bp: 5
