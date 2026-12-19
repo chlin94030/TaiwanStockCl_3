@@ -76,12 +76,16 @@ def status(last_date, expected, fwd: pd.DataFrame | None = None, wins: dict | No
         if "oos" in rc and np.isfinite(rc["oos"]["model"]):
             lines.append(f"🧪 2021 起樣本外年化：模型 {rc['oos']['model']:+.1%}／0050 {rc['oos']['bench']:+.1%}")
     lag = res["state"] != "ok"
-    fw_x = fw.get("m_excess") if fw.get("matured", 0) >= 5 and np.isfinite(fw.get("m_excess", np.nan) or np.nan) else fw.get("excess", np.nan)
+    fw_x = fw.get("m_excess", np.nan)
+    enough = bool(fw.get("matured",0) >= 5 and (fw.get("days") or 0)>=NEED and np.isfinite(fw_x))
     fw_bad = bool(fw.get("n")) and np.isfinite(fw_x if fw_x is not None else np.nan) and fw_x < 0
     rc_bad = "1y" in rc and np.isfinite(rc["1y"]["model"]) and rc["1y"]["model"] < rc["1y"]["bench"]
-    lamp = "red" if res["state"] == "stopped" else "amber" if (lag or fw_bad or rc_bad) else "green"
+    lamp = "red" if res["state"] == "stopped" else "amber" if (lag or fw_bad or rc_bad or not enough) else "green"
     title = {"red": "驗證停了：每日研究沒有更新", "amber": "驗證持續中，但要留意" + ("（研究資料落後）" if lag else "（最近輸 0050）"),
              "green": "驗證持續中：研究正常、前瞻紀錄不輸 0050"}[lamp]
     if lamp == "amber" and not lag and fw_bad and not rc_bad:
         title = "驗證持續中，但要留意（已到期的前瞻名單輸 0050；樣本還少）"
-    return {"lamp": lamp, "title": title, "lines": lines, "research": res, "forward": fw, "recent": rc}
+    if not lag and not enough and not fw_bad:
+        title = "資料已更新，已結算證據仍不足"
+    return {"model_evidence":"insufficient" if not enough else "negative" if fw_bad else "review",
+            "lamp": lamp, "title": title, "lines": lines, "research": res, "forward": fw, "recent": rc}

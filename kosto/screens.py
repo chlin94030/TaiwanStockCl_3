@@ -110,7 +110,7 @@ def market_inputs(B) -> dict:
     _, _, _, C = _adjusted(B)
     V = np.asarray(B.a["Q_V"], float)
     vma = pd.DataFrame(V).rolling(20, min_periods=5).mean().to_numpy()
-    pool = np.isfinite(C) & (np.nan_to_num(vma) >= MIN_LOTS) & (np.nan_to_num(C) >= MIN_PRICE)
+    pool = np.isfinite(C) & (np.nan_to_num(vma) >= MIN_LOTS) & (np.nan_to_num(_arr(B, "Q_C")) >= MIN_PRICE)
     ma20 = pd.DataFrame(C).rolling(20, min_periods=20).mean().to_numpy()
     with np.errstate(invalid="ignore"):
         above = C > ma20
@@ -240,7 +240,7 @@ class _View:
                 self.meta[k] = B.meta[k]
 
 
-def latest(B, chunk: int = 300, rows: int = 140) -> dict:
+def latest(B, chunk: int = 300, rows: int = 0) -> dict:
     """最新一天：每個線型的名單（含排序用的數字）＋每檔股票所在的線型。只用最後 rows 天（60 日區間、40MA、20 日量都夠）。"""
     if not all(k in B.a for k in ("Q_O", "Q_H", "Q_L", "Q_C", "Q_V")):
         return {}

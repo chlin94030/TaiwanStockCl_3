@@ -259,7 +259,9 @@ def revenue_daily(P: Panel, func) -> pd.DataFrame:
     monthly = monthly[~monthly.index.duplicated(keep="last")]
     # a value is usable on the first trading day >= its availability date
     out = monthly.reindex(monthly.index.union(P.dates)).ffill(limit=None).reindex(P.dates)
-    last_avail = pd.Series(monthly.index, index=monthly.index).reindex(monthly.index.union(P.dates)).ffill().reindex(P.dates)
-    fresh = (last_avail >= P.dates - pd.Timedelta(days=75)).to_numpy()
-    out = out.where(np.repeat(fresh[:, None], out.shape[1], axis=1))
+    # Availability is per security. An unrelated filing must not refresh stale values.
+    stamp = pd.DataFrame(np.broadcast_to(monthly.index.to_numpy()[:,None], monthly.shape),
+                         index=monthly.index, columns=monthly.columns).where(monthly.notna())
+    stamp = stamp.reindex(monthly.index.union(P.dates)).ffill().reindex(P.dates)
+    out = out.where(stamp.ge(P.dates - pd.Timedelta(days=75), axis="index"))
     return out.astype(F32)

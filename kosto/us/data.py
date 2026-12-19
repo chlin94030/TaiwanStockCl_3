@@ -258,8 +258,12 @@ def market_clock(now: pd.Timestamp | None = None) -> dict:
     d = now.normalize()
     t = {k: d + pd.Timedelta(hours=h, minutes=m) for k, (h, m) in
          {"pre": (4, 0), "open": (9, 30), "close": (16, 0), "post_end": (20, 0), "night": (21, 0)}.items()}
-    wk = now.weekday() < 5
-    if overnight_on(now):
+    from ..sessions import trading, EARLY
+    wk = trading("US", now.date())
+    if str(now.date()) in EARLY:
+        t["close"] = d + pd.Timedelta(hours=13)
+        t["post_end"] = d + pd.Timedelta(hours=17)
+    if overnight_on(now) and trading("US", (now + pd.Timedelta(hours=4)).date()):
         ph = "overnight"
     elif not wk:
         ph = "closed"

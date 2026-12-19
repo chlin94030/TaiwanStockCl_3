@@ -222,6 +222,20 @@ def cmd_research(a, cfg):
         res["auto"]["composite_log"] = composite.log_lists(prev.get("composite_log"), res["composite"])
     except Exception as e:  # noqa: BLE001
         log(f"綜合評分略過：{e}")
+    try:                                                              # v3.48 綜合分決策層（最多 3 檔或空手；docs/v3.48_protocol.md）
+        from kosto import compdecide
+        res["decide"] = compdecide.run(B, res.get("composite"), log=log)
+        res["auto"]["decide_log"] = compdecide.log_decisions(prev.get("decide_log"), res["decide"])
+        res["decide"]["forward"] = compdecide.settle_log(B, res["auto"]["decide_log"])
+    except Exception as e:  # noqa: BLE001
+        log(f"綜合分決策層略過：{e}")
+    try:                                                              # v3.49 RC11 R2′ 影子模型（研究副本，不進正式名單；docs/v3.49_protocol.md）
+        from kosto import r349
+        res["r349"] = r349.run(B, res, log=log, prev_log=prev.get("r349_log"))
+        res["auto"]["r349_log"] = r349.log_lists(prev.get("r349_log"), res["r349"])
+        res["r349"]["forward_stats"] = r349.settle(B, res["auto"]["r349_log"])
+    except Exception as e:  # noqa: BLE001
+        log(f"R2′ 影子模型略過：{e}")
     ex = carry_extras(prev_res, res)
     log("資料狀態：" + res["data_status"]["text"])
     comparison = run_compare(a.compare, res, B, cfg_eff) if a.compare else None

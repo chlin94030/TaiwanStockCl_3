@@ -28,7 +28,7 @@ SP500_URL = "https://raw.githubusercontent.com/datasets/s-and-p-500-companies/ma
 REFERENCE = {"short": ("MINVOL", 100), "mid": ("BAL_REV", 200), "long": ("BAL_REV", 200)}   # (模型, 標普 500 成交金額前 N 大)
 WATCH = ("SPMO", 200)                                                     # 動能觀察名單（不是參考名單）
 UNI_ZH = {100: "標普 500 前 100 大", 200: "標普 500 前 200 大", 300: "標普 500 前 300 大", 0: "標普 500"}
-TAIL = 300                                                              # 保留最近 300 個交易日（即時重算與走勢用）
+TAIL = 550                                                              # 保留最近 550 個交易日（即時重算與走勢用）
 
 
 def research() -> dict:

@@ -47,11 +47,11 @@ def _arrays(B):
 
 
 def _locked(A, j, d) -> bool:
-    """v3.41 實際可不可以買：整天鎖漲停（最低價離昨收 +9.5% 以上）→ 排隊買不到。"""
+    """v3.41 實際可不可以買：開盤漲幅達 9.5% 時保守假設不能在開盤成交→ 排隊買不到。"""
     if d < 1:
         return False
-    pc, lo = A["C"][d - 1, j], A["L"][d, j]
-    return bool(np.isfinite(pc) and pc > 0 and np.isfinite(lo) and lo >= pc * (1 + LIMIT))
+    pc, lo = A["C"][d - 1, j], A["O"][d, j]
+    return bool(not (np.isfinite(pc) and pc > 0 and np.isfinite(lo) and lo > 0) or lo >= pc * (1 + LIMIT))
 
 
 def _open_buy(A, j, d0, d1):
@@ -170,7 +170,9 @@ def simulate(B, tranches: pd.DataFrame, h: str, H: int, alts: dict | None = None
             ha_c, ha_b = (ra, ra) if np.isfinite(ra) else (0.0, bx)
             d_cash = 0.5 * ha_c + 0.5 * (rc if np.isfinite(rc) else 0.0)
             d_0050 = 0.5 * ha_b + 0.5 * (rc if np.isfinite(rc) else bx)
-            rows.append({**base, "rule": "D", "filled": True, "day": 0, "ret": d_cash, "ret_cash": d_cash, "ret_0050": d_0050, "ret_A": ra})
+            legs = [res[k][0] for k in ("A","C") if res[k] is not None]
+            rows.append({**base, "rule": "D", "filled": bool(legs), "fraction": len(legs)/2,
+                         "day": min(legs)-e if legs else np.nan, "ret": d_cash if legs else np.nan, "ret_cash": d_cash, "ret_0050": d_0050, "ret_A": ra})
             # F：等拉回的名額改買候補
             if o0 <= pl.chase and not lk:
                 rows.append({**base, "rule": "F", "filled": True, "day": 0, "ret": ra, "ret_cash": ra, "ret_0050": ra, "ret_A": ra, "alt": ""})

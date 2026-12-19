@@ -36,10 +36,11 @@ if not exist ".venv\kosto_ok" (
 
 echo.
 echo ==========================================================
-echo   Kosto Lab 啟動中，瀏覽器會自動開啟 http://localhost:8501
+echo   Kosto Lab 啟動中，瀏覽器會自動開啟 http://127.0.0.1:8501
 echo   使用期間請不要關閉這個黑色視窗（關閉 = 關掉 App）
-echo   背景下載資料不受影響，關掉後仍會繼續
+echo   日結請另外執行 update_windows.bat
 echo ==========================================================
-start "" cmd /c "timeout /t 8 >nul & start http://localhost:8501"
-".venv\Scripts\python.exe" -m streamlit run app.py --server.headless true --browser.gatherUsageStats false
+set "KOSTO_LOCAL_DESK=1"
+start "" cmd /c "timeout /t 8 >nul & start http://127.0.0.1:8501"
+".venv\Scripts\python.exe" -m streamlit run app.py --server.address 127.0.0.1 --global.developmentMode false --server.headless true --browser.gatherUsageStats false
 pause

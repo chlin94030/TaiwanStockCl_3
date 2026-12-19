@@ -408,7 +408,7 @@ def chain_groups(P: Panel) -> pd.Series:
 @factor("t_ind_mom", "T", 1, ("mid", "long"), "族群動能(同產業鏈其他股60日)")
 def _t_ind_mom(c):
     g = c.get("chain_groups", lambda: chain_groups(c.P))
-    m = c.mom(60).astype(float)
+    m = c.mom(60).astype(float).replace([np.inf,-np.inf],np.nan)
     ok = m.notna()
     out = _nan_like(c)
     for grp, cols in g.groupby(g).groups.items():
@@ -416,8 +416,9 @@ def _t_ind_mom(c):
             continue
         sub, k = m[cols], ok[cols]
         tot, n = sub.sum(axis=1, min_count=1), k.sum(axis=1)
-        ex = (tot.to_numpy()[:, None] - sub.fillna(0).to_numpy()) / (n.to_numpy()[:, None] - k.to_numpy())
-        ex[(n.to_numpy()[:, None] - k.to_numpy()) < 2] = np.nan
+        peers = n.to_numpy()[:, None] - k.to_numpy()
+        delta = tot.to_numpy()[:, None] - sub.fillna(0).to_numpy()
+        ex = np.divide(delta, peers, out=np.full_like(delta, np.nan), where=peers>=2)
         out[cols] = ex
     return out.where(c.adj.notna())
 
@@ -645,3 +646,131 @@ def _f_garp(c):
     g = _rev(c, lambda r: _yoy(r, 3), "rev_yoy3").where(trad).rank(axis=1, pct=True)
     v = _f_ep(c).where(trad).rank(axis=1, pct=True)
     return np.minimum(g, v).where(g.notna() & v.notna())
+
+
+# ================================================================== v3.49 RC11：R2′ 專用因子（docs/v3.49_protocol.md 第 4 節）
+# direction 0 → 綜合分（只用 direction=+1）不會納入；config research.inactive_factors 也列出 → 正式模型 B0 不會挑到。
+# 只給 kosto/r349.py 的 R2′ 影子模型使用。
+RC11_BETA_WIN, RC11_BETA_MIN, RC11_THIN, RC11_GAP, RC11_TRADE_MIN = 250, 120, 0.10, 5, 0.80
+RC11_IDIO_WIN, RC11_IDIO_MIN = 60, 40
+
+
+@factor("c_foreign20s", "C", 0, ("mid", "long"), "外資20日買超(占股本)")
+def _c_f20s(c): return c.rsum("foreign", 20) / c.shares
+
+
+@factor("c_trust20s", "C", 0, ("mid", "long"), "投信20日買超(占股本)")
+def _c_t20s(c): return c.rsum("trust", 20) / c.shares
+
+
+def _bench_frame(c):
+    """含息 0050 日報酬（依交易日對齊），沒有資料時回傳 None。"""
+    b = getattr(c.P, "bench", None)
+    if b is None:
+        return None
+    b = pd.Series(b).reindex(c.P.dates).astype(float)
+    return None if not np.isfinite(b.to_numpy()).any() else b
+
+
+def rc11_trade_state(c):
+    """每日狀態：listed（已上市過）、traded（有成交）、notrade（已上市但確認無成交）。缺值不補 0（只用來判斷，不進報酬）。"""
+    def calc():
+        close = c.P["close"].astype(float)
+        listed = close.ffill().notna()
+        traded = c.P["tradable"].astype(bool) & listed
+        return {"listed": listed, "traded": traded, "notrade": listed & ~traded}
+    return c.get("rc11_trade_state", calc)
+
+
+def _max_run_rolling(flag: pd.DataFrame, win: int) -> pd.DataFrame:
+    """視窗內最長連續 True 天數（逐欄）。"""
+    f = flag.to_numpy(dtype=bool)
+    run = np.zeros(f.shape, np.float32)
+    cur = np.zeros(f.shape[1], np.float32)
+    for t in range(f.shape[0]):
+        cur = np.where(f[t], cur + 1, 0)
+        run[t] = cur
+    return pd.DataFrame(run, index=flag.index, columns=flag.columns).rolling(win, min_periods=1).max()
+
+
+def rc11_beta(c):
+    """RC11 低 β：確認無成交日占比 > 10% 用 Dimson β（當日＋前一日市場報酬係數和），否則一般 β；
+    250 日內至少 120 組有效報酬；最長連續無成交 ≥ 5 日或成交日 < 80% 記為無效；
+    再向全池平均做 Vasicek 收縮（V＝max(截面變異 − 平均標準誤平方, 0.0001)）。回傳 dict(beta, se, vas, thin, valid)。"""
+    def calc():
+        m = _bench_frame(c)
+        nan = _nan_like(c)
+        if m is None:
+            return {"beta": nan, "se": nan, "vas": nan, "thin": nan, "valid": nan.notna()}
+        st = rc11_trade_state(c)
+        listed = st["listed"]
+        r = c.P["ret"].astype(float).where(listed)
+        ok = r.notna() & np.isfinite(m.to_numpy())[:, None]
+        r = r.where(ok)
+        x0 = pd.DataFrame(np.broadcast_to(m.to_numpy()[:, None], r.shape), index=r.index, columns=r.columns).where(ok)
+        x1 = pd.DataFrame(np.broadcast_to(m.shift(1).fillna(0).to_numpy()[:, None], r.shape), index=r.index, columns=r.columns).where(ok)
+        W, MP = RC11_BETA_WIN, RC11_BETA_MIN
+
+        def S(a):
+            return a.rolling(W, min_periods=MP).sum()
+        n = ok.astype(float).rolling(W, min_periods=MP).sum()
+        n = n.where(n >= MP)
+        sy, s0, s1 = S(r), S(x0), S(x1)
+        s00, s11, s01 = S(x0 * x0), S(x1 * x1), S(x0 * x1)
+        sy0, sy1, syy = S(r * x0), S(r * x1), S(r * r)
+        c00, c11, c01 = s00 - s0 * s0 / n, s11 - s1 * s1 / n, s01 - s0 * s1 / n
+        c0y, c1y, cyy = sy0 - s0 * sy / n, sy1 - s1 * sy / n, syy - sy * sy / n
+        # 一般 β
+        b_ols = c0y / c00.where(c00 > 1e-12)
+        rss_ols = (cyy - b_ols * c0y).clip(lower=0)
+        se_ols = np.sqrt(rss_ols / (n - 2) / c00.where(c00 > 1e-12))
+        # Dimson（兩個係數相加；變異含兩倍共變異）
+        det = (c00 * c11 - c01 * c01).where(lambda v: v > 1e-16)
+        b0 = (c11 * c0y - c01 * c1y) / det
+        b1 = (c00 * c1y - c01 * c0y) / det
+        b_dim = b0 + b1
+        rss_dim = (cyy - b0 * c0y - b1 * c1y).clip(lower=0)
+        se_dim = np.sqrt(rss_dim / (n - 3) * (c11 + c00 - 2 * c01) / det)
+        lst = listed.astype(float).rolling(W, min_periods=1).sum()
+        notrade_frac = st["notrade"].astype(float).rolling(W, min_periods=1).sum() / lst.where(lst > 0)
+        trade_frac = st["traded"].astype(float).rolling(W, min_periods=1).sum() / lst.where(lst > 0)
+        thin = notrade_frac > RC11_THIN
+        gap = _max_run_rolling(st["notrade"], W) >= RC11_GAP
+        valid = n.notna() & ~gap & (trade_frac >= RC11_TRADE_MIN)
+        beta = b_ols.where(~thin, b_dim).where(valid)
+        se = se_ols.where(~thin, se_dim).where(valid)
+        valid = valid & beta.notna() & se.notna() & (se > 0)
+        beta, se = beta.where(valid), se.where(valid)
+        # Vasicek：每天對全部有效股票做截面收縮
+        mu = beta.mean(axis=1)
+        v = (beta.var(axis=1, ddof=1) - (se * se).mean(axis=1)).clip(lower=1e-4)
+        w = 1.0 / (1.0 + (se * se).div(v, axis=0))
+        vas = w * beta + (1 - w).mul(mu, axis=0)
+        return {"beta": beta, "se": se, "vas": vas.where(valid), "thin": thin.where(valid), "valid": valid}
+    return c.get("rc11_beta", calc)
+
+
+@factor("t_lowbeta_rc11", "T", 0, ("mid", "long"), "低β(RC11：稀疏交易用Dimson＋Vasicek收縮)")
+def _t_lowbeta_rc11(c): return -rc11_beta(c)["vas"]
+
+
+@factor("t_lowidio_rc11", "T", 0, ("mid", "long"), "低特異波動(60日，對含息0050)")
+def _t_lowidio_rc11(c):
+    m = _bench_frame(c)
+    if m is None:
+        return _nan_like(c)
+    st = rc11_trade_state(c)
+    r = c.P["ret"].astype(float).where(st["listed"])
+    ok = r.notna() & np.isfinite(m.to_numpy())[:, None]
+    r = r.where(ok)
+    x = pd.DataFrame(np.broadcast_to(m.to_numpy()[:, None], r.shape), index=r.index, columns=r.columns).where(ok)
+    W, MP = RC11_IDIO_WIN, RC11_IDIO_MIN
+    n = ok.astype(float).rolling(W, min_periods=MP).sum()
+    n = n.where(n >= MP)
+    sy, sx = r.rolling(W, min_periods=MP).sum(), x.rolling(W, min_periods=MP).sum()
+    cxx = (x * x).rolling(W, min_periods=MP).sum() - sx * sx / n
+    cxy = (r * x).rolling(W, min_periods=MP).sum() - sx * sy / n
+    cyy = (r * r).rolling(W, min_periods=MP).sum() - sy * sy / n
+    b = cxy / cxx.where(cxx > 1e-12)
+    rss = (cyy - b * cxy).clip(lower=0)
+    return -np.sqrt(rss / (n - 2))

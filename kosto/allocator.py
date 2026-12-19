@@ -19,7 +19,7 @@ def fee_of(amount: float, discount: float = 0.6, min_fee: float = 1.0) -> float:
 
 def shares_for(budget: float, price: float, discount: float = 0.6, min_fee: float = 1.0) -> int:
     """預算內可買的股數（含手續費）。"""
-    if not price or price <= 0 or budget <= 0:
+    if not price or not math.isfinite(price) or not math.isfinite(budget) or price <= 0 or budget <= 0:
         return 0
     n = int(budget // price)
     while n > 0 and n * price + fee_of(n * price, discount, min_fee) > budget + 1e-9:
@@ -50,6 +50,11 @@ def plan(amount: float, mix: dict, core: dict | None, anchor: dict | None, stock
     回傳 {rows: [{order, code, name, role, w_target, budget, shares, cost, fee, why}], cash, fee_total, fee_drag}。"""
     rows = []
     w_core, w_anchor, w_stock = float(mix.get("0050", 0)), float(mix.get("TSMC", 0)), float(mix.get("stocks", 0))
+    if not all(math.isfinite(v) and v >= 0 for v in (amount,w_core,w_anchor,w_stock,min_fee,discount,min_pos)) or w_core+w_anchor+w_stock > 1+1e-10:
+        raise ValueError("資金與比例必須有限且非負，總配置不得超過 100%")
+    if any(not math.isfinite(s.get("w",0)) or s.get("w",0)<0 for s in stocks):
+        raise ValueError("權重錯誤")
+    reserve = max(0, amount * (1-w_core-w_anchor-w_stock))
     kept = trim_small(stocks, amount * w_stock, min_pos) if w_stock > 0 else []
     if w_stock > 0 and not kept:                                       # 錢太少、一檔都買不起 → 全部放核心 ETF
         w_core, w_stock = w_core + w_stock, 0.0
@@ -65,16 +70,18 @@ def plan(amount: float, mix: dict, core: dict | None, anchor: dict | None, stock
     done = {}
     core_k = next((k for k, it in enumerate(items) if it["role"] == "核心 ETF" and it.get("price")), None)
     order = [k for k in range(len(items)) if k != core_k] + ([core_k] if core_k is not None else [])
+    if len({it["code"] for it in items}) != len(items):
+        raise ValueError("同一代碼重複，請先合併部位")
     for k in order:                                                    # 先算個股與權值股；核心 ETF 最後算，吃掉零股湊不整的餘額
         it = items[k]
-        budget = amount * it["w_target"] if k != core_k else max(cash, 0.0)
+        budget = min(amount * it["w_target"], max(0, cash-reserve)) if k != core_k else max(cash-reserve, 0.0)
         n = shares_for(budget, it.get("price") or 0, discount, min_fee)
-        cost = n * (it.get("price") or 0)
+        cost = n * it["price"] if n else 0.0
         fee = fee_of(cost, discount, min_fee) if n else 0.0
         cash -= cost + fee
         done[k] = {"code": it["code"], "name": it.get("name", ""), "role": it["role"], "w_target": it["w_target"],
                    "budget": budget, "shares": n, "lots": n // 1000, "odd": n % 1000, "price": it.get("price"), "cost": cost, "fee": fee,
-                   "why": it.get("why", "")}
+                   "why": it.get("why", "") if n else "未配置，價格無效或預算不足"}
     for k in range(len(items)):
         rows.append({"order": k + 1, **done[k]})
     fee_total = sum(r["fee"] for r in rows)

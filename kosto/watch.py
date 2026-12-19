@@ -12,6 +12,7 @@ from __future__ import annotations
 import dataclasses
 
 import numpy as np
+from .observations import moments
 import pandas as pd
 
 from .backtest import run
@@ -76,7 +77,8 @@ def _unit(n, j, d=1.0):
 
 def _dev_ic(R, rule, size, hz):
     dev = np.where((np.arange(R.S) >= R.first_oos) & (np.arange(R.S) < R.holdout))[0]
-    return np.nanmean(R.ic(rule, size, hz)[dev], axis=0)
+    dev = np.intersect1d(dev, R.train_rows(R.holdout, hz))
+    return moments(R.ic(rule, size, hz)[dev])[0]
 
 
 def variant(R, key: str, h: str, rule: str, size: int, v, W: list, spec):
@@ -199,7 +201,9 @@ def variant(R, key: str, h: str, rule: str, size: int, v, W: list, spec):
             return None
         js = F.index("c_short_ratio")
         mic = _dev_ic(R, rule, size, v.label_h or h)
-        e = _unit(n, js, float(np.sign(mic[js]) or 1.0))
+        if not np.isfinite(mic[js]) or mic[js]==0:
+            return None
+        e = _unit(n, js, float(np.sign(mic[js])))
         panic = R.panic_signals(PANIC)
         return [None if w is None else ((0.85 * _norm(w) + 0.15 * e).astype(np.float32) if panic[i] else w)
                 for i, w in enumerate(W)], spec

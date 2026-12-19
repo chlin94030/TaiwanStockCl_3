@@ -20,6 +20,7 @@ import pandas as pd
 
 from .backtest import choose, market_stage, run, spec_from_cfg
 from . import linkage
+from .observations import moments, evidence, finite_mean
 from .bundle import Bundle
 from .factors import REGISTRY
 from .config import HORIZON_KEYS, STAGE_CODES, STAGE_NAMES
@@ -119,7 +120,7 @@ def _plan_alert(B, j: int, h: str, i: int):
     try:
         from . import ta
         from .plan import trade_plan
-        df = ta.stock_frame(B, j)
+        df = ta.stock_frame(B, j).loc[:pd.Timestamp(B.sig_dates[i])]
         if df.empty or df.index[-1] != pd.Timestamp(B.sig_dates[i]):
             return None
         pl = trade_plan(ta.indicators(df), h)
@@ -408,8 +409,8 @@ class Research:
         if not len(rows):
             return np.nan
         ok = np.array([h in hz for hz in self.B.meta["horizons"]])
-        m = np.abs(np.nanmean(ic[rows][:, ok], 0))
-        return float(np.nanmean(np.sort(m)[-5:]))
+        m = np.abs(moments(ic[rows][:, ok])[0])
+        return finite_mean(np.sort(m[np.isfinite(m)])[-5:])
 
     def model_variant(self, h, name=None, **kw) -> Variant:
         """The horizon's default model from config (horizons.*.model)."""
@@ -754,11 +755,7 @@ class Research:
         step, H = self.cfg["research"]["signal_step"], self.H(h)
 
         def st(rows):
-            X = ic[rows]
-            m = np.nanmean(X, 0) if len(rows) else np.full(ic.shape[1], np.nan)
-            sd = np.nanstd(X, 0, ddof=1) if len(rows) > 2 else np.full(ic.shape[1], np.nan)
-            neff = max(len(rows) * step / max(H, step), 1)
-            return m, m / np.where(sd > 0, sd, np.nan), m / np.where(sd > 0, sd, np.nan) * np.sqrt(neff)
+            return evidence(ic[rows], step, H)
         all_rows = self.train_rows(self.S, h)
         m_all, ir_all, t_all = st(all_rows)
         m_dev, ir_dev, t_dev = st(dev[np.isin(dev, all_rows)])
@@ -858,7 +855,9 @@ class Research:
                        start_i=self.first_oos)
         daily = res.nav.pct_change().dropna()
         trials = pd.concat([pt, vt], ignore_index=True)
-        sr_std = float(np.nanstd(trials["oos_sharpe"] / np.sqrt(245))) if "oos_sharpe" in trials else np.nan
+        sr = np.asarray(trials.get("oos_sharpe", []),dtype=float)
+        sr = sr[np.isfinite(sr)]
+        sr_std = float(np.std(sr / np.sqrt(245))) if len(sr) else np.nan
         robust = {"psr": probabilistic_sharpe(daily), "dsr": deflated_sharpe(daily, len(trials), sr_std),
                   "n_trials": int(len(trials)), **block_bootstrap_excess(res.nav, res.bench)}
         own = vt[vt["variant"] == v.name]["score"]

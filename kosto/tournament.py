@@ -79,14 +79,14 @@ def variant_of(R, h: str, p: dict):
 
 
 def forward_since(nav: pd.Series, since) -> tuple[float, int]:
-    """標記日（含）之後的累積報酬與交易日數（以標記日前一個交易日收盤為基準）。"""
+    """僅計標記收盤後完整可得的報酬。"""
     if nav is None or not len(nav) or not since:
         return np.nan, 0
     k = int(nav.index.searchsorted(pd.Timestamp(since)))
     if k >= len(nav):
         return np.nan, 0
-    base = nav.iloc[k - 1] if k > 0 else nav.iloc[0]
-    return float(nav.iloc[-1] / base - 1), int(len(nav) - k)
+    base = nav.iloc[k]
+    return float(nav.iloc[-1] / base - 1), int(len(nav) - k - 1)
 
 
 def evaluate(R, res: dict, cfg_eff: dict, phase: int, presample: bool = False, observe: dict | None = None) -> list[dict]:
@@ -128,7 +128,7 @@ def update(prev: dict | None, rows: list[dict], res: dict, cfg: dict, cfg_eff: d
     st.setdefault("last_switch", {})
     st.setdefault("log", [])
     rcfg = cfg["research"]
-    on = bool(rcfg.get("auto_promote", True))
+    on = bool(rcfg.get("auto_promote", False))
     min_gain = float(rcfg.get("auto_min_gain", 0.02))
     need = int(rcfg.get("auto_streak", 10))
     cool = int(rcfg.get("auto_cooldown", 20))
@@ -188,21 +188,14 @@ def update(prev: dict | None, rows: list[dict], res: dict, cfg: dict, cfg_eff: d
         last = st["last_switch"].get(h)
         days_since = int(np.busday_count(pd.Timestamp(last).date(), pd.Timestamp(today).date())) if last else 10 ** 6
         ld = st["leader"].get(h) or {}
-        if on and ld and ld["streak"] >= need and days_since >= cool:
-            if fwd_need > 0:                                       # v3.15：先進前瞻觀察，不直接換上
-                ob = st["observe"].get(h) or {}
-                if ob.get("key") != ld["key"]:
-                    st["observe"][h] = {"key": ld["key"], "params": ld["params"], "since": today, "d_excess": ld["d_excess"],
-                                        "fwd_diff": None, "fwd_days": 0}
-                    st["log"].append({"date": today, "h": h, "event": "observe", "from": champ, "to": ld["params"],
-                                      "d_excess": ld["d_excess"], "text": "進入前瞻觀察：" + describe(ld["params"], champ)})
-                st["leader"][h] = {}
-            else:
-                st["log"].append({"date": today, "h": h, "event": "promote", "from": champ, "to": ld["params"], "d_excess": ld["d_excess"],
-                                  "text": describe(ld["params"], champ)})
-                st["champions"][h] = ld["params"]
-                st["last_switch"][h] = today
-                st["leader"][h] = {}
+        if on and fwd_need>0 and ld and ld["streak"] >= need and days_since >= cool and not st["observe"].get(h):
+            ob = st["observe"].get(h) or {}
+            if ob.get("key") != ld["key"]:
+                st["observe"][h] = {"key": ld["key"], "params": ld["params"], "since": today, "d_excess": ld["d_excess"],
+                                    "fwd_diff": None, "fwd_days": 0}
+                st["log"].append({"date": today, "h": h, "event": "observe", "from": champ, "to": ld["params"],
+                                  "d_excess": ld["d_excess"], "text": "進入前瞻觀察：" + describe(ld["params"], champ)})
+            st["leader"][h] = {}
         ob = st["observe"].get(h)
         if ob and "fwd_ret" in tt:
             fw = tt[tt["key"].isin([ob["key"], ck]) & tt["fwd_ret"].notna()]
@@ -210,8 +203,14 @@ def update(prev: dict | None, rows: list[dict], res: dict, cfg: dict, cfg_eff: d
             if gk is not None and ob["key"] in gk.index and ck in gk.index:
                 ob["fwd_diff"] = float(gk.loc[ob["key"], "fwd_ret"] - gk.loc[ck, "fwd_ret"])
                 ob["fwd_days"] = int(gk.loc[ob["key"], "fwd_days"])
-                if on and ob["fwd_days"] >= fwd_need:
-                    if ob["fwd_diff"] >= 0:
+                if on and fwd_need>0 and ob["fwd_days"] >= fwd_need:
+                    if (ob["key"] in q.index and days_since >= cool and ob["fwd_diff"] > 0
+                        and len(fw) == 10 and set(fw["phase"]) == set(range(5))
+                        and not fw.duplicated(["key", "phase"]).any()
+                        and fw["fwd_days"].nunique() == 1 and np.isfinite(fw["fwd_ret"]).all()
+                        and np.isfinite(g.loc[[ob["key"],ck], "dev_mdd"]).all()
+                        and (fw.pivot(index="phase",columns="key",values="fwd_ret")[ob["key"]] >
+                             fw.pivot(index="phase",columns="key",values="fwd_ret")[ck]).sum() >= 4):
                         st["log"].append({"date": today, "h": h, "event": "promote", "from": champ, "to": ob["params"],
                                           "d_excess": ob["d_excess"], "text": f"前瞻 {ob['fwd_days']} 天領先 {ob['fwd_diff']:+.1%} → 換上："
                                           + describe(ob["params"], champ)})

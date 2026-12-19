@@ -775,4 +775,4 @@ def weekdays(start, end) -> list[pd.Timestamp]:
 
 
 def today_tw() -> date:
-    return (datetime.utcnow() + pd.Timedelta(hours=8)).date()
+    return pd.Timestamp.now(tz="Asia/Taipei").date()

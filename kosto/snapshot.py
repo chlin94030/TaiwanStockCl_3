@@ -20,7 +20,7 @@ def _h(obj) -> str:
 
 def config_hash(cfg: dict) -> str:
     """選股相關設定的雜湊（不含資料路徑、排程等與結果無關的欄位）。"""
-    keep = {k: cfg.get(k) for k in ("research", "horizons", "pools", "kostolany", "backtest") if k in cfg}
+    keep = {k: cfg.get(k) for k in ("research", "horizons", "pools", "kostolany", "backtest","costs","data_quality","decision") if k in cfg}
     return _h(keep)[:12]
 
 
@@ -56,7 +56,9 @@ def append(chain: list | None, snap: dict, keep: int = KEEP) -> list:
     row = {k: snap[k] for k in ("id", "model_version", "config_hash", "data_asof", "bundle_built", "published_at",
                                 "picks_hash", "hash")}
     row.update({"seq": seq, "prev": prev, "tickers": {h: p["tickers"] for h, p in snap["picks"].items()}})
-    row["link"] = hashlib.sha256((prev + snap["hash"]).encode()).hexdigest()
+    row["payload"] = json.loads(json.dumps(snap, default=str))
+    row["schema"] = 2
+    row["link"] = _h(row)
     chain.append(row)
     if len(chain) > keep:              # 截掉最舊的：保留截斷點的 prev，驗證從那裡接續
         chain = chain[-keep:]
@@ -69,7 +71,15 @@ def verify(chain: list | None) -> tuple[bool, int | None]:
     for k, row in enumerate(chain):
         if k and row.get("prev") != chain[k - 1].get("link"):
             return False, k
-        if hashlib.sha256((row.get("prev", "") + row.get("hash", "")).encode()).hexdigest() != row.get("link"):
+        if row.get("schema")==2:
+            if _h({a:b for a,b in row.items() if a!="link"})!=row.get("link"):
+                return False,k
+            payload=row.get("payload") or {}
+            if _h({a:b for a,b in payload.items() if a!="hash"})!=row.get("hash"):
+                return False,k
+            if _h(payload.get("picks"))[:16]!=row.get("picks_hash"):
+                return False,k
+        elif hashlib.sha256((row.get("prev", "") + row.get("hash", "")).encode()).hexdigest() != row.get("link"):
             return False, k
     return True, None
 

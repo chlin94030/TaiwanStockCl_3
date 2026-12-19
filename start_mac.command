@@ -18,8 +18,9 @@ if [ ! -f .venv/kosto_ok ]; then
   touch .venv/kosto_ok
 fi
 echo "=========================================================="
-echo "  Kosto Lab 啟動中，瀏覽器會自動開啟 http://localhost:8501"
-echo "  使用期間請不要關閉這個視窗（背景下載資料不受影響）"
+echo "  Kosto Lab 啟動中，瀏覽器會自動開啟 http://127.0.0.1:8501"
+echo "  使用期間請不要關閉這個視窗（日結請另外執行 update_mac.command）"
 echo "=========================================================="
-(sleep 8; open "http://localhost:8501") &
-.venv/bin/python -m streamlit run app.py --server.headless true --browser.gatherUsageStats false
+(sleep 8; open "http://127.0.0.1:8501") &
+export KOSTO_LOCAL_DESK=1
+.venv/bin/python -m streamlit run app.py --server.address 127.0.0.1 --global.developmentMode false --server.headless true --browser.gatherUsageStats false

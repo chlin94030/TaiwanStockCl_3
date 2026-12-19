@@ -214,12 +214,13 @@ def now_tw() -> pd.Timestamp:
 
 def market_phase(now: pd.Timestamp | None = None) -> str:
     """台北時間：盤前 / 盤中 / 盤後 / 休市（週末）。"""
-    now = now or now_tw()
-    if now.weekday() >= 5:
+    from .sessions import local, trading
+    now = local("TW", now if now is not None else now_tw())
+    if not trading("TW", now.date()):
         return "休市"
     hm = now.hour * 60 + now.minute
     if hm < 8 * 60 + 30:
         return "盤前"
-    if hm <= 13 * 60 + 30:
+    if hm < 13 * 60 + 30:
         return "盤中" if hm >= 9 * 60 else "盤前試撮"
     return "盤後"

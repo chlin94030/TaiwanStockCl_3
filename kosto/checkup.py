@@ -262,8 +262,8 @@ def weights_of(key: str, model_nav: pd.Series | None = None, bench: pd.Series | 
         if model_nav is not None and bench is not None:
             df = pd.concat({"m": model_nav, "c": bench}, axis=1).dropna()
             if len(df) > 130:
-                past = df.iloc[-1] / df.iloc[-127] - 1
-                wc = 0.7 if past["m"] < past["c"] else 0.3
+                _, target = relswitch(model_nav, bench)
+                wc = float(target.iloc[-1])
                 return {"0050": wc, "mid": 1 - wc}
         return {"0050": 0.5, "mid": 0.5}
     return dict(WEIGHTS.get(key, WEIGHTS[FALLBACK]))

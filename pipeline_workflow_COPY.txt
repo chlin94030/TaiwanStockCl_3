@@ -167,6 +167,20 @@ jobs:
           fi
           python cli.py research $ARGS --publish "gh release upload $RESEARCH_TAG artifacts/bundle.npz artifacts/results.pkl artifacts/report.zip --clobber"
           python cli.py summary >> "$GITHUB_STEP_SUMMARY"
+      - name: 逐日封存排名並結算已到期名單
+        if: ${{ steps.research.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          asset=daily-TW.json.gz
+          mkdir -p artifacts
+          gh release view "$RESEARCH_TAG" --json assets --jq '.assets[].name' > available.txt
+          if grep -Fxq "$asset" available.txt; then
+            gh release download "$RESEARCH_TAG" -p "$asset" -D artifacts --clobber
+          fi
+          python daily.py TW
+          gh release upload "$RESEARCH_TAG" "artifacts/$asset" --clobber
       - name: 發布到 App（含選用研究的完整版）
         if: ${{ steps.research.outcome == 'success' }}
         env:

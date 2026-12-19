@@ -10,15 +10,18 @@ from __future__ import annotations
 import warnings
 
 import numpy as np
+from .observations import moments, finite_mean
 import pandas as pd
+
+from .stats import rank_corr
 
 HZ = ("short", "mid", "long")
 HKEY = {"short": 0, "mid": 1, "long": 2}
 HZ_ZH = {"short": "短線", "mid": "中線", "long": "長線"}
 THRESHOLDS = (60, 65, 70, 75, 80)
-COST_RT = 2 * 0.001425 * 0.6 + 0.003          # 來回成本（手續費 6 折＋證交稅）≈ 0.47%
+COST_RT = 2 * (0.001425 * 0.6 + 0.001) + 0.003          # 來回成本（手續費 6 折＋證交稅）含滑價約 0.67%
 MIN_ADV = 1e7                                   # 20 日均成交金額 ≥ 1,000 萬元
-MIN_COVER = 0.6                                 # 有資料的族權重合計至少 60%
+MIN_COVER = 0.8                                 # 有資料的族權重合計至少 80%
 SHRINK, CAP = 0.5, 0.35
 FORWARD_FROM = "2026-12-16"
 
@@ -71,6 +74,11 @@ def family_index(B, h: str) -> dict:
 def eligible(B) -> np.ndarray:
     tr = np.asarray(B.a["TRADE"], bool)
     cap = np.nan_to_num(np.asarray(B.a["CAP"], float))
+    # Use membership at each signal, never the union over future dates.
+    ranks = B.a.get("RANKS")
+    if ranks is not None:
+        maximum = max(((B.meta.get("config") or {}).get("pools") or {}).get("sizes") or [200])
+        tr = tr & ((ranks>=1) & (ranks<=maximum)).any(axis=0)
     return tr & (cap >= MIN_ADV)
 
 
@@ -79,7 +87,8 @@ def _rowpct(X: np.ndarray, mask: np.ndarray) -> np.ndarray:
     Y = np.where(mask & np.isfinite(X), X, np.nan)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        r = pd.DataFrame(Y).rank(axis=1, pct=True, method="average").to_numpy()
+        df = pd.DataFrame(Y)
+        r = (df.rank(axis=1,method="average")-.5).div(df.count(axis=1).replace(0,np.nan),axis=0).to_numpy()
     return r.astype(np.float32)
 
 
@@ -95,7 +104,8 @@ def family_pct(B, h: str, rows=None, elig: np.ndarray | None = None) -> tuple[np
         p = np.where(u > 0, (u - 1) / 65534.0, np.nan)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)
-            m = np.nanmean(p, axis=2)
+            coverage = np.isfinite(p).mean(axis=2)
+            m = np.where(coverage>=.6, np.nan_to_num(p, nan=.5).mean(axis=2), np.nan)
         out[:, :, k] = _rowpct(m, el)
     return out, list(fi)
 
@@ -104,10 +114,12 @@ def combine(P: np.ndarray, w: np.ndarray) -> np.ndarray:
     """族百分位 × 權重 → 0～100；有資料的權重 < MIN_COVER 時 NaN。P 可為 [股, 族] 或 [列, 股, 族]。"""
     w = np.asarray(w, float)
     ok = np.isfinite(P)
-    num = np.nansum(np.where(ok, P, 0) * w, axis=-1)
+    if not np.all(np.isfinite(w)) or (w < 0).any() or w.sum() <= 0:
+        raise ValueError("invalid factor weights")
+    num = np.sum(np.where(ok, P, 0.5) * w, axis=-1)
     den = np.sum(ok * w, axis=-1)
     with np.errstate(invalid="ignore", divide="ignore"):
-        s = 100 * num / den
+        s = 100 * num / w.sum()
     return np.where(den >= MIN_COVER * w.sum() - 1e-9, s, np.nan).astype(np.float32)
 
 
@@ -125,11 +137,19 @@ def _spearman_rows(X: np.ndarray, Y: np.ndarray, mask: np.ndarray, min_n: int = 
 
 
 _IC: dict = {}
+LAST: dict = {}          # v3.48：同一程序內最後一次計分（給決策層 kosto/compdecide.py 重用；不進輸出、不改結果）
+
+
+def bundle_key(B) -> tuple:
+    return (id(B), len(B.sig_pos), len(B.tickers), str(pd.DatetimeIndex(B.sig_dates)[-1]), str((B.meta or {}).get("built", "")))
 
 
 def family_ic(B, h: str, P: np.ndarray, el: np.ndarray) -> np.ndarray:
     """[訊號日, 族] 族百分位與之後報酬的等級相關（每日研究與影子模型共用，算一次就記住）。"""
-    key = (id(B), len(B.sig_dates), str(B.sig_dates[-1]), h)
+    import hashlib
+    key = (h, P.shape, hashlib.sha256(np.ascontiguousarray(P)).digest(),
+           hashlib.sha256(np.ascontiguousarray(el)).digest(),
+           hashlib.sha256(np.ascontiguousarray(B.a["FWD"][HKEY[h]])).digest())
     if key not in _IC:
         while len(_IC) >= 6:
             _IC.pop(next(iter(_IC)))
@@ -166,13 +186,13 @@ class Calendar:
 
 def fam_weights(ic: np.ndarray, rows: np.ndarray, mode: str) -> np.ndarray:
     nf = ic.shape[1]
+    if nf==0: raise ValueError("無可用因子族")
     ew = np.full(nf, 1.0 / nf)
-    if mode == "C2" or len(rows) < 12:
+    if mode == "C2" or len(rows) < 12 or nf*CAP<1:
         return ew
     x = ic[rows]
-    mu = np.nanmean(x, axis=0)
-    sd = np.nanstd(x, axis=0, ddof=1)
-    raw = np.where(np.isfinite(mu) & (mu > 0) & (sd > 0), mu / np.where(sd > 0, sd, 1), 0.0)
+    mu, sd, n = moments(x)
+    raw = np.divide(mu, sd, out=np.zeros_like(mu), where=(n>=12)&(mu>0)&(sd>0))
     if raw.sum() <= 0:
         return ew
     w = SHRINK * raw / raw.sum() + (1 - SHRINK) * ew
@@ -190,7 +210,7 @@ def schedule(cal: Calendar, ic: np.ndarray, H: int, mode: str) -> tuple[np.ndarr
     nf = ic.shape[1]
     W = np.tile(np.full(nf, 1.0 / nf), (cal.S, 1))
     hist = []
-    pts = cal.retrain + [cal.S]
+    pts = [i for i in cal.retrain if i < cal.holdout] + [cal.S]
     for a, b in zip(pts[:-1], pts[1:]):
         w = fam_weights(ic, cal.train_rows(a, H), mode)
         W[a:b] = w
@@ -206,19 +226,16 @@ def _tstat(x: np.ndarray, H: int, step: int) -> float:
 
 
 def threshold_series(S: np.ndarray, fwd: np.ndarray, el: np.ndarray, T: float) -> tuple[np.ndarray, np.ndarray]:
-    """每個訊號日：分數 ≥ T 的名單（不到 3 檔取前 3）平均超額（毛）與檔數。"""
+    """Select using information at t. No substitution when a selected outcome is missing."""
     ex = np.full(S.shape[0], np.nan)
     n = np.zeros(S.shape[0])
     for i in range(S.shape[0]):
-        m = el[i] & np.isfinite(S[i]) & np.isfinite(fwd[i])
-        if m.sum() < 30:
-            continue
-        idx = np.flatnonzero(m)
-        sel = idx[S[i, idx] >= T]
-        if len(sel) < 3:
-            sel = idx[np.argsort(-S[i, idx])[:3]]
-        ex[i] = float(np.mean(fwd[i, sel]) - np.mean(fwd[i, idx]))
+        idx = np.flatnonzero(el[i] & np.isfinite(S[i]))
+        sel = idx[S[i,idx]>=T]
+        sel = sel[np.argsort(-S[i,sel], kind="stable")[:15]]
         n[i] = len(sel)
+        if len(sel) and len(idx)>=30 and np.isfinite(fwd[i,idx]).all():
+            ex[i] = float(fwd[i,sel].mean()-fwd[i,idx].mean())
     return ex, n
 
 
@@ -288,49 +305,57 @@ def _one(B, h: str, H: int, cal: Calendar, el: np.ndarray, tranches) -> dict:
     fwd = np.asarray(B.a["FWD"][HKEY[h]], float)
     ic = family_ic(B, h, P, el)
     dev = np.arange(cal.first_oos, cal.holdout)
+    if cal.holdout < cal.S:
+        dev = dev[cal.sp[dev]+H+1<=cal.sp[cal.holdout]]
     hold = np.arange(cal.holdout, cal.S)
+    hold = hold[cal.sp[hold]+H+1<=cal.sp[-1]]
+    cs = (B.meta.get("config") or {}).get("costs") or {}
+    cost_rt = 2*(cs.get("fee",.001425)*cs.get("fee_discount",.6)+cs.get("slippage",.001))+cs.get("tax",.003)
     oos = np.arange(cal.first_oos, cal.S)
     cand = {}
     for mode in ("C1", "C2"):
         W, hist = schedule(cal, ic, H, mode)
         S_ = np.stack([combine(P[i], W[i]) for i in range(cal.S)])
         sic = _spearman_rows(S_, fwd, el)
-        cand[mode] = {"W": W, "hist": hist, "S": S_, "ic_dev": float(np.nanmean(sic[dev])) if len(dev) else np.nan,
-                      "ic_hold": float(np.nanmean(sic[hold])) if len(hold) else np.nan}
+        cand[mode] = {"W": W, "hist": hist, "S": S_, "ic_dev": float(finite_mean(sic[dev])) if len(dev) else np.nan,
+                      "ic_hold": float(finite_mean(sic[hold])) if len(hold) else np.nan}
     mode = "C1" if (np.nan_to_num(cand["C1"]["ic_dev"], nan=-9) >= np.nan_to_num(cand["C2"]["ic_dev"], nan=-9)) else "C2"
     S_ = cand[mode]["S"]
+    LAST[h] = {"key": bundle_key(B), "mode": mode, "fams": fams, "P_last": P[-1],
+               **{m: {"S": cand[m]["S"], "W": cand[m]["W"], "ic_dev": cand[m]["ic_dev"]} for m in cand}}
     tab, best = [], None
     for T in THRESHOLDS:
         ex, n = threshold_series(S_, fwd, el, T)
-        d, ho = _seg(ex, dev, H, cal.step, COST_RT), _seg(ex, hold, H, cal.step, COST_RT)
+        d, ho = _seg(ex, dev, H, cal.step, cost_rt), _seg(ex, hold, H, cal.step, cost_rt)
         dg = _seg(ex, dev, H, cal.step)
-        row = {"T": T, "n_avg": float(np.nanmean(n[oos])) if len(oos) else np.nan,
-               "few": float(np.mean(n[oos] <= 3)) if len(oos) else np.nan,
+        row = {"T": T, "n_avg": float(finite_mean(n[dev])) if len(dev) else np.nan,
+               "few": float(np.mean(n[dev] <= 3)) if len(dev) else np.nan,
                "dev_gross": dg["mean"], "dev": d["mean"], "dev_t": d["t"], "dev_hit": d["hit"],
                "hold": ho["mean"], "hold_t": ho["t"], "hold_hit": ho["hit"], "n_dev": d["n"], "n_hold": ho["n"]}
         tab.append(row)
         if row["n_avg"] >= 5 and np.isfinite(row["dev_t"]):
             if best is None or row["dev_t"] > best["dev_t"] + 0.1:
                 best = row
+    calibrated = best is not None and np.isfinite(cand[mode]["ic_dev"])
     if best is None:
         best = tab[0]
-    dec = deciles(S_, fwd, el, oos)
+    dec = deciles(S_, fwd, el, hold)
     dd = np.array(dec, float)
-    mono = float(pd.Series(dd).corr(pd.Series(np.arange(10)), method="spearman")) if np.isfinite(dd).sum() >= 8 else np.nan
+    mono = rank_corr(dd, np.arange(10)) if np.isfinite(dd).sum() >= 8 else np.nan
     hold_ok = bool(np.isfinite(best["hold"]) and best["hold"] > 0 and np.isfinite(best["hold_t"]) and best["hold_t"] >= 1.0)
-    passed = bool(hold_ok and np.isfinite(mono) and mono >= 0.8)
+    passed = bool(calibrated and hold_ok and np.isfinite(mono) and mono >= 0.8)
     mm = main_model_series(B, tranches, fwd, el)
     ex_best, _ = threshold_series(S_, fwd, el, best["T"])
     cmp_ = {"dev_main": _seg(mm, dev, H, cal.step), "hold_main": _seg(mm, hold, H, cal.step),
             "dev_comp": _seg(ex_best, dev, H, cal.step), "hold_comp": _seg(ex_best, hold, H, cal.step)}
     both = np.isfinite(mm) & np.isfinite(ex_best)
-    cmp_["corr"] = float(np.corrcoef(mm[both], ex_best[both])[0, 1]) if both.sum() > 5 else np.nan
-    # 最新排名：用「全部已到期資料」估的權重（與正式模型 final_fit 相同概念）
-    w_now = fam_weights(ic, cal.train_rows(cal.S, H), mode)
+    cmp_["corr"] = float(np.corrcoef(mm[both], ex_best[both])[0, 1]) if both.sum() > 5 and np.ptp(mm[both])>0 and np.ptp(ex_best[both])>0 else np.nan
+    # 最新排名：沿用最後凍結權重，保留區不重估
+    w_now = cand[mode]["W"][-1]
     latest = latest_table(B, P[-1], P[-2] if cal.S > 1 else None, fams, w_now, best["T"], el[-1])
-    fam_ic = {f: {"dev": float(np.nanmean(ic[dev, k])) if len(dev) else np.nan,
-                  "hold": float(np.nanmean(ic[hold, k])) if len(hold) else np.nan,
-                  "all": float(np.nanmean(ic[cal.first_oos:, k]))} for k, f in enumerate(fams)}
+    fam_ic = {f: {"dev": float(finite_mean(ic[dev, k])) if len(dev) else np.nan,
+                  "hold": float(finite_mean(ic[hold, k])) if len(hold) else np.nan,
+                  "all": float(finite_mean(ic[cal.first_oos:, k]))} for k, f in enumerate(fams)}
     series = pd.DataFrame({"date": [str(d.date()) for d in cal.dates], "comp": ex_best, "main": mm,
                            "n": threshold_series(S_, fwd, el, best["T"])[1]}).iloc[cal.first_oos:]
     return {"mode": mode, "H": H, "fams": fams, "fam_n": {f: len(ix) for f, ix in family_index(B, h).items()},
@@ -354,7 +379,7 @@ def latest_table(B, P_now: np.ndarray, P_prev: np.ndarray | None, fams: list, w:
         df["delta"] = np.nan
     if el_now is not None:
         df["liquid"] = np.asarray(el_now, bool)
-    df = df[np.isfinite(df["score"])].sort_values("score", ascending=False).reset_index(drop=True)
+    df = df[np.isfinite(df["score"])].sort_values("score", ascending=False, kind="stable").reset_index(drop=True)
     df["rank"] = np.arange(1, len(df) + 1)
     df["pass"] = df["score"] >= T
     df["score"] = df["score"].round(1)
@@ -406,17 +431,20 @@ def reasons(row: pd.Series, fams: list, n: int = 2) -> tuple[list, list]:
 
 
 def log_lists(prev_log: list | None, comp: dict, keep: int = 400, n: int = 15) -> list:
-    """前瞻紀錄：每天各期間「綜合分 ≥ 門檻」的前 n 檔（不到 3 檔取前 3），格式與正式名單的 picks_log 相同（livecheck 可直接算）。"""
+    """Append distinct publications including explicit abstentions; exact retries are idempotent."""
+    import hashlib
     log = list(prev_log or [])
     for h in HZ:
         o = comp.get(h) or {}
         df = o.get("latest")
-        if df is None or not len(df):
+        if df is None:
             continue
-        d = o.get("asof")
-        sel = df[df["pass"]].head(n)
-        if len(sel) < 3:
-            sel = df.head(3)
-        log = [x for x in log if not (x["date"] == d and x["h"] == h)]
-        log.append({"date": d, "h": h, "days": int(o.get("H", 20)), "T": int(o.get("T", 70)), "picks": sel["ticker"].tolist()})
-    return log[-keep * 3:]
+        passed = bool((o.get("valid") or {}).get("pass"))
+        picks = df.loc[df["pass"].eq(True),"ticker"].head(n).tolist() if passed and len(df) else []
+        data_hash = hashlib.sha256(df.to_csv(index=False).encode()).hexdigest()
+        row = dict(date=o.get("asof"), h=h, days=int(o.get("H",20)), T=int(o.get("T",70)),
+                   picks=picks, validated=passed, universe_digest=data_hash, mode=o.get("mode"), weights=o.get("weights"))
+        older = [x for x in log if x["date"]==row["date"] and x["h"]==h]
+        if not older or any(older[-1].get(k)!=v for k,v in row.items()):
+            log.append({**row, "revision":len(older)+1})
+    return log

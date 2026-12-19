@@ -82,7 +82,7 @@ class Bundle:
 def signal_positions(dates: pd.DatetimeIndex, start, step: int) -> np.ndarray:
     last = len(dates) - 1
     first = int(dates.searchsorted(pd.Timestamp(start)))
-    pos = np.arange(last, first - 1, -step)[::-1]
+    pos = np.arange(first, last+1, step, dtype=int)
     return pos[pos >= 0]
 
 
@@ -379,6 +379,13 @@ def build_bundle(P: Panel, cfg: dict, log=print) -> Bundle:
     a["Q_TAIEX"] = (P.taiex.reindex(qdays).to_numpy(np.float32) if P.taiex is not None
                     else np.full(len(qdays), np.nan, np.float32))
     meta["q_days"] = [str(d.date()) for d in qdays]
+    # The daily desk uses a separate per-close panel. The research anchor must not drift.
+    for key in ("f_rev_yoy3","f_rev_accel","f_margin_chg","f_eps_rev"):
+        data = REGISTRY[key].func(ctx)
+        a["DAY_"+key] = np.asarray(data, dtype=np.float32)[q0:,cols]
+    a["DAY_OK"] = P["tradable"].to_numpy()[q0:,cols].astype(bool)
+    a["DAY_AMT"] = qa("amount")
+
     # raw values of factors at the latest signal date (for explaining today's picks)
     a["LATEST_RAW"] = np.stack([vals[f][-1, cols] for f in fnames], axis=1).astype(np.float32)
     log(f"Bundle 完成 ({time.time()-t0:.0f}s)：S={len(pos)} D={len(days)} N={len(cols)} F={len(fnames)}")

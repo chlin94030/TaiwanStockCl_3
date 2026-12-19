@@ -667,6 +667,11 @@ table.kq td { padding:10px 11px; }
 .kq-sig span.c { padding:1px 8px; border-radius:6px; border:1px dashed var(--line); color:var(--faint); font-size:11.5px; }
 .kq-sig span.c.on.b { border-style:solid; color:#f0464b; border-color:color-mix(in srgb,#f0464b 50%,transparent); background:color-mix(in srgb,#f0464b 10%,transparent); }
 .kq-sig span.c.on.t { border-style:solid; color:#16a35f; border-color:color-mix(in srgb,#16a35f 50%,transparent); background:color-mix(in srgb,#16a35f 10%,transparent); }
+.kq-dcards { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:12px; margin:6px 0 12px; }
+.kq-dcard { background:var(--panel); border:1px solid color-mix(in srgb,var(--accent) 55%,var(--line)); border-radius:12px; overflow:hidden; box-shadow:var(--shadow); }
+.kq-dcard .kq-wc { border:0; border-radius:0; box-shadow:none; }
+.kq-dfoot { padding:8px 12px 10px; border-top:1px dashed var(--line); font-size:13px; }
+.kq-dfoot svg { margin:2px 0 4px; }
 .kq-wcs { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:10px; margin:6px 0 12px; }
 .kq-wc { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 12px; box-shadow:var(--shadow); display:block; text-decoration:none !important; color:inherit !important; }
 .kq-wc:hover { border-color:var(--accent); }

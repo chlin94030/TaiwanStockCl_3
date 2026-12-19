@@ -17,6 +17,13 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
+# v3.48：預設回到 KOSTO 原導覽與樣式；ChatGPT 3.45 的每日決策是「選股 → 每日決策」一頁（計分與手機版相同）。
+# 只想要單獨的每日決策頁：環境變數 KOSTO_DESK_ONLY=1。
+if os.environ.get("KOSTO_DESK_ONLY") == "1":
+    from kosto.desk import main as daily_main
+    daily_main()
+    st.stop()
+
 from kosto import APP_NAME, __version__
 from kosto import chain as chainlib
 from kosto import freshness
@@ -2209,6 +2216,12 @@ def entry_section(h: str):
 
 
 def page_picks():
+    # v3.48：不新增頁面（維持原本 21 頁），在「今日選股」頁內切換 ChatGPT 3.45 的每日決策（自選池、最多 3 檔或空手；計分與手機版相同）
+    view = st.segmented_control("檢視", ["正式模型名單", "每日決策（手機同步）"], default="正式模型名單", key="picks_view",
+                                label_visibility="collapsed") or "正式模型名單"
+    if view != "正式模型名單":
+        page_desk()
+        return
     header()
     data_strip()
     picks_status_banner()
@@ -2381,12 +2394,14 @@ def best_now(h: str) -> dict:
         if pl is not None and bq["live"] and ui.ok(bq.get("prev")):
             pl = planlib.rebase(pl, bq["prev"])
         code, fit_txt, col = planlib.price_fit(bq["px"], pl, bq["px"] if bq.get("lock") == "up" else np.nan)
+        if not bq["live"] or market_phase()!="盤中":
+            code, fit_txt, col = "none", "非新鮮盤中成交，僅供觀察", "#64748b"
         base = code if code != "buy_s" else "buy"
         rows.append({"n": it["n"], "t": t, "w": it.get("w"), "px": bq["px"], "chg": bq["chg"], "lock": bq.get("lock"), "code": code,
                      "fit": fit_txt, "col": col, "advice": planlib.entry_advice(base, pl), "kept": it["kept"], "flags": fl.get(t, []),
                      "pos": planlib.price_pos(bq["px"], pl), "reasons": it.get("reasons", ""), "j": it["j"], "live": bq["live"]})
     rows.sort(key=lambda r: (FIT_ORDER.get(r["code"], 9) > 2, r["n"]))
-    return {"rows": rows, "live": live, "date": lt["date"], "h": h}
+    return {"rows": rows, "live": all(r["live"] for r in rows), "date": lt["date"], "h": h}
 
 
 def regime_line() -> str:
@@ -4375,7 +4390,7 @@ def news_converter_section():
 
 # ================================================================== v3.31 總覽儀表板（最推薦標的，一眼看懂）
 ACT_COL = {"dip": "#16a35f", "buy": "#16a35f", "buy_s": "#d39b1f", "wait": "#e07b39", "warn": "#f0464b", "lock": "#f0464b", "none": "#64748b"}
-ACT_ZH = {"dip": "便宜・現在可買", "buy": "現在可買", "buy_s": "可小量買", "wait": "等拉回", "warn": "跌破警戒", "lock": "漲停不追", "none": "無報價"}
+ACT_ZH = {"dip": "回落觀察", "buy": "價位符合", "buy_s": "觀察區間", "wait": "等拉回", "warn": "跌破警戒", "lock": "漲停不追", "none": "無報價"}
 
 
 def dash_kpis(b: dict, us: dict) -> str:
@@ -4388,19 +4403,12 @@ def dash_kpis(b: dict, us: dict) -> str:
     view = (sto.get("view") or "資料不足").split("：")[0]
     k1 = ui.kpi("台股環境", g1, f"<b style='color:{tone}'>{ui.esc(view)}</b>", tone)
     rows = (b or {}).get("rows") or []
-    nbuy = sum(1 for r in rows if r["code"] in ("dip", "buy", "buy_s"))
-    sub2 = ("盤中即時價位" if b.get("live") else f"{RDAY:%m/%d} 收盤價位") + "｜在買進區或拉回買點"
-    if rows and not nbuy:                                                # v3.39：0 檔不是沒推薦，是價位比追價上限高
-        sub2 = "價位都比追價上限高（不是沒推薦）→ <a href='./picks' target='_self'>選股頁「進場方式檢驗」</a>"
-        try:
-            ex = entry_data()
-            dm = (ex or {}).get("mid") or {}
-            if dm.get("decision"):
-                from kosto import entry as EN
-                sub2 += "｜" + ("依檢驗：" + dict(EN.RULES)[dm["decision"]["rule"]] if dm["decision"].get("changed") else "依檢驗：維持現行、不用放寬")
-        except Exception:  # noqa: BLE001
-            pass
-    k2 = ui.kpi("名單現在可買", f"{nbuy}<small>／{len(rows)} 檔</small>", sub2, "#16a35f" if nbuy else "#e07b39")
+    nfresh = sum(bool(r.get("live")) for r in rows)
+    nbuy = sum(1 for r in rows if r.get("live") and r["code"] in ("dip","buy","buy_s"))
+    sub2 = f"取得新價 {nfresh}/{len(rows)} · 未取得者僅供觀察"
+    if rows and not nbuy and nfresh:
+        sub2 += " · 請查警戒、漲停或等待條件"
+    k2 = ui.kpi("價位符合觀察條件", f"{nbuy}<small>／{len(rows)} 檔</small>", sub2, "#16a35f" if nbuy else "#e07b39")
     nv = us.get("NVDA") or {}
     tot = nv.get("total", np.nan)
     k3 = ui.kpi("美股（輝達）", f"<span style='color:{ui.color_of(tot)}'>{ui.pct(tot, 2) if ui.ok(tot) else '–'}</span>",
@@ -7964,7 +7972,10 @@ def page_validate():
 def page_lab():
     header()
     st.markdown(ui.section("研究室", "模型回測、母池測試、因子與完整報告（進階）"), unsafe_allow_html=True)
-    tabs = st.tabs(["🤖 自動研究結果", "⚡ 自行試驗（選用）", "🧪 母池測試", "📊 因子", "⚖️ 新舊比較", "📥 報告/系統"])
+    names_lab = ["🤖 自動研究結果", "⚡ 自行試驗（選用）", "🧪 母池測試", "📊 因子", "⚖️ 新舊比較", "📥 報告/系統", "🧬 3.49 R2′（研究副本）"]
+    tabs = st.tabs(names_lab, default=names_lab[-1] if st.query_params.get("tab", "") == "r349" else None)   # v3.49：?tab=r349 直接開
+    with tabs[6]:
+        safe_block("3.49 R2′ 研究副本", lab_r349_tab)
     with tabs[0]:
         auto_research_tab()
     with tabs[1]:
@@ -10619,6 +10630,170 @@ def comp_valid_block(h: str, o: dict):
                "通過＝盲測扣成本超額 > 0、t ≥ 1、十分組相關 ≥ 0.8。要換掉正式模型只能走影子模型前瞻 120 個交易日。")
 
 
+# ================================================================== v3.48 綜合分決策層（kosto/compdecide.py；docs/v3.48_protocol.md）
+@st.cache_data(show_spinner="整理今日決策（最多 3 檔或空手）…", max_entries=2)
+def decide_fallback(bid) -> dict:
+    """每日研究還沒有決策層時：示範或小資料包直接算（含驗證）；正式全市場資料等每日研究算好。"""
+    from kosto import compdecide as CD
+    try:
+        if B.meta.get("synthetic") or len(B.tickers) <= 400:
+            return CD.run(B, RES)
+    except Exception:  # noqa: BLE001
+        pass
+    return {}
+
+
+def decide_get() -> dict:
+    d = (RES or {}).get("decide") or {}
+    if d and any(isinstance(d.get(h), dict) and d[h].get("today") for h in HZ):
+        return d
+    return decide_fallback(BID) if "R" in B.a else {}
+
+
+def _fmt_px(x) -> str:
+    return ui.price(x) if ui.ok(x) else "–"
+
+
+def decide_card(r: dict, o: dict, model: dict) -> str:
+    """入選股卡片：原本的技術面卡片（趨勢 K、多空力道、KD、60 日位置、焦點）＋決策資訊（追價上限、停損參考、理由與反證、多重確認）。"""
+    from kosto import composite as CP
+    t = r["ticker"]
+    j = TIDX.get(t)
+    name = NAMES[j] if j is not None else r.get("name", t)
+    ks = (screens_latest(BID).get("by_stock") or {}).get(t, [])
+    strat = [SC.SCREENS[k][0] for k in ks if k.startswith("s_k_")]
+    bear = [SC.SCREENS[k][0] for k in ks if SC.SCREENS[k][1] == "bear"]
+    conf = (bool(strat) or bool(model.get(t))) and not bear
+    tags = [f"<span class='kq-tt big' style='background:{comp_color(r['score'], o['T'])};font-size:12px;padding:1px 9px'>綜合分 {r['score']:.1f}"
+            f"｜第 {r.get('rank') or '–'} 名</span>",
+            ("<span class='kq-tt up' style='font-size:11px;padding:0 8px'>多重確認</span>" if conf else
+             "<span class='kq-tt' style='font-size:11px;padding:0 8px;color:var(--muted)'>"
+             + ("有偏空線型：" + "、".join(bear[:1]) if bear else "缺策略或模型確認") + "</span>")]
+    tags += [f"<span class='kq-tt warn' style='font-size:11px;padding:0 7px'>🪁 {ui.esc(x)}</span>" for x in strat[:1]]
+    tags += [ui.tag(HZ[x]) for x in model.get(t, [])]
+    body = ""
+    try:
+        if j is None:
+            raise KeyError(t)
+        ind = ind_frame(BID, j, "D", True)
+        s_ = TC.summary(ind)
+        r_ = raw_frame(BID, j).iloc[-1]
+        focus = SC.focus_tag(ind, {x: float(r_[x]) for x in ("foreign", "trust", "dealer", "volume") if x in r_})
+        chart = TC.trend_svg(ind["close"].to_numpy(float), ind["ma5"].to_numpy(float), ind["ma40"].to_numpy(float),
+                             ind["power"].to_numpy(float), h=58)
+        px, chg = last_close(j)
+        dw = "今日" if RDAY.date() == now_tpe().date() else f"{RDAY:%m/%d} "
+        body = TC.watch_card(t, name, px, chg, None, s_, href=f"./stock?s={t}", extra=" ".join(tags), focus=focus, live=False,
+                             day_word=dw, chart_html=chart)
+    except Exception:  # noqa: BLE001
+        body = (f"<div class='kq-wc'><div class='top'><span class='nm'>{ui.esc(name)}</span><span class='cd2'>{t}</span></div>"
+                f"<div class='pxrow'><span class='big'>{_fmt_px(r.get('price'))}</span></div><div>{' '.join(tags)}</div></div>")
+    fams = [f for f in (o.get("fams") or []) if f in (r.get("fam") or {})] or list((r.get("fam") or {}))
+    fb = fam_bars(r.get("fam") or {}, fams, CP.FAM_ZH, CP.FAM_COLOR, w=220, h=22) if fams else ""
+    pro = f"{r['pro'][0]} +{r['pro'][1]:.1f}" if r.get("pro") else "沒有明顯強項"
+    con = f"{r['con'][0]} {r['con'][1]:.1f}" if r.get("con") else "沒有明顯弱項"
+    foot = (f"<div class='kq-dfoot'>{fb}"
+            f"<div class='kq-kv'><span>主要理由</span><b style='color:{ui.UP}'>{ui.esc(pro)}</b></div>"
+            f"<div class='kq-kv'><span>最強反證</span><b style='color:{ui.DOWN}'>{ui.esc(con)}</b></div>"
+            f"<div class='kq-kv'><span>追價上限（次日開盤）</span><b>{_fmt_px(r.get('ceiling'))}</b></div>"
+            f"<div class='kq-kv'><span>停損參考：月線／−7%</span><b>{_fmt_px(r.get('stop_ma20'))}／{_fmt_px(r.get('stop_7'))}</b></div>"
+            f"<div class='kq-kv'><span>60 日線｜20 日線乖離</span><b>{_fmt_px(r.get('ma60'))}｜{ui.pct(r.get('bias20'), 1)}</b></div></div>")
+    return f"<div class='kq-dcard'>{body}{foot}</div>"
+
+
+def decide_section(h: str):
+    """🎯 今日決策（3.48）：最多 3 檔或空手；入選股用原本的技術面卡片＋決策細節；接近但未入選的列出排除原因。"""
+    d = decide_get()
+    o = d.get(h) if d else None
+    if not o or o.get("error") or not o.get("today"):
+        tp = top_picks_html(h)
+        if tp:
+            st.markdown(tp, unsafe_allow_html=True)
+        if o and o.get("error"):
+            st.caption("今日決策暫時無法計算：" + str(o["error"])[:120])
+        return
+    from kosto import kite as KT
+    t = o["today"]
+    model = {}
+    for hh in HZ:
+        try:
+            for p_ in latest(hh)["picks"]:
+                model.setdefault(p_["ticker"], []).append(hh)
+        except Exception:  # noqa: BLE001
+            continue
+    hb = o["hold"]
+    if o.get("pass"):
+        status = f"<span class='kq-tt up'>決策規則驗證通過（盲測 {hb['n']} 批、保守估計 {ui.pct(hb.get('lower'), 2)}）</span>"
+    elif not o.get("calibrated"):
+        status = "<span class='kq-tt' style='color:#64748b;border-color:#64748b'>門檻未校準（用 65 分觀察值）：名單只當研究參考</span>"
+    else:
+        status = (f"<span class='kq-tt' style='color:#64748b;border-color:#64748b'>盲測未通過（{hb['n']} 批）"
+                  f"{'：' + o['long_note'] if o.get('long_note') else ''}：名單只當研究參考</span>")
+    wind = d.get("wind") or ""
+    wb = (f"<span style='background:{KT.WIND_COLOR.get(wind, '#64748b')};color:#fff;border-radius:6px;padding:1px 9px;font-weight:700'>"
+          f"大盤{ui.esc(wind)}</span>") if wind else ""
+    g1 = o.get("g1") or {}
+    gtxt = ("風度閘門已採用：大盤無風時空手" if g1.get("adopted") else "風度閘門未通過驗證：只當提示") if g1.get("has_wind") else ""
+    st.markdown(f"<div class='kq-tc'><div style='display:flex;flex-wrap:wrap;gap:8px;align-items:center'>"
+                f"<b style='font-size:16px;color:var(--strong)'>🎯 今日決策｜{HZ[h]}</b>{wb}{status}"
+                f"<span class='kq-muted'>資料日 {ui.esc(t['date'])}（收盤後）｜門檻 {o['T']} 分｜最多 3 檔，沒有合適的就空手</span></div>"
+                f"<div class='kq-muted' style='margin-top:4px;font-size:12px'>綜合分排名不變；入選還要通過合格檢查：60 日線以上、20 日波動 ≤ 5.5%、"
+                f"沒有超出追價上限、當日漲跌 < 9.5%、股價 ≥ 10 元。次日開盤跳空 ≥ 3.5% 或超過追價上限就不追（保留現金）。"
+                f"{('｜' + gtxt) if gtxt else ''}</div></div>", unsafe_allow_html=True)
+    rows = {r["ticker"]: r for r in t["rows"]}
+    if not t["picks"]:
+        why = "今天大盤無風，依已驗證的風度閘門空手。" if t.get("gated") else "沒有同時達到門檻又通過合格檢查的股票。"
+        near = [r for r in t["rows"] if not r["pick"]][:4]
+        st.markdown("<div class='kq-verdict'><b style='font-size:16px'>今天可以空手。</b>　" + ui.esc(why)
+                    + ("<br><span class='kq-muted'>最接近的：" + "、".join(f"{ui.esc(r['name'] or r['ticker'])} {r['score']:.1f}（{ui.esc(r['state'])}）"
+                                                              for r in near) + "</span>" if near else "") + "</div>", unsafe_allow_html=True)
+    else:
+        st.markdown("<div class='kq-dcards'>" + "".join(decide_card(rows[x], o, model) for x in t["picks"]) + "</div>", unsafe_allow_html=True)
+    wait = [r for r in t["rows"] if not r["pick"]][:8]
+    if wait:
+        tr = [[f"<b>{r.get('rank') or '–'}</b>", f"<a href='./stock?s={r['ticker']}' target='_self' style='text-decoration:none;white-space:nowrap'>"
+               f"<span class='cd'>{r['ticker']}</span><span class='nm'>{ui.esc(r.get('name') or '')}</span></a>",
+               f"<b style='color:{comp_color(r['score'], o['T'])}'>{r['score']:.1f}</b>", ui.esc(r["state"]),
+               _fmt_px(r.get("price")), _fmt_px(r.get("ceiling")), _fmt_px(r.get("ma60")), ui.pct(r.get("vol"), 1, sign=False)] for r in wait]
+        st.markdown(ui.panel("高分但這次不選（原因）", ui.table(["名次", "股票", "綜合分", "原因", "收盤", "追價上限", "60 日線", "20 日波動"], tr, left=(1, 3))),
+                    unsafe_allow_html=True)
+    with st.expander(f"📏 {HZ[h]}今日決策的規則準不準（不重疊批次、扣成本、成交檢查）"):
+        decide_valid_block(h, o, d)
+
+
+def decide_valid_block(h: str, o: dict, d: dict):
+    hb, eq, lg = o["hold"], o.get("eq") or {}, o.get("legacy") or {}
+    st.markdown("<div class='kq-hgrid' style='margin-bottom:8px'>"
+                + ui.kpi("門檻", f"{o['T']} 分", "開發期入選" if o.get("calibrated") else "未校準（固定 65）", "#e9a23b")
+                + ui.kpi("盲測批次", f"{hb['n']}", f"{o.get('hold_from', '')} 起｜至少 12 批", "#4e9cf5")
+                + ui.kpi("盲測費後超額", ui.pct(hb.get("mean"), 2), f"保守估計 {ui.pct(hb.get('lower'), 2)}", ui.color_of(hb.get("mean")))
+                + ui.kpi("成交率", ui.pct(hb.get("fill"), 0, sign=False), "跳空或超過追價上限＝沒買到", "#8a94a6")
+                + ui.kpi("判定", "通過" if o.get("pass") else "未通過", o.get("long_note") or "六項條件全過才通過",
+                         "#d9363e" if o.get("pass") else "#8a94a6") + "</div>", unsafe_allow_html=True)
+    rows = [[f"<b>{r['T']}</b>" + (" ⭐" if r["T"] == o["T"] else ""), str(r["n"]), str(r["empty"]), ui.pct(r.get("net"), 2, color=True),
+             ui.pct(r.get("mean"), 2, color=True), ui.pct(r.get("lower"), 2, color=True), ui.pct(r.get("stress"), 2, color=True),
+             ui.pct(r.get("fill"), 0, sign=False), ui.pct(r.get("maxdd"), 1, color=True), "✅" if r.get("ok") else "–"] for r in o["table"]]
+    st.markdown(ui.panel("開發期：五種門檻（只在這一段選）", ui.table(
+        ["門檻", "有選股批次", "空手批次", "費後報酬", "費後超額", "保守估計", "雙倍成本超額", "成交率", "批次回撤", "合格"], rows)), unsafe_allow_html=True)
+    g = o.get("g1") or {}
+    cmp_rows = [["今日決策（3 檔＋合格＋成交檢查）", str(hb["n"]), ui.pct(hb.get("mean"), 2, color=True), ui.pct(hb.get("lower"), 2, color=True)],
+                ["族等權（C2）同規則", str(eq.get("n", 0)), ui.pct(eq.get("mean"), 2, color=True), ui.pct(eq.get("lower"), 2, color=True)],
+                ["v3.44 規則（≥ 門檻前 15 檔、不檢查成交）", str(lg.get("n", 0)), ui.pct(lg.get("mean"), 2, color=True), ui.pct(lg.get("lower"), 2, color=True)]]
+    if g.get("has_wind"):
+        gh = g.get("hold") or {}
+        cmp_rows.append(["候選 G1：大盤無風就空手", str(gh.get("n", 0)), ui.pct(gh.get("mean"), 2, color=True), ui.pct(gh.get("lower"), 2, color=True)])
+    st.markdown(ui.panel("盲測（最後 12 個月，只看一次）：和其他做法比", ui.table(["做法", "有選股批次", "費後超額", "保守估計"], cmp_rows, left=(0,))
+                         + "<div class='kq-muted'>超額＝名單費後報酬 − 同一天流動性合格股票等權（未扣成本）。v3.44 規則沒有排除開盤漲停買不到，數字會偏高。</div>"),
+                unsafe_allow_html=True)
+    fw = (d.get("forward") or {}).get(h) or {}
+    if fw:
+        st.caption(f"前瞻紀錄（{o.get('today', {}).get('date', '')}；2026-12-16 起每天只收第一次）：{fw.get('records', 0)} 筆、"
+                   f"不重疊且已到期 {fw.get('n', 0)} 批" + (f"，平均費後超額 {fw['mean']:+.2%}" if ui.ok(fw.get("mean")) else "，還沒有到期的批次"))
+    st.caption("規則在看到結果之前寫好（docs/v3.48_protocol.md）：次日開盤進場、第 H＋1 日開盤出場；跳空 ≥ 3.5%、≤ −9% 或超過追價上限不成交，"
+               "保留現金不遞補；出場日開盤跌停保守多扣 10%；成本約 0.67%，另報雙倍成本。通過＝批次 ≥ 12、費後報酬 > 0、保守估計 > 0、"
+               "雙倍成本超額 > 0、批次回撤 ≥ −20%、成交率 ≥ 75%。")
+
+
 @st.cache_data(show_spinner=False, max_entries=2)
 def comp_us_fallback(asof: str) -> dict:
     """舊的美股資料包沒有綜合分時：用資料包裡近 300 天的資料算最新排名（不含驗證）。"""
@@ -10808,12 +10983,7 @@ def page_score():
     mk = a1.segmented_control("市場", ["台股", "美股", "ETF"], default="台股", key="cmp_mk") or "台股"
     h = a2.segmented_control("期間", list(HZ), default="mid", format_func=HZ.get, key="cmp_h") or "mid"
     if mk == "台股":
-        try:
-            tp = top_picks_html(h)
-            if tp:
-                st.markdown(tp, unsafe_allow_html=True)
-        except Exception:  # noqa: BLE001
-            pass
+        safe_block("今日決策", decide_section, h)                        # v3.48：最多 3 檔或空手（取代今日精選；資料不足時回到今日精選）
         safe_block("台股綜合分", comp_tw_section, h)
     elif mk == "美股":
         safe_block("美股綜合分", comp_us_section, h)
@@ -11292,6 +11462,34 @@ def report_download(where: str):
                 "與「模型修正參考」清單：資料管線、前瞻紀錄、各期間報酬、組合候選、因子健康（權重與近一年 IC）、影子模型、回測摘要、稽核。</div>",
                 unsafe_allow_html=True)
 
+# ================================================================== v3.49 RC11 研究室（R2′ 影子模型；kosto/r349.py、docs/v3.49_protocol.md）
+@st.cache_resource(show_spinner="計算 R2′ 研究名單（約 10～60 秒，只在每日研究還沒產生時）…", max_entries=1)
+def r349_fallback(bid: str, _B):
+    from kosto import r349
+    try:
+        return r349.run(_B)
+    except Exception as e:  # noqa: BLE001
+        return {"halt": f"R2′ 試算失敗：{e}", "contract": []}
+
+
+def lab_r349_tab():
+    """研究室 →「🧬 3.49 R2′」分頁（不新增頁面：verification 要求維持 21 頁）。研究副本，不是正式推薦；不影響今日選股。"""
+    from kosto import r349, r349_page
+    out = (RES or {}).get("r349")
+    if not out:                                                          # 每日研究還沒產生 → 按鈕才試算（分頁內容每次都會執行，不能自動重算）
+        st.info("每日研究還沒有 R2′ 結果（3.49 更新後的第一次 GitHub 每日研究會產生）。下方工具可先使用；名單可按鈕在 App 內試算。")
+        if st.session_state.get("r349_try") or st.button("在 App 內試算 R2′ 研究名單（約 10～60 秒）", key="r349_btn"):
+            st.session_state["r349_try"] = True
+            out = r349_fallback(BID, B)
+    r349_page.render(out or {}, bool((RES or {}).get("r349")), r349.params(B))
+
+
+def page_desk():
+    """v3.48：每日決策（自選池、最多 3 檔或空手、前瞻日誌；計分與手機版逐項相同），套用 KOSTO 原樣式與個股現行細節。"""
+    from kosto.desk import main as desk_main
+    desk_main(embedded=True)
+
+
 def page_home():
     from kosto import market as mklib
     header()
@@ -11396,7 +11594,7 @@ pages = {"": [st.Page(guarded(page_home), title="總覽", icon="🏠", url_path=
                     st.Page(guarded(page_market), title="大盤", icon="📈", url_path="market"),
                     st.Page(guarded(page_world), title="國際盤", icon="🌏", url_path="world"),
                     st.Page(guarded(page_chain), title="產業鏈地圖", icon="🗺️", url_path="chain")],
-         "🎯 選股": [st.Page(guarded(page_picks), title="今日選股", icon="📋", url_path="picks"),
+         "🎯 選股": [st.Page(guarded(page_picks), title="今日選股", icon="📋", url_path="picks"),          # v3.48 頁內可切換「每日決策（手機同步）」
                     st.Page(guarded(page_score), title="綜合評分排名", icon="🏆", url_path="score"),            # v3.44
                     st.Page(guarded(page_screens), title="線型・策略選股", icon="📐", url_path="screens"),          # v3.44
                     st.Page(guarded(page_rebound), title="跌深反彈績優股", icon="🎣", url_path="rebound"),       # v3.35

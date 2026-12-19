@@ -239,20 +239,23 @@ def exit_check(df: pd.DataFrame, buy_date, price: float, strategy: str, wind: di
             add("獲利 ≥ 10%：改看收盤跌破 5 日／10 日線", last < ma5 or last < ma10, f"5 日 {ma5:.2f}、10 日 {ma10:.2f}")
     elif strategy == "o2":
         wk = c.resample("W-FRI").last().dropna()
-        lower_week = len(wk) >= 2 and wk.iloc[-1] < wk.iloc[-2]
+        from .sessions import period_end
+        confirmed = period_end(c.index[-1])
+        lower_week = confirmed and len(wk) >= 2 and wk.iloc[-1] < wk.iloc[-2]
         if not big:
             add("週五收盤低於上週五", lower_week, "每週最後一個交易日判斷")
             add("跌破 10 日線", last < ma10, f"10 日線 {ma10:.2f}")
             add("有賺就賣", pl > 0, f"目前 {pl:+.1%}")
         else:
             h = macd_hist(wk) if len(wk) > 30 else pd.Series(dtype=float)
-            add("週 MACD 柱往下（週五）", len(h) >= 2 and h.iloc[-1] < h.iloc[-2])
+            add("週 MACD 柱往下（週五）", confirmed and len(h) >= 2 and h.iloc[-1] < h.iloc[-2])
             add("跌破 5 日／10 日線", last < ma5 or last < ma10, f"5 日 {ma5:.2f}、10 日 {ma10:.2f}")
     elif strategy == "b":
+        from .sessions import period_end
         mo = c.resample("ME").last().dropna()
         mh = macd_hist(mo) if len(mo) > 12 else pd.Series(dtype=float)
         add("停損：跌破季線（60 日線）", last < ma60, f"季線 {ma60:.2f}")
-        add("停損：月 MACD 紅柱縮短（月底看）", len(mh) >= 2 and mh.iloc[-1] > 0 and mh.iloc[-1] < mh.iloc[-2], "資料約兩年，月線 MACD 僅供參考")
+        add("停損：月 MACD 紅柱縮短（月底看）", period_end(c.index[-1], "month") and len(mh) >= 2 and mh.iloc[-1] > 0 and mh.iloc[-1] < mh.iloc[-2], "資料約兩年，月線 MACD 僅供參考")
         add("停利：跌破 10 日線或月線", last < ma10 or last < ma20, f"10 日 {ma10:.2f}、月線 {ma20:.2f}")
         add("可加碼區：成本 −5%～−15%（已上漲不加碼）", -0.15 <= pl <= -0.05, f"目前 {pl:+.1%}")
     w = (wind or {}).get("wind", "")

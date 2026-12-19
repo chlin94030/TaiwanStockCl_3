@@ -47,6 +47,19 @@ jobs:
           gh release download "$RESEARCH_TAG" -p "us_bundle.pkl.gz" -D prev --clobber || echo "第一次執行：尚無美股資料包"
       - name: 建立美股資料包
         run: python cli.py us-build --prev prev/us_bundle.pkl.gz
+      - name: 逐日封存排名並結算已到期名單
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          asset=daily-US.json.gz
+          mkdir -p artifacts
+          gh release view "$RESEARCH_TAG" --json assets --jq '.assets[].name' > available.txt
+          if grep -Fxq "$asset" available.txt; then
+            gh release download "$RESEARCH_TAG" -p "$asset" -D artifacts --clobber
+          fi
+          python daily.py US
+          gh release upload "$RESEARCH_TAG" "artifacts/$asset" --clobber
       - name: 發布到 App
         env:
           GH_TOKEN: ${{ github.token }}

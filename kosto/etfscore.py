@@ -11,6 +11,8 @@ import warnings
 import numpy as np
 import pandas as pd
 
+from .stats import rank_corr
+
 W = {"short": {"mom": 0.50, "trend": 0.35, "risk": 0.15},
      "mid": {"mom": 0.40, "trend": 0.30, "risk": 0.30},
      "long": {"mom": 0.35, "trend": 0.15, "risk": 0.30, "inc": 0.20}}
@@ -178,7 +180,7 @@ def validate(B, h: str, step: int = 5, min_hist: int = 252) -> dict:
         return {"mean": float(x.mean()), "t": float(x.mean() / (x.std(ddof=1) / np.sqrt(len(x))) * np.sqrt(min(1, step / Hd))),
                 "hit": float((x > 0).mean())}
     qd = [float(np.mean(a)) if a else np.nan for a in quint]
-    mono = float(pd.Series(qd).corr(pd.Series(np.arange(5)), method="spearman")) if pd.Series(qd).notna().sum() >= 4 else np.nan
+    mono = rank_corr(qd, np.arange(5)) if pd.Series(qd).notna().sum() >= 4 else np.nan
     return {"H": Hd, "lists": len(rows), "from": rows[0], "to": rows[-1], "vs_ew": st(exu), "vs_0050": st(ex0), "quint": qd, "mono": mono,
             "n_univ": len(eq)}
 

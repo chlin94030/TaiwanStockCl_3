@@ -65,7 +65,7 @@ research:
   time_budget_min: 120                 # v3.25 研究步驟的時間預算（分）：GitHub 工作 180 分鐘會被中止；超過預算時略過選用研究，名單一定先算完
   phase_check: true                    # v1.8 換股日敏感度：另外平移 1～4 天重跑選定模型，報告五種換股日的平均／最差／最好
   # v1.9 冠軍／挑戰者自動晉級（每日比較；挑戰者連續領先 auto_streak 個交易日才換上；見 kosto/tournament.py）
-  auto_promote: true                   # false＝只比較、不自動換模型
+  auto_promote: false                   # false＝只比較、不自動換模型
   auto_min_gain: 0.02                  # 開發期五種換股日平均超額至少多 2 個百分點
   auto_streak: 10                      # 連續 10 個交易日都是第一名
   auto_cooldown: 20                    # 兩次換模型至少間隔 20 個交易日
@@ -86,7 +86,9 @@ research:
                      # v3.9 前瞻基本面（三率三升代理、獲利上修、成長合理價）：測試未採用（照常計算，研究室因子表可看 IC）
                      f_margin_chg, f_eps_rev, f_garp,
                      # v3.15 產業調整後動能：只透過 momentum_split 使用（目前前瞻觀察中）
-                     t_mom_secrel]
+                     t_mom_secrel,
+                     # v3.49 RC11：R2′ 影子模型專用（kosto/r349.py；docs/v3.49_protocol.md）；正式模型不得挑選
+                     c_foreign20s, c_trust20s, t_lowbeta_rc11, t_lowidio_rc11]
   overlay:                             # v1.9 研究唯一通過門檻者：以固定 15% 權重加入三個期間的分數（其餘 85% 為原模型）
     f_rev_rel: 0.15                    #   營收年增相對同業：中線 +1.6pp／資訊比率 +0.02、長線 +8.0pp、短線 −0.8pp（容許 1pp 內）
                                        # v3.14（同儕評審 3.1）：「同業」改用官方產業別（原為 2026 年整理的產業鏈族群，有前視風險）；
@@ -197,3 +199,27 @@ kostolany:
 
 app:
   chart_days: 500          # v1.6 看盤資料包：K 線／籌碼圖保留的交易日數（約 2 年，年線需要 240 日）
+
+r349:                      # v3.49 RC11 R2′ 影子模型（研究副本，不進正式名單；docs/v3.49_protocol.md）
+  spec: r2p-rc11
+  forward_from: "2026-12-21"   # 前瞻紀錄起算日（規格凍結後第一個交易日；之前的紀錄只作施工測試）
+  eb_k0: 10
+  core_weight: 0.90
+  chip_weight: 0.10
+  family_cap: 0.35
+  trend_cap: 0.55
+  min_months: 36
+  min_sections: 104
+  min_section_n: 30
+  nw_lag: 3
+  n_pick: 8
+  n_hold: 16
+  pool_rule: BLEND
+  pool_size: 500
+  knots: [0.2, 0.4, 0.6, 0.8]
+  reserve: 0.005           # 帳戶壓力預算的固定準備（0.5 個百分點）
+  stress_mult: 1.25
+  model_mdd: 0.417         # 中線歷史最大回撤（3.36 報告），P1 以重播結果更新
+  etf_mdd: 0.34            # 含息 0050 歷史最大回撤
+  alarm_c: 2.392           # 自我標準化警戒倍數（試行；P1 以開發期重播量測誤報率後定案）
+  crit: {first: 3.621, second: 3.196, third: 2.527}   # QS fixed-b b=0.2 試算臨界值（RC11）；P1 calib 每格 100 萬次重算後覆寫

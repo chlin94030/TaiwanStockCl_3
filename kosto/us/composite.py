@@ -11,6 +11,8 @@ import warnings
 import numpy as np
 import pandas as pd
 
+from ..stats import rank_corr
+
 from . import model as M
 
 FAMS = {"mom": ("動能", ("RS120", "MOM12_1", "MOM120x20", "MOMVOL")),
@@ -48,8 +50,8 @@ def scores(P: dict, h: str) -> pd.DataFrame:
     w = {k: v for k, v in HZ_W[h].items() if k in P}
     num = sum(P[k].fillna(0) * v for k, v in w.items())
     den = sum(P[k].notna().astype(float) * v for k, v in w.items())
-    s = 100 * num / den.replace(0, np.nan)
-    return s.where(den >= 0.6 * sum(HZ_W[h].values()) - 1e-9)
+    s = 100 * (num + .5*(1-den))
+    return s.where(den >= 0.8 * sum(HZ_W[h].values()) - 1e-9)
 
 
 def validate(C: pd.DataFrame, S: pd.DataFrame, U: pd.DataFrame, H: int, step: int = 5) -> dict:
@@ -79,7 +81,7 @@ def validate(C: pd.DataFrame, S: pd.DataFrame, U: pd.DataFrame, H: int, step: in
         n.append(int(sel.sum()))
     d = [float(np.mean(a)) if a else np.nan for a in dec]
     dd = pd.Series(d)
-    mono = float(dd.corr(pd.Series(np.arange(10)), method="spearman")) if dd.notna().sum() >= 8 else np.nan
+    mono = rank_corr(dd, np.arange(10)) if dd.notna().sum() >= 8 else np.nan
     e = np.array(ex)
     t = float(e.mean() / (e.std(ddof=1) / np.sqrt(len(e))) * np.sqrt(min(1, step / H))) if len(e) > 3 and e.std(ddof=1) > 0 else np.nan
     return {"deciles": d, "mono": mono, "ex": float(e.mean()) if len(e) else np.nan, "t": t, "hit": float((e > 0).mean()) if len(e) else np.nan,
@@ -117,11 +119,18 @@ def live(B: dict, prices: dict, h: str = "mid") -> pd.DataFrame:
     C = B["C"][B["tickers"]].astype("float64")
     RAW = B["RAW"][B["tickers"]].astype("float64")
     ratio = (C.iloc[-1] / RAW.iloc[-1]).replace([np.inf, -np.inf], np.nan).fillna(1.0)
-    last = C.iloc[-1].copy()
-    for t, p in prices.items():
-        if t in last.index and np.isfinite(p) and p > 0:
-            last[t] = p * ratio[t]
-    nxt = C.index[-1] + pd.Timedelta(days=1)
+    last = pd.Series(np.nan,index=C.columns)
+    for t,p in prices.items():
+        if t in last.index and pd.notna(p) and np.isfinite(p) and p>0:
+            last[t]=p*ratio[t]
+    base=B["composite"]["latest"][h].copy()
+    if not last.reindex(base.index).notna().all():
+        base["live_chg"]=(last/C.iloc[-1]-1).reindex(base.index)
+        base["pass"]=False
+        base["live_complete"]=False
+        base["quote_available"]=base["live_chg"].notna()
+        return base
+    nxt = C.index[-1] + pd.offsets.BDay(1)
     C2 = pd.concat([C, pd.DataFrame([last.values], index=[nxt], columns=C.columns)])
     F = M.factors(C2, None, NEED)
     F = {k: v.iloc[-2:] for k, v in F.items()}
@@ -136,6 +145,7 @@ def live(B: dict, prices: dict, h: str = "mid") -> pd.DataFrame:
     df = df[np.isfinite(df["score"])].sort_values("score", ascending=False)
     df["rank"] = np.arange(1, len(df) + 1)
     df["pass"] = df["score"] >= T
+    df["live_complete"]=True
     return df
 
 

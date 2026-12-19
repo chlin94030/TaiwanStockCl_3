@@ -273,6 +273,19 @@ def best_quote(q: dict | None, d: dict | None, close: float, chg: float, researc
             out["stale_min"] = int(m) if m >= 5 and nowt.hour * 60 + nowt.minute <= 13 * 60 + 35 else None
         except (ValueError, TypeError):
             pass
+    from .sessions import local, clock
+    ref = local("TW",today)
+    out["fresh"] = False
+    if out.get("date")==ref.date() and out["time"] and out.get("src") in ("trade","fugle","ask"):
+        try:
+            qt = local("TW", f"{ref.date()} {q['time']}")
+            age = (ref-qt).total_seconds()
+            out["age_seconds"] = age
+            out["fresh"] = bool(out["live"] and 0<=age<=60 and clock("TW",ref)["phase"]=="盤中")
+        except (KeyError,TypeError,ValueError):
+            pass
+    out["newer_than_close"] = out["live"]
+    out["live"] = out["fresh"]
     return out
 
 
@@ -282,7 +295,7 @@ SRC_ZH = {"trade": "證交所成交", "trial": "證交所試撮", "bid": "證交
 
 def source_line(bq: dict) -> str:
     """「證交所成交 10:32」「證交所成交 10:20・已過 12 分」；收盤資料／Yahoo 分時已在 label 說明 → 空字串。"""
-    if not bq.get("live") or not bq.get("time"):
+    if not bq.get("newer_than_close",bq.get("live")) or not bq.get("time"):
         return ""
     return f"{bq.get('src_zh', '證交所')} {bq['time']}" + (f"・已過 {bq['stale_min']} 分" if bq.get("stale_min") else "")
 

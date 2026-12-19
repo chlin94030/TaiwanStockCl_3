@@ -173,7 +173,12 @@ def pack(px: pd.DataFrame, div: pd.DataFrame | None, keep_days: int = 1300) -> t
         d["cash"] = (d["before"] - d["ref"]).round(4)
         meta["etf_divs"] = [[str(x.date()), t, float(c)] for x, t, c in zip(d["date"], d["ticker"], d["cash"])]
         meta["etf_div_from"] = str(pd.Timestamp(frm).date())
-    return {"ETF_TR": tr.to_numpy(np.float32)}, meta
+    daily = {"ETF_TR": tr.to_numpy(np.float32), "ETF_CLOSE": close.reindex_like(tr).to_numpy(np.float32)}
+    src = px.drop_duplicates(["date","ticker"], keep="last")
+    for key in ("amount","open"):
+        if key in src:
+            daily["ETF_"+key.upper()] = src.pivot(index="date",columns="ticker",values=key).reindex_like(tr).to_numpy(np.float32)
+    return daily, meta
 
 
 # ------------------------------------------------------------------ v3.10 修正期 1～3 個月：各 ETF 的歷史表現（docs/v3.10_protocol.md）

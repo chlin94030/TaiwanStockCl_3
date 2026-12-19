@@ -249,11 +249,11 @@ def market_regime(c: Ctx, smooth: int = 10) -> pd.DataFrame:
         else:
             mz = pd.Series(np.nan, index=P.dates); mchg = pd.Series(np.nan, index=P.dates)
         adj = c.adj
-        breadth = (adj > c.ma(60)).where(adj.notna()).mean(axis=1)
+        breadth = (adj > c.ma(60)).astype(float).where(adj.notna() & c.ma(60).notna()).mean(axis=1)
         S = lambda x: x.clip(0, 1)  # noqa: E731
 
         def w(parts, ws):
-            num = sum(p.fillna(0) * q for p, q in zip(parts, ws))
+            num = sum(p.astype(float).fillna(0.0) * q for p, q in zip(parts, ws))
             den = sum(p.notna().astype(float) * q for p, q in zip(parts, ws))
             return num / den.where(den > 0)
 
