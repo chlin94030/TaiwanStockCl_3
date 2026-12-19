@@ -1,0 +1,19 @@
+tie 5 OK
+tie 20 OK
+tie 60 OK
+nobody 5 OK
+nobody 20 OK
+nobody 60 OK
+cap 5 OK
+cap 20 OK
+cap 60 OK
+missing 5 OK
+missing 20 OK
+missing 60 OK
+exitzero 5 OK
+exitzero 20 OK
+exitzero 60 OK
+pit 5 OK
+pit 20 OK
+pit 60 OK
+Matched edge scenarios 18 · all phenomena observed: cap, exitzero, missing, nobody, pit, tie

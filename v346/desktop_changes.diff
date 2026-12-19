@@ -1,0 +1,525 @@
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -2,7 +2,7 @@
+ 
+ on:
+   push:
+-    paths: ["kosto/**", "tests/**", "app.py", "cli.py", "daily.py", "verification/**", "config/**", "requirements*.txt"]
++    paths: ["mobile/**", "kosto/**", "tests/**", "app.py", "cli.py", "daily.py", "verification/**", "config/**", "requirements*.txt"]
+   pull_request:
+   workflow_dispatch:
+ 
+@@ -15,5 +15,10 @@
+         with:
+           python-version: "3.12"
+           cache: pip
+-      - run: pip install -r requirements.txt pytest
+-      - run: python -m pytest -q tests verification
++      - run: pip install -r requirements-test.txt
++      - run: python -W error -m pytest -W error -q tests verification
++      - uses: actions/setup-node@v4
++        with:
++          node-version: "22"
++      - run: cd mobile && node scripts/compose.mjs && node scripts/tests.mjs
++      - run: python verification/compare_mobile.py
+--- a/kosto/__init__.py
++++ b/kosto/__init__.py
+@@ -5,5 +5,5 @@
+   -> vectorised factor library (技術/籌碼/基本/科斯托蘭尼)  -> pool tests  -> IC-IR hierarchical weights
+   -> tranche (overlapping) backtester  -> research bundle (.npz)  -> Streamlit (seconds-level re-tuning)
+ """
+-__version__ = "3.45.0"
++__version__ = "3.46.0"
+ APP_NAME = "Kosto Lab 科斯托蘭尼量化選股實驗室"
+--- a/kosto/composite.py
++++ b/kosto/composite.py
+@@ -10,6 +10,7 @@
+ import warnings
+ 
+ import numpy as np
++from .observations import moments, finite_mean
+ import pandas as pd
+ 
+ HZ = ("short", "mid", "long")
+@@ -178,13 +179,13 @@
+ 
+ def fam_weights(ic: np.ndarray, rows: np.ndarray, mode: str) -> np.ndarray:
+     nf = ic.shape[1]
++    if nf==0: raise ValueError("無可用因子族")
+     ew = np.full(nf, 1.0 / nf)
+-    if mode == "C2" or len(rows) < 12:
++    if mode == "C2" or len(rows) < 12 or nf*CAP<1:
+         return ew
+     x = ic[rows]
+-    mu = np.nanmean(x, axis=0)
+-    sd = np.nanstd(x, axis=0, ddof=1)
+-    raw = np.where(np.isfinite(mu) & (mu > 0) & (sd > 0), mu / np.where(sd > 0, sd, 1), 0.0)
++    mu, sd, n = moments(x)
++    raw = np.divide(mu, sd, out=np.zeros_like(mu), where=(n>=12)&(mu>0)&(sd>0))
+     if raw.sum() <= 0:
+         return ew
+     w = SHRINK * raw / raw.sum() + (1 - SHRINK) * ew
+@@ -309,8 +310,8 @@
+         W, hist = schedule(cal, ic, H, mode)
+         S_ = np.stack([combine(P[i], W[i]) for i in range(cal.S)])
+         sic = _spearman_rows(S_, fwd, el)
+-        cand[mode] = {"W": W, "hist": hist, "S": S_, "ic_dev": float(np.nanmean(sic[dev])) if len(dev) else np.nan,
+-                      "ic_hold": float(np.nanmean(sic[hold])) if len(hold) else np.nan}
++        cand[mode] = {"W": W, "hist": hist, "S": S_, "ic_dev": float(finite_mean(sic[dev])) if len(dev) else np.nan,
++                      "ic_hold": float(finite_mean(sic[hold])) if len(hold) else np.nan}
+     mode = "C1" if (np.nan_to_num(cand["C1"]["ic_dev"], nan=-9) >= np.nan_to_num(cand["C2"]["ic_dev"], nan=-9)) else "C2"
+     S_ = cand[mode]["S"]
+     tab, best = [], None
+@@ -318,7 +319,7 @@
+         ex, n = threshold_series(S_, fwd, el, T)
+         d, ho = _seg(ex, dev, H, cal.step, cost_rt), _seg(ex, hold, H, cal.step, cost_rt)
+         dg = _seg(ex, dev, H, cal.step)
+-        row = {"T": T, "n_avg": float(np.nanmean(n[dev])) if len(dev) else np.nan,
++        row = {"T": T, "n_avg": float(finite_mean(n[dev])) if len(dev) else np.nan,
+                "few": float(np.mean(n[dev] <= 3)) if len(dev) else np.nan,
+                "dev_gross": dg["mean"], "dev": d["mean"], "dev_t": d["t"], "dev_hit": d["hit"],
+                "hold": ho["mean"], "hold_t": ho["t"], "hold_hit": ho["hit"], "n_dev": d["n"], "n_hold": ho["n"]}
+@@ -326,25 +327,26 @@
+         if row["n_avg"] >= 5 and np.isfinite(row["dev_t"]):
+             if best is None or row["dev_t"] > best["dev_t"] + 0.1:
+                 best = row
++    calibrated = best is not None and np.isfinite(cand[mode]["ic_dev"])
+     if best is None:
+         best = tab[0]
+     dec = deciles(S_, fwd, el, hold)
+     dd = np.array(dec, float)
+     mono = float(pd.Series(dd).corr(pd.Series(np.arange(10)), method="spearman")) if np.isfinite(dd).sum() >= 8 else np.nan
+     hold_ok = bool(np.isfinite(best["hold"]) and best["hold"] > 0 and np.isfinite(best["hold_t"]) and best["hold_t"] >= 1.0)
+-    passed = bool(hold_ok and np.isfinite(mono) and mono >= 0.8)
++    passed = bool(calibrated and hold_ok and np.isfinite(mono) and mono >= 0.8)
+     mm = main_model_series(B, tranches, fwd, el)
+     ex_best, _ = threshold_series(S_, fwd, el, best["T"])
+     cmp_ = {"dev_main": _seg(mm, dev, H, cal.step), "hold_main": _seg(mm, hold, H, cal.step),
+             "dev_comp": _seg(ex_best, dev, H, cal.step), "hold_comp": _seg(ex_best, hold, H, cal.step)}
+     both = np.isfinite(mm) & np.isfinite(ex_best)
+-    cmp_["corr"] = float(np.corrcoef(mm[both], ex_best[both])[0, 1]) if both.sum() > 5 else np.nan
++    cmp_["corr"] = float(np.corrcoef(mm[both], ex_best[both])[0, 1]) if both.sum() > 5 and np.ptp(mm[both])>0 and np.ptp(ex_best[both])>0 else np.nan
+     # 最新排名：沿用最後凍結權重，保留區不重估
+     w_now = cand[mode]["W"][-1]
+     latest = latest_table(B, P[-1], P[-2] if cal.S > 1 else None, fams, w_now, best["T"], el[-1])
+-    fam_ic = {f: {"dev": float(np.nanmean(ic[dev, k])) if len(dev) else np.nan,
+-                  "hold": float(np.nanmean(ic[hold, k])) if len(hold) else np.nan,
+-                  "all": float(np.nanmean(ic[cal.first_oos:, k]))} for k, f in enumerate(fams)}
++    fam_ic = {f: {"dev": float(finite_mean(ic[dev, k])) if len(dev) else np.nan,
++                  "hold": float(finite_mean(ic[hold, k])) if len(hold) else np.nan,
++                  "all": float(finite_mean(ic[cal.first_oos:, k]))} for k, f in enumerate(fams)}
+     series = pd.DataFrame({"date": [str(d.date()) for d in cal.dates], "comp": ex_best, "main": mm,
+                            "n": threshold_series(S_, fwd, el, best["T"])[1]}).iloc[cal.first_oos:]
+     return {"mode": mode, "H": H, "fams": fams, "fam_n": {f: len(ix) for f, ix in family_index(B, h).items()},
+--- a/kosto/desk.py
++++ b/kosto/desk.py
+@@ -78,7 +78,19 @@
+     [data-testid=stHorizontalBlock]{gap:.5rem}.sect{font-size:17px}.sect small{font-size:12px}
+     [data-testid="stBaseButton-segmented_control"],[data-testid="stBaseButton-segmented_controlActive"]{padding:2px 6px!important;min-width:0}
+     [data-testid="stButtonGroup"] button p{font-size:14px}
+-    }</style>""")
++    }
++    :root{color-scheme:dark}
++    .mast{padding:4px 0 8px}.mast span{display:flex;align-items:center;gap:6px}
++    .mast .mark{background:#89edd3;color:#0b2d2d;width:29px;height:29px;border-radius:9px;font-size:18px;justify-content:center;line-height:1}
++    .mast small{font-size:12px}.hero{box-shadow:0 14px 28px #0410163d;background:radial-gradient(ellipse at 96% 12%,#24616a 0%,transparent 58%),linear-gradient(110deg,#13383b,#112939)}
++    .hero h2{letter-spacing:.02em}.hero .sub{font-size:14px}
++    .kpis>div{position:relative;overflow:hidden;background:linear-gradient(140deg,#152e3e,#112331)}
++    .kpis b{color:#e6fff7;font-variant-numeric:tabular-nums;margin-top:3px}
++    .tile{background:linear-gradient(115deg,#132938,#112330);border:1px solid #2d4659}
++    .tile .point{color:#89edd3}.sect{letter-spacing:.015em}
++    button:focus-visible{outline:3px solid #81e1c9!important;outline-offset:2px}
++    @media(max-width:640px){.mast{padding:4px 0}.mast i{letter-spacing:0}.mast .mark{width:25px;height:25px}.hero .sub{font-size:13px}.hero h2{font-size:21px}.block-container{padding-bottom:calc(3rem + env(safe-area-inset-bottom))!important}.stButton button{min-height:46px}}
++    </style>""")
+ 
+ def kpi(items):
+     markup('<div class="kpis">'+''.join(f'<div><small>{esc(k)}</small><b>{esc(v)}</b></div>' for k,v in items)+'</div>')
+@@ -327,6 +339,8 @@
+     skip=(f'第 1 名 {lead["ticker"]} 暫緩，{lead["reason"]}。' if lead["rank"] and lead["ticker"] not in watch else "")
+     sub=skip+(caution or ("先核對開盤價格、帳戶與交易成本。" if d["paper"] else "選股證據尚不足，保留研究名單。"))
+     hero(label,heading,sub)
++    if not s["demo"] and d["problems"]:
++        st.warning("目前只提供研究與查核。請在「市場」確認資料日期與報價，再檢查組合風險。")
+     if watch:
+         title("優先研究","點開檢查反證與估價")
+         cols=st.columns(len(watch)) if len(watch)>1 else [st.container()]
+@@ -468,7 +482,7 @@
+ def main():
+     st.set_page_config(page_title="KOSTO · 每日決策",layout="wide",initial_sidebar_state="collapsed",page_icon="◈")
+     css()
+-    markup('<div class="mast"><span>KOSTO <i>每日決策</i></span><small>v'+__version__+'　研究與模擬</small></div>')
++    markup('<div class="mast"><span><span class="mark">K</span>KOSTO <i>每日決策</i></span><small>v'+__version__+'　研究與模擬</small></div>')
+     page,scope,h=menu()
+     kind,v=source_box(scope)
+     try:s=select_book(scope,h,kind,v)
+--- a/kosto/factors.py
++++ b/kosto/factors.py
+@@ -408,7 +408,7 @@
+ @factor("t_ind_mom", "T", 1, ("mid", "long"), "族群動能(同產業鏈其他股60日)")
+ def _t_ind_mom(c):
+     g = c.get("chain_groups", lambda: chain_groups(c.P))
+-    m = c.mom(60).astype(float)
++    m = c.mom(60).astype(float).replace([np.inf,-np.inf],np.nan)
+     ok = m.notna()
+     out = _nan_like(c)
+     for grp, cols in g.groupby(g).groups.items():
+@@ -416,8 +416,9 @@
+             continue
+         sub, k = m[cols], ok[cols]
+         tot, n = sub.sum(axis=1, min_count=1), k.sum(axis=1)
+-        ex = (tot.to_numpy()[:, None] - sub.fillna(0).to_numpy()) / (n.to_numpy()[:, None] - k.to_numpy())
+-        ex[(n.to_numpy()[:, None] - k.to_numpy()) < 2] = np.nan
++        peers = n.to_numpy()[:, None] - k.to_numpy()
++        delta = tot.to_numpy()[:, None] - sub.fillna(0).to_numpy()
++        ex = np.divide(delta, peers, out=np.full_like(delta, np.nan), where=peers>=2)
+         out[cols] = ex
+     return out.where(c.adj.notna())
+ 
+--- a/kosto/kostolany.py
++++ b/kosto/kostolany.py
+@@ -249,11 +249,11 @@
+         else:
+             mz = pd.Series(np.nan, index=P.dates); mchg = pd.Series(np.nan, index=P.dates)
+         adj = c.adj
+-        breadth = (adj > c.ma(60)).where(adj.notna()).mean(axis=1)
++        breadth = (adj > c.ma(60)).astype(float).where(adj.notna() & c.ma(60).notna()).mean(axis=1)
+         S = lambda x: x.clip(0, 1)  # noqa: E731
+ 
+         def w(parts, ws):
+-            num = sum(p.fillna(0) * q for p, q in zip(parts, ws))
++            num = sum(p.astype(float).fillna(0.0) * q for p, q in zip(parts, ws))
+             den = sum(p.notna().astype(float) * q for p, q in zip(parts, ws))
+             return num / den.where(den > 0)
+ 
+--- /dev/null
++++ b/kosto/observations.py
+@@ -0,0 +1,31 @@
++"""Finite-only diagnostics. Missing evidence remains undefined."""
++import numpy as np
++
++
++def moments(values):
++    """Column means, sample standard deviations and individual finite counts."""
++    x=np.asarray(values,dtype=np.float64)
++    if x.ndim!=2:
++        raise ValueError("expected dates by factors")
++    valid=np.isfinite(x)
++    n=valid.sum(axis=0)
++    clean=np.where(valid,x,0.)
++    mu=np.divide(clean.sum(axis=0),n,out=np.full(x.shape[1],np.nan),where=n>0)
++    delta=np.subtract(clean,mu,out=np.zeros_like(x),where=valid)
++    var=np.divide((delta*delta).sum(axis=0),n-1,out=np.full_like(mu,np.nan),where=n>1)
++    return mu,np.sqrt(var),n
++
++
++def finite_mean(values):
++    x=np.asarray(values,dtype=float)
++    x=x[np.isfinite(x)]
++    return float(x.mean()) if x.size else np.nan
++
++
++def evidence(values,step,days):
++    """Horizon-aware sample size is based on that factor's observed dates."""
++    mean,sd,n=moments(values)
++    ir=np.divide(mean,sd,out=np.full_like(mean,np.nan),where=(n>=3)&(sd>0))
++    effective=np.maximum(n*step/max(step,days),1.)
++    return mean,ir,ir*np.sqrt(effective)
++
+--- a/kosto/research.py
++++ b/kosto/research.py
+@@ -20,6 +20,7 @@
+ 
+ from .backtest import choose, market_stage, run, spec_from_cfg
+ from . import linkage
++from .observations import moments, evidence, finite_mean
+ from .bundle import Bundle
+ from .factors import REGISTRY
+ from .config import HORIZON_KEYS, STAGE_CODES, STAGE_NAMES
+@@ -408,8 +409,8 @@
+         if not len(rows):
+             return np.nan
+         ok = np.array([h in hz for hz in self.B.meta["horizons"]])
+-        m = np.abs(np.nanmean(ic[rows][:, ok], 0))
+-        return float(np.nanmean(np.sort(m)[-5:]))
++        m = np.abs(moments(ic[rows][:, ok])[0])
++        return finite_mean(np.sort(m[np.isfinite(m)])[-5:])
+ 
+     def model_variant(self, h, name=None, **kw) -> Variant:
+         """The horizon's default model from config (horizons.*.model)."""
+@@ -754,11 +755,7 @@
+         step, H = self.cfg["research"]["signal_step"], self.H(h)
+ 
+         def st(rows):
+-            X = ic[rows]
+-            m = np.nanmean(X, 0) if len(rows) else np.full(ic.shape[1], np.nan)
+-            sd = np.nanstd(X, 0, ddof=1) if len(rows) > 2 else np.full(ic.shape[1], np.nan)
+-            neff = max(len(rows) * step / max(H, step), 1)
+-            return m, m / np.where(sd > 0, sd, np.nan), m / np.where(sd > 0, sd, np.nan) * np.sqrt(neff)
++            return evidence(ic[rows], step, H)
+         all_rows = self.train_rows(self.S, h)
+         m_all, ir_all, t_all = st(all_rows)
+         m_dev, ir_dev, t_dev = st(dev[np.isin(dev, all_rows)])
+@@ -858,7 +855,9 @@
+                        start_i=self.first_oos)
+         daily = res.nav.pct_change().dropna()
+         trials = pd.concat([pt, vt], ignore_index=True)
+-        sr_std = float(np.nanstd(trials["oos_sharpe"] / np.sqrt(245))) if "oos_sharpe" in trials else np.nan
++        sr = np.asarray(trials.get("oos_sharpe", []),dtype=float)
++        sr = sr[np.isfinite(sr)]
++        sr_std = float(np.std(sr / np.sqrt(245))) if len(sr) else np.nan
+         robust = {"psr": probabilistic_sharpe(daily), "dsr": deflated_sharpe(daily, len(trials), sr_std),
+                   "n_trials": int(len(trials)), **block_bootstrap_excess(res.nav, res.bench)}
+         own = vt[vt["variant"] == v.name]["score"]
+--- a/kosto/sources/official.py
++++ b/kosto/sources/official.py
+@@ -775,4 +775,4 @@
+ 
+ 
+ def today_tw() -> date:
+-    return (datetime.utcnow() + pd.Timedelta(hours=8)).date()
++    return pd.Timestamp.now(tz="Asia/Taipei").date()
+--- a/kosto/watch.py
++++ b/kosto/watch.py
+@@ -12,6 +12,7 @@
+ import dataclasses
+ 
+ import numpy as np
++from .observations import moments
+ import pandas as pd
+ 
+ from .backtest import run
+@@ -76,7 +77,8 @@
+ 
+ def _dev_ic(R, rule, size, hz):
+     dev = np.where((np.arange(R.S) >= R.first_oos) & (np.arange(R.S) < R.holdout))[0]
+-    return np.nanmean(R.ic(rule, size, hz)[dev], axis=0)
++    dev = np.intersect1d(dev, R.train_rows(R.holdout, hz))
++    return moments(R.ic(rule, size, hz)[dev])[0]
+ 
+ 
+ def variant(R, key: str, h: str, rule: str, size: int, v, W: list, spec):
+@@ -199,7 +201,9 @@
+             return None
+         js = F.index("c_short_ratio")
+         mic = _dev_ic(R, rule, size, v.label_h or h)
+-        e = _unit(n, js, float(np.sign(mic[js]) or 1.0))
++        if not np.isfinite(mic[js]) or mic[js]==0:
++            return None
++        e = _unit(n, js, float(np.sign(mic[js])))
+         panic = R.panic_signals(PANIC)
+         return [None if w is None else ((0.85 * _norm(w) + 0.15 * e).astype(np.float32) if panic[i] else w)
+                 for i, w in enumerate(W)], spec
+--- /dev/null
++++ b/requirements-test.txt
+@@ -0,0 +1,2 @@
++-r requirements.txt
++pytest==9.0.3
+--- /dev/null
++++ b/tests/test_release346.py
+@@ -0,0 +1,65 @@
++"""Undefined observations must not become spurious model evidence."""
++import numpy as np
++import pandas as pd
++import pytest
++from types import SimpleNamespace
++from kosto.observations import moments, evidence, finite_mean
++from kosto import factors, research, watch, composite
++
++
++@pytest.mark.parametrize('v',[[],[None],[np.nan,np.inf,-np.inf]])
++def test_no_mean_without_observation(v):
++    assert np.isnan(finite_mean(v))
++
++
++def test_counts_and_missing_data():
++    m,sd,n=moments([[np.nan,2.,np.nan],[np.inf,4.,7.],[np.nan,6.,np.nan]])
++    assert n.tolist()==[0,3,1] and np.isnan(m[0]) and m[1]==4 and m[2]==7
++    assert np.isnan(sd[0]) and sd[1]==2 and np.isnan(sd[2])
++    m,sd,n=moments(np.empty((0,3)))
++    assert np.isnan(m).all() and np.isnan(sd).all() and n.sum()==0
++
++
++def test_effective_n_excludes_nans():
++    x=np.array([[1.,5],[2.,5],[3.,5],[np.nan,5],[np.nan,5],[np.nan,5]])
++    mu,ir,t=evidence(x,5,5)
++    assert mu[0]==2 and ir[0]==2 and t[0]==pytest.approx(2*np.sqrt(3))
++    assert np.isnan(ir[1]) and np.isnan(t[1])
++    assert np.isnan(evidence(x[:2],5,5)[1]).all()
++
++
++def test_peer_momentum_guard():
++    dates=pd.date_range("2024-01-01",periods=4)
++    cols=list("ABC")
++    m=pd.DataFrame([[np.nan]*3,[1,np.nan,np.nan],[1,3,np.nan],[1,2,6]],index=dates,columns=cols)
++    ctx=SimpleNamespace(P=SimpleNamespace(dates=dates,tickers=cols),mom=lambda n:m,
++                        get=lambda k,fn:pd.Series("Z",index=cols),adj=m.fillna(10))
++    out=factors._t_ind_mom(ctx)
++    assert out.iloc[:2].isna().all().all()
++    assert np.isnan(out.iat[2,0]) and out.iat[2,2]==2 and out.iat[3,0]==4
++
++
++def test_composite_missing_columns_do_not_displace_top_five():
++    ic=np.tile(np.array([.1,-.2,.3,.4,.5,.6,np.nan,np.nan]),(4,1))
++    r=SimpleNamespace(ic=lambda *args:ic,first_oos=0,holdout=4,train_rows=lambda *args:np.arange(4),
++                      B=SimpleNamespace(meta={"horizons":[["mid"]]*8}))
++    assert research.Research._composite_dev_ic(r,'A',10,'mid')==pytest.approx(.4)
++    ic[:]=np.nan
++    assert np.isnan(research.Research._composite_dev_ic(r,'A',10,'mid'))
++
++
++def test_watch_never_uses_immature_returns():
++    r=SimpleNamespace(ic=lambda *args:np.array([[.1,np.nan],[.2,np.nan],[.9,3.]]),
++        first_oos=0,holdout=3,S=3,train_rows=lambda *args:np.array([0,1]))
++    v=watch._dev_ic(r,'A',10,'mid')
++    assert v[0]==pytest.approx(.15) and np.isnan(v[1])
++
++
++def test_family_needs_twelve_finite_points_to_gain_weight():
++    v=np.full((20,4),np.nan)
++    v[:11,0]=np.arange(11)+10
++    assert np.allclose(composite.fam_weights(v,np.arange(20),"C1"),.25)
++    v[11,0]=13
++    w=composite.fam_weights(v,np.arange(20),"C1")
++    assert w[0]>.25 and w.max()<=.35+1e-9 and np.isclose(w.sum(),1)
++
+--- a/tests/test_v326.py
++++ b/tests/test_v326.py
+@@ -109,18 +109,18 @@
+     logs = []
+     monkeypatch.setattr(cli, "log", lambda m: logs.append(str(m)))
+     a = argparse.Namespace(bundle=str(tmp_path / "artifacts" / "bundle.npz"), quick=False, horizons="mid", compare=None,
+-                           publish="python -c \"import pathlib,pickle;r=pickle.load(open('artifacts/results.pkl','rb'))['res'];"
++                           publish="python -c \"import pathlib,pickle;r=pickle.loads(pathlib.Path('artifacts/results.pkl').read_bytes())['res'];"
+                                    "pathlib.Path('pub.txt').write_text(str(sorted(r.get('extras',{}).get('keys',[]))))\"")
+     cli.cmd_research(a, cfg)
+     assert (tmp_path / "pub.txt").read_text() == "[]"                    # 先發布時：只有核心，還沒有選用研究
+-    res = pickle.load(open(tmp_path / "artifacts" / "results.pkl", "rb"))["res"]
++    res = pickle.loads((tmp_path / "artifacts" / "results.pkl").read_bytes())["res"]
+     assert res["timing"]["core_done"] and res["timing"].get("published_core") and "extras_min" in res["timing"]
+     assert res["extras"]["date"] == res["protocol"]["last_date"] and res["extras"]["fresh"] and "buffett" in res
+     assert any("名單已先發布" in x for x in logs) and any("① 核心名單完成" in x for x in logs)
+     logs.clear()
+     cli.cmd_research(argparse.Namespace(**{**vars(a), "publish": None}), cfg)  # 同一天再跑（21:13 補融資券那次）→ 沿用
+     assert any("沿用" in x for x in logs) and not any("② 選用研究完成" in x for x in logs)
+-    res2 = pickle.load(open(tmp_path / "artifacts" / "results.pkl", "rb"))["res"]
++    res2 = pickle.loads((tmp_path / "artifacts" / "results.pkl").read_bytes())["res"]
+     assert res2["extras"]["fresh"] and res2["extras"]["carried"] and res2.get("buffett", {}).get("asof") == res["buffett"]["asof"]
+ 
+ 
+--- a/tests/test_v3341.py
++++ b/tests/test_v3341.py
+@@ -17,5 +17,6 @@
+ 
+ 
+ def test_app_guard_present():
+-    src = open("app.py", encoding="utf-8").read()
++    from pathlib import Path
++    src = Path("app.py").read_text(encoding="utf-8")
+     assert "def _data_status()" in src and "更新狀態暫時無法判斷" in src
+--- a/tests/test_v344.py
++++ b/tests/test_v344.py
+@@ -304,7 +304,7 @@
+ 
+ def test_version():
+     from kosto import __version__
+-    assert __version__ == "3.45.0"
++    assert __version__ == "3.46.0"
+ 
+ 
+ # ------------------------------------------------------------------ 放風箏策略
+--- /dev/null
++++ b/verification/browser_offline.py
+@@ -0,0 +1,36 @@
++"""Optional local UI acceptance. Use Playwright with installed Chromium (see docs/v346)."""
++from pathlib import Path
++import os
++from playwright.sync_api import sync_playwright
++project=Path(__file__).resolve().parents[1]
++with sync_playwright() as pl:
++    browser=pl.chromium.launch(headless=True,executable_path=os.environ.get("KOSTO_CHROMIUM") or None)
++    print('Chromium',browser.version)
++    for w,h in [(360,800),(390,844),(820,1180),(1180,820),(1400,960)]:
++        tab=browser.new_page(viewport=dict(width=w,height=h),locale='zh-TW',offline=True)
++        errors=[]
++        tab.set_default_timeout(6500)
++        tab.on("pageerror",lambda e:errors.append(str(e)[:180]))
++        tab.goto((project/'KOSTO_346_Offline.html').as_uri())
++        tab.locator("header").wait_for()
++        for name in ['今日','排名','組合','驗效','設定']:
++            tab.locator("nav").get_by_role('button',name=name,exact=True).click()
++            assert tab.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),(w,name)
++            assert "示範" in tab.locator("body").inner_text()
++            if os.environ.get("KOSTO_RENDER_TO") and w in [390,820] and name in ['今日','排名']:
++                tab.screenshot(path=str(Path(os.environ["KOSTO_RENDER_TO"])/(str(w)+name+'.png')))
++        tab.locator("header").get_by_role('button',name="更新資料",exact=True).click()
++        assert "本機檔案版" in tab.locator("dialog").inner_text()
++        assert tab.locator('[data-do=fetch]').count()==0
++        tab.locator('#file').set_input_files(str(project/'docs/daily/DEMO_TW.csv'))
++        tab.locator('dialog').wait_for(state='hidden')
++        tab.locator("nav").get_by_role('button',name='排名',exact=True).click()
++        tab.locator('#q').fill('TW01')
++        assert "雲河實業甲" in tab.locator('#ranks').inner_text()
++        tab.locator("nav").get_by_role('button',name='驗效',exact=True).click()
++        assert tab.locator('[data-do=seal]').count()==0
++        assert not errors,errors
++        print(w,h,"PASS navigation, viewport, CSV, search, demo cannot be sealed")
++        tab.close()
++    browser.close()
++
+--- /dev/null
++++ b/verification/compare_mobile.py
+@@ -0,0 +1,54 @@
++"""Differential test over 24 deterministic price/factor configurations. No real trades."""
++import json,sys,subprocess,tempfile
++from pathlib import Path
++import pandas as pd
++import numpy as np
++root=Path(__file__).resolve().parents[1]
++sys.path.insert(0,str(root))
++from kosto.daily_data import demonstration,csv_feed,LABELS
++from kosto.daily_model import run
++mobile=Path(sys.argv[1]) if len(sys.argv)>1 else root/"mobile/src"
++n=0
++with tempfile.TemporaryDirectory() as tmp:
++    out=Path(tmp)
++    runner=out/'check.mjs'
++    runner.write_text((mobile/'constants.js').read_text()+'\n'+(mobile/'engine.js').read_text()+'''
++import {readFileSync} from 'node:fs';
++const s=process.argv[2];
++const f=parseCSV(readFileSync(process.argv[3],"utf8"),s);
++console.log(JSON.stringify(terms(s).map(h=>{
++ const x=calculate(f,f.items[0].group,h);
++ return {h,leaders:x.plan.picks,rows:x.rows.map(r=>[r.t,r.score]),T:x.T,blind:x.blind,table:x.table}
++})))''')
++    for s in LABELS:
++        a=demonstration(s)
++        a=a.subset(next(iter(a.info.values()))["group"])
++        blocks=[]
++        for t in a.c.columns[:8]:
++            v=pd.DataFrame({"scope":s,"ticker":t,"sector":a.info[t]["sector"],"group":a.info[t]["group"],
++                            "open":a.o[t]*a.raw[t]/a.c[t],"adj":a.c[t],"close":a.raw[t],"amount":a.amount[t],
++                            "synthetic":1}).tail(800)
++            v['date']=v.index.strftime('%Y-%m-%d')
++            v['known_at']=v.date+('T09:30:00+08:00' if a.market=='TW' else 'T10:00:00-04:00')
++            for k,V in a.extra.items():
++                if k!="flows" or a.market=="TW":v[k]=V[t].reindex(v.index)
++            blocks.append(v)
++        df=pd.concat(blocks).sort_index()
++        for is_rich in [False,True]:
++            path=out/"test.csv"
++            (df if is_rich else df.drop(columns=list(a.extra)+['known_at'],errors='ignore')).to_csv(path,index=False)
++            src=csv_feed(path,s)
++            res=json.loads(subprocess.check_output(["node",str(runner),s,str(path)]))
++            for item in res:
++                p=run(src,item['h'])
++                assert item['T']==p['threshold'],(s,item['h'],'T')
++                assert item['leaders']==p['leaders'],(s,item['h'],item['leaders'],p['leaders'])
++                assert [t for t,v in item['rows']]==[r['ticker'] for r in p['rows']],(s,item['h'],item['rows'],[(r["ticker"],r["score"]) for r in p["rows"]])
++                for (_,v),r in zip(item['rows'],p['rows']):
++                    assert (v is None and r["score"] is None) or np.isclose(v,r['score'],atol=1e-8,rtol=0)
++                for j,q in zip([item['blind']]+item['table'],[p['history']['test']]+p['history']['table']):
++                    for k in ('n','unknown','empty','net','mean','stress','fill','maxdd','lower'):
++                        assert (j[k] is None and q[k] is None) or np.isclose(j[k],q[k],atol=1e-8,rtol=0),(s,item["h"],k,j[k],q[k])
++                n+=1
++                print(s,p["model"],item["h"],'OK',flush=True)
++print('Matched scenarios',n)

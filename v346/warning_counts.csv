@@ -1,0 +1,13 @@
+﻿v3.45 類別,發生位置,原始行,訊息,次數
+FutureWarning,kosto/kostolany.py,256,"Downcasting object dtype arrays on .fillna, .ffill, .bfill is deprecated and will change in a future version. Call result.infer_objects(copy=False) instead. To opt-in to the future behavior, set `pd.set_option('future.no_silent_downcasting', True)`",70
+RuntimeWarning,kosto/research.py,411,Mean of empty slice,12
+RuntimeWarning,kosto/research.py,412,Mean of empty slice,10
+RuntimeWarning,numpy/lib/_nanfunctions_impl.py,2015,Degrees of freedom <= 0 for slice.,9
+RuntimeWarning,kosto/factors.py,419,invalid value encountered in divide,8
+RuntimeWarning,kosto/research.py,758,Mean of empty slice,5
+RuntimeWarning,kosto/watch.py,79,Mean of empty slice,5
+RuntimeWarning,kosto/composite.py,185,Mean of empty slice,4
+PytestRemovedIn10Warning,anyio/pytest_plugin.py,14,_pytest.python.CallSpec2 has been renamed to CallSpec.,1
+DeprecationWarning,kosto/sources/official.py,778,datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).,1
+RuntimeWarning,kosto/composite.py,313,Mean of empty slice,1
+RuntimeWarning,kosto/composite.py,346,Mean of empty slice,1

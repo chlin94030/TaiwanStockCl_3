@@ -1,0 +1,52 @@
+ .github/workflows/ci.yml                           |    1 +
+ ...26\213\345\247\213\344\275\277\347\224\250.txt" |    8 +-
+ KOSTO_347_Claude.md                                |   47 +
+ KOSTO_346_Offline.html => KOSTO_347_Offline.html   |  282 ++++-
+ README.md                                          |    2 +
+ config/daily/closures.json                         |    5 +
+ daily.py                                           |    6 +
+ docs/v347/README.md                                |  126 +++
+ docs/v347/browser.txt                              |   12 +
+ docs/v347/browser_offline.txt                      |    6 +
+ docs/v347/comparison.txt                           |   25 +
+ docs/v347/edges.txt                                |   19 +
+ docs/v347/mobile.txt                               |   34 +
+ docs/v347/pytest.txt                               |    9 +
+ docs/v347/research_cards_demo.json                 | 1100 ++++++++++++++++++++
+ docs/v347/research_cards_demo.md                   |  345 ++++++
+ docs/v347/rollback.txt                             |    3 +
+ .../shots/1024x768_\344\273\212\346\227\245.png"   |  Bin 0 -> 329095 bytes
+ .../shots/1024x768_\350\250\255\345\256\232.png"   |  Bin 0 -> 141769 bytes
+ .../shots/390x844_\344\273\212\346\227\245.png"    |  Bin 0 -> 189837 bytes
+ .../shots/390x844_\350\250\255\345\256\232.png"    |  Bin 0 -> 77062 bytes
+ docs/v347/shots/restore_preview.png                |  Bin 0 -> 79632 bytes
+ ...275\277\347\224\250\346\214\207\345\215\227.md" |   53 +
+ kosto/__init__.py                                  |    2 +-
+ kosto/composite.py                                 |    4 +-
+ kosto/daily_data.py                                |   46 +-
+ kosto/daily_model.py                               |   12 +-
+ kosto/desk.py                                      |    6 +-
+ kosto/etfscore.py                                  |    4 +-
+ kosto/pit.py                                       |  115 ++
+ kosto/sessions.py                                  |   14 +
+ kosto/stats.py                                     |   19 +
+ kosto/us/composite.py                              |    4 +-
+ mobile/README.md                                   |    8 +-
+ mobile/scripts/tests.mjs                           |    7 +
+ mobile/scripts/tests347.mjs                        |  171 +++
+ mobile/src/constants.js                            |    2 +-
+ mobile/src/engine.js                               |  144 ++-
+ mobile/src/service.js                              |   20 +-
+ mobile/src/style.css                               |    3 +
+ mobile/src/ui.js                                   |  133 ++-
+ mobile/worker/index.js                             |   22 +-
+ tests/test_release347.py                           |  256 +++++
+ tests/test_v344.py                                 |    2 +-
+ verification/browser_347.py                        |  142 +++
+ verification/browser_offline.py                    |    2 +-
+ verification/compare_edges.py                      |  155 +++
+ verification/live_probe.py                         |   83 ++
+ verification/research_cards.py                     |  112 ++
+ verification/rollback_drill.py                     |   46 +
+ ...33\264\346\226\260\350\252\252\346\230\216.txt" |    8 +
+ 51 files changed, 3518 insertions(+), 107 deletions(-)

@@ -1,0 +1,2945 @@
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 8c1591b..59f6a24 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -23,3 +23,4 @@ jobs:
+       - run: cd mobile && node scripts/compose.mjs && node scripts/tests.mjs
+       - run: python verification/compare_mobile.py
+       - run: python verification/compare_edges.py      # 3.47 P0-06 跨端邊界樣本
++      - run: python verification/compare_details.py    # 3.48 個股現行細節跨端一致
+diff --git "a/00_\351\226\213\345\247\213\344\275\277\347\224\250.txt" "b/00_\351\226\213\345\247\213\344\275\277\347\224\250.txt"
+index 7853be8..1581154 100644
+--- "a/00_\351\226\213\345\247\213\344\275\277\347\224\250.txt"
++++ "b/00_\351\226\213\345\247\213\344\275\277\347\224\250.txt"
+@@ -1,15 +1,19 @@
+-﻿KOSTO Lab 3.47.0　｜　2026 年 12 月 16 日（分支 next/verified-daily；以 3.46.0 為基準）
++﻿KOSTO Lab 3.48.0　｜　2026 年 12 月 16 日（以 3.47.0 為基準；評析 ChatGPT 每日決策後截長補短）
++
++這一版做了什麼（一句話）：綜合評分加上 ChatGPT 的決策紀律（最多 3 檔或空手、合格檢查、次日開盤成交檢查），
++畫面回到 KOSTO 原本的樣式，手機與電腦的每一檔都看得到現行細節（均線、風度、多空力道、RSI、量比、停損參考）。
+ 
+ iPhone、iPad 或一般電腦使用私人版，不必安裝 Python。
+-3.47 的行動版要由網址擁有者重新部署 mobile/worker/index.js 後才生效；部署前私人網址仍是 3.46：
++3.48 的行動版要由網址擁有者重新部署 mobile/worker/index.js 後才生效；部署前私人網址仍是 3.46：
+ https://kosto-daily-tw-346.workspace-980996.chatgpt.site
+-用 Safari 登入有權限的帳號，分享 → 加入主畫面 → 打開為網頁 App → 加入。
++用 Safari 登入有權限的帳號，分享 → 加入主畫面 → 打開為網頁 App → 加入（圖示改成深藍底金色 K，舊圖示可刪掉重加）。
+ 回主畫面開 KOSTO，點「更新資料」→「取得完整日線」，或「選擇 CSV」。先核對資料日期和來源。
+-首次的虛擬示範不能作決策。行情自選只用價量，無自動下單，無跨裝置同步。
++首次的虛擬示範不能作決策。行情自選只用價量，無自動下單，無跨裝置同步。外觀可在「設定 → 外觀」選深色、淺色或跟隨系統。
+ 
+-詳見 docs/v347/使用指南.md 與 KOSTO_346_iPhone_iPad.pdf（安裝步驟相同）。無網路時，可在電腦瀏覽器開 KOSTO_347_Offline.html 做示範與匯入。
+-3.47 新增：本機資料依帳號分開、加密備份與先預覽的還原、逐欄可知時點、臨時休市、主要理由／最強反證。
+-交給 AI 開發請附完整專案、KOSTO_346_Claude.md 與 KOSTO_347_Claude.md。本版驗收見 docs/v347/README.md。
++詳見 docs/v348/使用指南.md、docs/v347/使用指南.md 與 KOSTO_346_iPhone_iPad.pdf（安裝步驟相同）。
++無網路時，可在電腦瀏覽器開 KOSTO_348_Offline.html 做示範與匯入。
++模型評析見 docs/v348/模型評析.md；本版驗收見 docs/v348/README.md；規則見 docs/v3.48_protocol.md。
++交給 AI 開發請附完整專案、KOSTO_346_Claude.md、KOSTO_347_Claude.md 與 KOSTO_348_Claude.md。
+ 升級請另解壓，備份舊版 artifacts 與個人檔案。規則與版本有別，原日誌留作查閱，不合併為新證據。
+ 
+ 桌面進階研究版　｜　下列步驟只適用電腦端
+@@ -18,7 +22,9 @@ https://kosto-daily-tw-346.workspace-980996.chatgpt.site
+ 　 Windows 雙擊 start_windows.bat，macOS 開啟 start_mac.command。
+ 　 若瀏覽器沒開，請到 http://127.0.0.1:8501 。本機版在電腦執行，iPhone 無法直接執行 ZIP。
+ 
+-2　想先看怎麼用，按「開啟離線教學」。虛擬公司和走勢不會進入正式日誌。
++2　3.48 起啟動後是 KOSTO 原本的畫面（總覽）。綜合分的「今日決策」在「選股 → 綜合評分排名」最上方；
++　 手機同步的每日決策在「選股 → 今日選股」頁頂端切到「每日決策（手機同步）」（只想要那一頁可設 KOSTO_DESK_ONLY=1）。
++　 想先看怎麼用，在每日決策按「開啟離線教學」。虛擬公司和走勢不會進入正式日誌。
+ 　 要看真實資料，選市場及期間，展開「資料來源與更新」，核對自選清單後，按「取得最新完整日線」。
+ 　 也可匯入日線 CSV，格式及可操作範例在 docs/daily 子目錄。
+ 　 請先在「市場」核對收盤日期、來源和抓取失敗名單。自選池只代表你輸入的標的。
+@@ -36,4 +42,4 @@ https://kosto-daily-tw-346.workspace-980996.chatgpt.site
+ 　 自選池使用公開日線，台股盤中可查候選報價，美股分鐘線僅供觀察。正式名次按完整日線計算。
+ 　 桌面版未連接券商，沒有已證實的獲利績效。每筆交易請自行確認公告、流動性、費稅及實際委託價。
+ 
+-完整說明見 README.md。計算方式、限制與測試見 docs/daily/METHOD.md 及 docs/v346/README.md。
++完整說明見 README.md。計算方式、限制與測試見 docs/daily/METHOD.md、docs/v346/README.md、docs/v347/README.md 與 docs/v348/README.md。
+diff --git a/KOSTO_348_Claude.md b/KOSTO_348_Claude.md
+new file mode 100644
+index 0000000..a5a6959
+--- /dev/null
++++ b/KOSTO_348_Claude.md
+@@ -0,0 +1,36 @@
++# KOSTO 3.48 開發交接（給下一位 AI 或開發者）
++
++基準 3.47.0；分支 `next/3.48`。先讀 [`docs/v348/模型評析.md`](docs/v348/模型評析.md)、[`docs/v3.48_protocol.md`](docs/v3.48_protocol.md)、[`docs/v348/README.md`](docs/v348/README.md)。
++
++## 結構
++
++| 部分 | 檔案 | 注意 |
++|---|---|---|
++| 綜合分（v3.44，不改） | `kosto/composite.py` | 3.48 只加 `LAST`（同一程序內的計分記憶）與 `bundle_key`；輸出與舊測試不變 |
++| 綜合分決策層 | `kosto/compdecide.py` | 策略識別碼 `comp-decide-348`；`run` → `res["decide"]`；`log_decisions` 只收每天第一次；`settle_log` 用同一套執行規則 |
++| 每日決策（ChatGPT 3.45） | `kosto/daily_model.py`、`daily_data.py`、`decision.py`、`daybook.py`、`desk.py` | 計分、門檻、帳本 `daily-345.r1` 不變；rows 多了 `detail`、`confirm`，輸出多了 `wind` |
++| 個股現行細節 | `kosto/details.py` ↔ `mobile/src/engine.js` 的 `detailsV1`／`confirmV1`／`poolWind` | 兩端逐行對應；Python 不用 `sum()`（3.12 改成補償加總），用 `_sum` 依序加 |
++| 手機 | `mobile/src/*`；`node scripts/compose.mjs ../KOSTO_348_Offline.html` | 本機鍵前綴仍是 `kosto347:`；帳本 `mobile-346` 不變 |
++| 桌面導覽 | `app.py` | 預設 KOSTO 導覽（21 頁，`verification/test_decision_round2.py` 要求不新增頁）；每日決策在 `page_picks` 頁內切換；`KOSTO_DESK_ONLY=1` 單獨開 |
++
++## 驗收
++
++```bash
++python -W error -m pytest -W error -q tests verification
++cd mobile && node scripts/tests.mjs && cd ..
++python verification/compare_mobile.py && python verification/compare_edges.py && python verification/compare_details.py
++python verification/apptest_348.py
++```
++
++## 規矩
++
++* 不改正式模型；綜合分要取代它走影子模型 W15／W16 前瞻 120 個交易日。
++* 改決策層規則＝新識別碼、新前瞻；不能回頭改 `docs/v3.48_protocol.md`。
++* 細節只顯示、不進分數；要讓細節進模型，先預先登錄、在真實資料驗證。
++* `st.html` 會濾掉 SVG：含 SVG 的卡片用 `st.markdown(..., unsafe_allow_html=True)`（`desk.rich`）。
++
++## 待做
++
++* 真實資料：每日研究跑出 `res["decide"]` 後檢查三個期間的門檻、盲測、G1 是否採用。
++* 手機實機：深淺色、主畫面圖示、VoiceOver。
++* P1-01～P1-05、P2-02（3.47 交接留下的）仍未做。
+diff --git a/README.md b/README.md
+index 39f04c3..41a847e 100644
+--- a/README.md
++++ b/README.md
+@@ -1,3 +1,5 @@
++> **3.48.0**：評析 ChatGPT 每日決策後截長補短——綜合分加上「最多 3 檔或空手」的決策層與成交檢查，手機與電腦都有個股現行細節，畫面回到 KOSTO 原樣式。評析見 [docs/v348/模型評析.md](docs/v348/模型評析.md)，驗收見 [docs/v348/README.md](docs/v348/README.md)，使用方式見 [docs/v348/使用指南.md](docs/v348/使用指南.md)。仍待實證。
++
+ > **3.47.0（next/verified-daily）**：P0 工項（乾淨重建、資料可用性、逐欄時點、帳號隔離、加密備份、跨端邊界）完成程式與測試，真機與實際來源待現場確認。驗收見 [docs/v347/README.md](docs/v347/README.md)，使用方式見 [docs/v347/使用指南.md](docs/v347/使用指南.md)。
+ 
+ # KOSTO Lab 3.46.0 ｜ 每日決策輔助
+diff --git a/SHA256SUMS.txt b/SHA256SUMS.txt
+index 5fe87aa..c707052 100644
+--- a/SHA256SUMS.txt
++++ b/SHA256SUMS.txt
+@@ -1,21 +1,23 @@
+-136e4d7523084e4347f1d0c7c474b07bf53056f5598c35bdd7b490732dbe2796  .github/workflows/ci.yml
++4801eb5965906ef0ed581c4a43ca7bcb5fdfa35435cf4388c4be3dfbb6e71e48  .github/workflows/ci.yml
+ ffef41b2a22e5785b807d19a195b3f0d63325390920b05816abecb68ef494f3c  .github/workflows/morning.yml
+ ae63255ee85a56bd13ce73575a63e0981f5dc029e39247b5e359ab97d9019b08  .github/workflows/pipeline.yml
+ 0a9c6f8cdf8f1982749bc14d35073c0f63b806af7e6212cb8a931b26ce4837d6  .github/workflows/us.yml
+ ce903055c9416155bd8da72fa62f6000389103823b0503c5804f69442c86b523  .gitignore
+ a29b508d144a34800053608a933e21b24513f82de326c73eca47ce82b725e87c  .streamlit/config.toml
+ 4284ebced54255e7da8aa011c78beed1174db8be5e56406839c1b4714e061bf0  .streamlit/secrets.toml.example
+-e2ce311492d3d72048d1af8a187fb7cd8228389103693b20a36ad338d502214a  00_開始使用.txt
++ccc80806dbaba6cf615ca989af72800a0d3866fe570f12590adcfa4c4041b245  00_開始使用.txt
+ b0dd034ed762626c8d2f2246161f110f8e57533b2584faa4ae8ad9ac43f6a11e  KOSTO_346_Claude.md
+-d4aa732ea1d37da23ca691566dd27924f8f339567148d7ad1c0374e6cbc317aa  KOSTO_346_Offline.html
+ 63046228e0c93854bbb4b1a51788d654483564f31e43fb15003aef5a97e4599f  KOSTO_346_iPhone_iPad.pdf
+-994b9693e875ee9fb83580b52de5080a45407b76b68c991cd02aa01bd44b9fd7  README.md
++9fa84b2d58a5b6ca31609b10cb27fe828a1eca0153f2a0bf6ca4cbea07721c27  KOSTO_347_Claude.md
++a108cc5817a4fe482b851c28523aa0e59c76411b56b5e01017010ebf527c3841  KOSTO_347_Offline.html
++f3745e2b9b011e1cb13665ee69f06a75dcef94f072668cda72dfb89d7c61aa20  README.md
+ f22942344bc80b43f78f8696a714f0b377af22d5f23351f7b38237102ae1163c  app.py
+ f3a45209de4be2f12aa188a0201b63bf790e2062648c34f3dcced0eb98af12b8  cli.py
+ 4e0c270775070bd917b27fdd3b5dca4e1a87d3db4a9505d608def147701055b7  compare/README.md
++7985dc2510ffdbf928afa240787f69be7fd4f90c3f576369157f201a1d50c3b0  config/daily/closures.json
+ 824dc49d63ca61734fb97741f9158f8a0f7fe7a13af2564b11027c94d5b79d1e  config/daily/priors.json
+ 5430a1f76353ba9826cb08d71fb84439040671085c9b24e82dbe63f898c508dd  config/default.yaml
+-0577990a65b025b7200b98b5522881c3496cb94cd6d26b8cdfe978cb5f46fa6c  daily.py
++04842d4f258c2e9ba72428d000f17dfcc78c99189b5c72890aea879d6c64ef4f  daily.py
+ 33b5fc18079d102de8fd5be2a1cecc620c31b33c5ca38b96e576fbe2bdbb693a  docs/daily/DEMO_TW.csv
+ a4c35734f76a6e20ea71a3527e80aa9b963d603cd4ff898312d40a78673b639b  docs/daily/DEMO_TW_ETF.csv
+ ee336d2b905516c433acb342e653804f75ffe3f5b8368be2927d0a57812c6c14  docs/daily/METHOD.md
+@@ -110,7 +112,25 @@ b6f28d2fbd7e4fe61e692294f7d2e7178da283a5766bd408b26b7bb4a8cedbb6  docs/v346/phon
+ af82ce9b78f213f737260c25da5d00dc71e7323d3de0e97f609afb1b7d05acfd  docs/v346/tablet.png
+ 37e00f3d2f03781e306c1bac899c1ec777470379ff2fbb8bd2038887b4394e24  docs/v346/warning_cases.jsonl
+ 9cbc88aef33c1191ffd0ba8e65238ed837ec6242758533f29bbc2dc0168461e9  docs/v346/warning_counts.csv
+-3cad95d3f52edfb2972dd5d880890ee8fd399170c0912f54cac49d204e993369  kosto/__init__.py
++40fb265be3e375c1f620e87945724cd18783870c5ee1233fd09acba6d659d2f0  docs/v347/README.md
++359913ada714fe325fb3da71d1ef818641ff016ac2a9838ebecdcf4775fd5125  docs/v347/browser.txt
++84b28f1f84645213b86b9c4b7d38a600be11798141a1d037156165d3017218bd  docs/v347/browser_offline.txt
++e673aaff51e2f647213c2fa341769561e743198a50495b6f83b3a764f909b711  docs/v347/changes.diff
++40049b13160ea2094f63b7d56cdbeb53d75dbd8e436323994ddbe2ea730b9a3b  docs/v347/changes_stat.txt
++0ad1818b2c395b454974e2cba9eb6c6fcd48fa77cb8dc6bd225607a574bcee60  docs/v347/comparison.txt
++e1d97e62c0ab7a9368289daa95be5af2a114cad200df6a4123c412e0e2cbde29  docs/v347/edges.txt
++e0f1a2b3d50465cabcd17745e9122524e8323e42489fc2f9665ff5f97208f9d8  docs/v347/mobile.txt
++d0e461fef86c28eb0f4053d7f2e6e2000c49c61e46e67470e7b205d55f719996  docs/v347/pytest.txt
++001bbd6aeee0d76b245842313146383047a47aea745783cc60a8ddc934d3751a  docs/v347/research_cards_demo.json
++284822e6ec7a6189ae47db74337fde475495ed6cd95d143ad30133a67a9e6723  docs/v347/research_cards_demo.md
++c5c76adbbd633f35b3650390139125107b1cb5c350f14bb8e9a74dce3089fb5f  docs/v347/rollback.txt
++491543cb41bd2fc6cb17d78cb964ffecb953b18be30fc902ea33748773a92107  docs/v347/shots/1024x768_今日.png
++4283631151e34a737038e1937cc4ae48b001857e9324a44ad4483d003dcb0e37  docs/v347/shots/1024x768_設定.png
++18d6f3e3679089f5f45aa4276040c4b8ba03f877bf443eef63fa8a425c383de2  docs/v347/shots/390x844_今日.png
++e698dc589c3de78f18140d6b26f622d05b23c6bfd4ae538c001c4ab9a7bfa5a6  docs/v347/shots/390x844_設定.png
++3dcb55e00856167c2739f142bd524c2271dbd9c5584776077902f9ba6c7d64c2  docs/v347/shots/restore_preview.png
++5003c49794089546189d0d052a59611e58e0ba9aab59c3489ef82bbd66326b5a  docs/v347/使用指南.md
++7efeb6b7d58290b52208e6804e18cb1154352ca9d59ea117577f640d41c8f1d5  kosto/__init__.py
+ 9eb9fa537e72ae7cdf3fe27ddf624516eb1b84214291c55cff477748f1b1dea5  kosto/allocator.py
+ d5388d486214a54c85e3d0885b1d984fa9d826d4926172da2513fd29d0a07e47  kosto/art.py
+ 58a9d51a9acec49d845e879c2af5b3db470578be68de7ed02162192a494fbd83  kosto/audit.py
+@@ -126,14 +146,14 @@ ac768df37b0e5e1d4879cf768203c16b5f7a7a4c89e8a806b510d77ed5ad68a6  kosto/bundle.p
+ 78dec7205ac1b9bdc61f8d09a7badd23581e0ca2895840d70997fa62b632129f  kosto/charts.py
+ 4e9d22b17e7e9965aa9c2a4b830e6f8d66282d1e42d5405a649249ba934aca0b  kosto/checkup.py
+ a40bcf6054b44367a0a608a95f118bd5a0d3919d0a629ed4e639e7bb0c4a0c69  kosto/compare.py
+-c9bfe411a270e47e5bec24bbbc6ccc90fbf3a97916d16b26462073ceeb20a869  kosto/composite.py
++df22319cf642ef6ca4ca529f7097c6454b87072b8342c7db8bb96aa1af1ae791  kosto/composite.py
+ 0e8c3d3d67d96d8bd7ca5c6da4ffa697a8c23b84cef2d201cc609c1ec349e30b  kosto/config.py
+ e0bf228e4c6ffb7befa66b92b70afb1ffb9f216021650e7e60efbec0b4ff5f1c  kosto/crash.py
+ fcd2570770db71f28bea16015d77483040c7fdc4d297b8edd6b011154cd0e1db  kosto/crowd.py
+ 749804cfb0a1b428196fb9547a811a94524ca8544a4122b3aba3377e9a2195b4  kosto/cyber.py
+ 261925c5640f9c90d0d9c71b03abe5b21e43a78e852b35f231cf3fd0421e1a7d  kosto/cycle.py
+-289f61073ffcbae4e17d0b9e33982b6e52de535140359ff7eec6ac1c24acbbf4  kosto/daily_data.py
+-39861cf84bbaf81c0ed9cb94be56cf428122405521c9474d6dd5247a55a9bd06  kosto/daily_model.py
++2e4f59ff050de4b588203856d1dee0d627b823594be964687eaa3dec66ba6747  kosto/daily_data.py
++75d07dfc38a1ec0f8ce6746ce6cd5c240d3f7324a62807682fbc053c72717f63  kosto/daily_model.py
+ 02681278e8064fffa1f694840af45d2bc0c4001238444142c9c4327bae0c0950  kosto/data/ic_map.txt
+ f675b2f70bc42c1eeae9805dc0fe66e4695595a7a2f87bee2e90267e19efb9f9  kosto/data/ic_segments.txt
+ 9a555ace7e9bf2d23a63af6c8c497063e660fa63137eab0a07d7537e59374e4b  kosto/data/linkage_v319.json
+@@ -142,14 +162,14 @@ f675b2f70bc42c1eeae9805dc0fe66e4695595a7a2f87bee2e90267e19efb9f9  kosto/data/ic_
+ b097b0fbc83116a0f0dd0d9b0ea2329f755053907b5081619a54c539f21bb832  kosto/data/v17_study.csv
+ a02868062c69e47ca413724d2f97b9694ea7328e7cbd714ff1b0e88650ecc67e  kosto/daybook.py
+ ec229b645acf93530491ba7790e38505bf495562aa367b290c0e1be2b1a4b335  kosto/decision.py
+-3efc6601e85a27385845184d646ddf572aee040aad18bafab334d5e0c3ae70e7  kosto/desk.py
++b75d85586d0952a990249913fd6dfdc2621cb3a0cc3b0d077bba7d5c3d9e27bb  kosto/desk.py
+ 64532d521aa1318a78f3f898b4b480791562de8006d567e98bfa1e9f3e8388e9  kosto/diagnose.py
+ dac6f1bd3baa686c4789075813939fc66e2901c01f8ff659aede1bb7359f426d  kosto/divcal.py
+ bf7fc177e87270a101dfb6a5b93d9bbcf544188b2e4f8547f265f38898358c52  kosto/egg.py
+ 019e75d9c3729d28970cda0e51a54610f729a66010e6b94fcd85205b480ccc53  kosto/entry.py
+ f0c9029f308c51a921d8fc4a803ebceebc7b12bc7c615e289136e95a80101cbe  kosto/env.py
+ 3dd6323440dd8fab29e715d35c27b116f6c34df6b1b1061529afa89ab6bf416d  kosto/etf.py
+-c4f7c3c0569f72f3d66fd041c57d6f2286d2752b31847d19510ad7f618d7f60c  kosto/etfscore.py
++8a393c3e2ec807df716ce7d09095f627bfc11aa7c03f043a2147ab35d2b14f87  kosto/etfscore.py
+ 0da5f38266d7b1e58d7885c117a070bda6680f533925a9c95ad1b40f25693322  kosto/events.py
+ 16b68652507baaedfd2daca64c1d8764d7f1402efef0b4f8fd16577441ec551c  kosto/factors.py
+ 236b085942ec412e7769f39db6211ea20d73b9c231f837e598d216e7ef55abfe  kosto/flash.py
+@@ -179,6 +199,7 @@ ca6c313410e088db35c719f93857d9945cebeee14d2a66cf3e7a2f250d36572e  kosto/observat
+ 70469db037a46724e1374b7b2c116d7fd4f75b57b07e5b4538c01bec8bad83f8  kosto/paper.py
+ 27c68c19deb4c77d23ef1574db9199e9e3239b653a40cee3843576731d7525ba  kosto/peers.py
+ 726833aaa65269419d4d859e3ef856a8c12cd00b3090392bd194f5182beef3ea  kosto/phases.py
++0266656ba81b5de4ea8392c025585031e011e86cfe2165e5f72d1fd4208e5d38  kosto/pit.py
+ a5cad8b6281c935704d05f9ba516435b508f8d2984880525f3a6783a60f4decd  kosto/plan.py
+ c31802956e3702230737a491139854289f32c30c8b3e43eb4d6ce40241c86c35  kosto/plateau.py
+ 7bc85e54d0ddf28281c90d2163509c6e9f772538b1b8c7590afdd1e39c15cfce  kosto/qrebound.py
+@@ -189,7 +210,7 @@ cad3b8881adc6515fd4239b6658d01003d790367e6d313ff8ab5789b478a1bb4  kosto/report.p
+ 07a405be768432b83c6596822fe15625f6cd2c38333cf4357c36f2e4e14a2ca0  kosto/research.py
+ 26cd2c3aa3ddc18f5b66d2d2ad2bb793f01178b616a39d35dd71015b05d7d816  kosto/review.py
+ d375afafcbccb868083fa5507d2a4e9c422e4b96058e5eeb5f8afe823b64b5c7  kosto/screens.py
+-8a7578570c092688454be36847b26aaee104681ed98197e83d6a26597acb4d44  kosto/sessions.py
++99b69e16ce99a6f2ebf1aa5098425351fa1bcc46b48d120ec3eff7e2e37d7df2  kosto/sessions.py
+ 560f54f4a6e3e538a7b55b292d260d581115167cf84c6f75b20ac6a9da2de21a  kosto/setup_page.py
+ 804ae2832ea849dca13eb6dd6461a49f44461b6a199a98cd1a02979960cdf13c  kosto/shock.py
+ fccf8f7aa78205f808d716b45cb87d4edcda59552a133cc3a9349a78e8392a48  kosto/snapshot.py
+@@ -198,6 +219,7 @@ da427832ab991e4d5b2972c5406c1771df182cf54524169df97261901c9fa49a  kosto/sources/
+ be6fc8ea1112032b148ec81c275c7f0aae6b34001690e129fa76289c8ad9c275  kosto/sources/official.py
+ 8600ad67c8d3e6a0f72e75739800a80c5c02cf865d8e025b429deea41cacef83  kosto/sources/synthetic.py
+ c376f8906226479d40a7f06d5a70e58f2df311a09ff753d1d36917b93548fa36  kosto/sources/world.py
++4fa4ab4fb70fbe25bc0c65885b49008959d573c114cd032ef0cabb4c59e0f054  kosto/stats.py
+ 91043c7f6796dce40e2f19ecfaa6d3bd4f7f21491f14b7f2fe803ff50d4b4043  kosto/store.py
+ f3129f27aa550aada63cb18b3f41860f3821613bded573dd82bba2f167ee8126  kosto/supply.py
+ ec0bcf1826f6c836ed4590ccd9d804d1ff809c2bd43b22ee651c76fe2389c96d  kosto/svg.py
+@@ -211,7 +233,7 @@ b236f468c45660960980ec52685df5b7f59f07fa124b050f32cb28328419c177  kosto/techcard
+ bdd4add8927fc948d898f6908c56aa5e90fb31cce0080b45063d4fee80a02c7d  kosto/universe.py
+ 10ccd1d52bbf4ee0a4cde8d866623edd20100ea9cffde90481f10a294586e4a1  kosto/us/__init__.py
+ 971bb3c1c69e6ed5179be4454a9461824481ae961345e66268ea885f7a11d44b  kosto/us/backtest.py
+-c33f8c2ee95eb21e0ddc22a6d23ddc17206684288ceee0da9dfc12baf7950e97  kosto/us/composite.py
++d9fbf4e1030377b77b1bc0c07efa9ba962b318b7a406a394cea147aa2ff8a83f  kosto/us/composite.py
+ 621d202a2db546719e38fba4d85b43b8efb35110206353bc176b8e9d84a4d6ed  kosto/us/data.py
+ fe758a1a5c6e67d435ab6a282c9d17c2d307c09c4313379d79f4da57d7d2c87f  kosto/us/engine.py
+ fab1adfaed1319c3f98bf51fd6ff2043c7059df3b5a0d4698b0951386b9f8613  kosto/us/model.py
+@@ -223,20 +245,21 @@ b5781a3b08e04ca954a17dea4753052d518d938f4975d81901288bdd05fe7a03  kosto/vprofile
+ aab19417e81caf87423d709c0cc6a8a5884ca9272dab1c1b2b52e3cbe4278ade  kosto/vstatus.py
+ b37fddbfb507401896e390ac87da65e1923c72159c7bb68359c40f61064e12a6  kosto/watch.py
+ 1b8e598b59410058927569e8b983264af66d5536e0a5b3ac64aaaaed090c4949  kosto/xmarket.py
+-55cfbe9ae6144f8afdce6db328b6092787bc1c0f5c205860d6edcf8b87bb3a52  mobile/README.md
++2a1874107ce9cd097983fbb55d774c46c25bf9ec5eb6dcb105f5f205041cf3a3  mobile/README.md
+ cbc1e7ff1b08f1cf90c8d4a59c9797a182703aa44813c64a3e994b03d4af7b6d  mobile/package.json
+ f4fc33dd8b5b60f6d8f4e5fba06410bd15f523b41b020a1d038306ae0bd90ad0  mobile/scripts/compose.mjs
+ f31d9deb74c2bcafc08dc179459e0ada2f782210ee351cbbc32bc75ed5df13ee  mobile/scripts/preview.mjs
+-d6e1977e1e0d5ac0c7ccba274edc81eb9f8fefa19c8167f7470bef59fe0e9325  mobile/scripts/tests.mjs
+-d97b0c859e4b5bfe0b0b86079420a5ae9bb405562f393c0152e130e303233eb2  mobile/src/constants.js
+-c0a34f410de195f7529892d403d49ff52369e476f70491c756f56ad44b8ffb1b  mobile/src/engine.js
++684a706ff36faf59e1717a43e7d64f1efdd51e3605e29f048732c7d516d2019f  mobile/scripts/tests.mjs
++522eba4f6d0dc3e94b611f25a0e114f1de027338b15a769ad04ec352f8476920  mobile/scripts/tests347.mjs
++d537e626870284baee2c6f2024bd669c740d3bf0779bef0ddac5bcb7cddbd710  mobile/src/constants.js
++09459b7615daf9b8950b34ca30e6833ee33824af0eb3340a7c7b453fdc0c810b  mobile/src/engine.js
+ 232c5f0677815c2d9340b8a8422f0ffe57cca4a86bd5cc1f1c4c5b8be9602772  mobile/src/icon.svg
+ ff5d496bf6aa193f1726f4dfcb3e248824daf6b28fda4f48aea7a624b958fd74  mobile/src/icon.txt
+ 0dc5493315a6b99aa95c365e6be45e610034062933d6af86abd30cba5798edc9  mobile/src/index.html
+-0566e0f6d1802bce22a11352f5bb1dac03a22cc34e774c428ddc94feeca93528  mobile/src/service.js
+-38419ec35caeb86c0a84a7fc3a05f7f0c930d307d05815ffae13c25e375c3f14  mobile/src/style.css
+-12c42933b5f957e3d7aa5518260af92d550e6975f1836b5eecd0e2d1c5aba6e8  mobile/src/ui.js
+-e37e62eeb75c18b048e3994561b732d6c81f3caccbeca2e97bd61c345a31ece7  mobile/worker/index.js
++c8f9e6bba1567e9a796a3b44e9360e8a99df6800d46bd5048787c0cf33982042  mobile/src/service.js
++94574765e611cee2c46f202c9ae8bc1de3bad3c8e0e57f40c711bc62e59d42e2  mobile/src/style.css
++b5831374634d0b6e96963b3e30887c5b1b464ba57a66455ce13b0ea9e2996968  mobile/src/ui.js
++8df42842d4c943789ccafc435c2cc7881c60f46ac733c3164b0eff80cdf286ad  mobile/worker/index.js
+ ffef41b2a22e5785b807d19a195b3f0d63325390920b05816abecb68ef494f3c  morning_workflow_COPY.txt
+ ae63255ee85a56bd13ce73575a63e0981f5dc029e39247b5e359ab97d9019b08  pipeline_workflow_COPY.txt
+ 9ab4cae1499bd1f8e51417ae8fb4455043b7c804de51c3d3c1e6ed28eb0a348d  requirements-pipeline.txt
+@@ -259,6 +282,7 @@ c99b3da49a1fb1bf3d771db66d6ccc6c1bc251d6b0b83ddb49ff276d64284f41  tests/test_cyc
+ e6bf2bbeb68c56df315c43e0171ccb6167b033192aa1d23ba82752017f164bc5  tests/test_daily345.py
+ 4a88affbb347d8909b470fde5e7cfba60dc74e1c9661610896732251381bf2eb  tests/test_engine.py
+ 7669d3157b236744e59eb68208b050a22ced43bf05b709760597ae818a5fea4c  tests/test_release346.py
++f4c4977db5556a2afc60ab622163b59160c05fdc90f08ddb74d5f4ef9b12f869  tests/test_release347.py
+ aeb65ff283b9500355b125f4f3539a2cd225246d85a4c7f1d3f86fb7c1581075  tests/test_sources.py
+ e4b74d9d40e474496a8a25be43c5f054d2872645a393247ca93d1c72a3d3b238  tests/test_ui_v16.py
+ ca94c5e4f24868292eda9488f76f96c44b701d224e0f403e01ccdfbf96c10440  tests/test_v17.py
+@@ -309,7 +333,7 @@ e6b6f5186d1089007f2492af39246fc51381ccd50bff8c817c29e75b72366607  tests/test_v34
+ 994888ceadcac557891e0c78f41d28e8a2826f227996c27bb151dd72522126cc  tests/test_v341.py
+ a27e34176fe64fd9eb09659e9c9b4b283497df3c566a57ee5117c389a2f70ae2  tests/test_v342.py
+ ccf4dd3a277cca3a695464426d881b96e54f1f7b08d036e1f1dedb4a1318e23e  tests/test_v343.py
+-02b6caf17b33dbbbb369b1903904f5cd82437072b0df6bab1c9a2459fc18a266  tests/test_v344.py
++0077192bac7f8df6a9a629d251ab4955e3e4cdc7f78de56dcafb145c063f9e59  tests/test_v344.py
+ 584a7f0babd9d0ddf8733c33bf34b26d2dede5c8c91bb99c4f94f42fd736ef1e  tests/test_v35.py
+ bfbf0c8f8ab390205251c64d115a78593f414626c8b776fb2a00181165b9980f  tests/test_v36.py
+ 919cc3c0b5447bdb99e270a5922a648084e322b4f850743f336d5ef5d9428c86  tests/test_v37.py
+@@ -320,9 +344,14 @@ bfbf0c8f8ab390205251c64d115a78593f414626c8b776fb2a00181165b9980f  tests/test_v36
+ 602a8bd715803904eae3ba455adb19649155ec3a03ce0fab99a931e8dc70d57f  us_audit_workflow_COPY.txt
+ 0a9c6f8cdf8f1982749bc14d35073c0f63b806af7e6212cb8a931b26ce4837d6  us_workflow_COPY.txt
+ f58da919627f10d601921949d9569bc1255b267cb86b6ad62d959ffca90382b7  verification/audit_v344.py
+-533fbb8fec21f92c053933754cf2b3ce1d0b8cef28327de834a0a83dbf655ae9  verification/browser_offline.py
++3aea827205f070dd001c3c6a01a9236c92c1469cfc3d87f998932b7e0c018677  verification/browser_347.py
++d20318500466e42afa4b0b07f99f869d9941a05855d2ca4548f51ca0aaf78576  verification/browser_offline.py
++bb05ba682e071eb1ee3b7c9b60a0b6a68a1a54a39306012df64d6ba70dd4403e  verification/compare_edges.py
+ 364b56a227c8f97dc990dff45fc7ae29ed61e6738d6530290c731ea4d5953278  verification/compare_mobile.py
+ 4586bba61d9bd9afc653c66dcc84f3249a9c3581b3d883bf3b4543295ae548b6  verification/decision_probes.py
++254adf086f92b35a5271abbe37ec9fe76e15f89e3fa3f56d3849af89dbbc6100  verification/live_probe.py
++48f4052d9fdfa31fc3c6c27725661011875274b67eef13e0f36f004094ccb297  verification/research_cards.py
++4a114bc1106c62f52aa3d88a7adb4779ff5569a3778bf1904f1b7329ca46589c  verification/rollback_drill.py
+ 4d53487d66f1432f18a7f339bf411becc60c52ffa46db14ff22874d62774da55  verification/test_decision_contract.py
+ c9f2cf0b0dec2556a9b8b2a63ca82be9a6aa082967f03f426bdb29d8066438e8  verification/test_decision_round2.py
+-ca2dacec60283ad3984f86c28e03183ed22ec80a6522e42db6da44966634ebe4  更新說明.txt
++85b36b06a2a44ce00eab920b7827b37e72e73b405acbff4d39801df53f07ada0  更新說明.txt
+diff --git a/app.py b/app.py
+index 0a2d2a0..1b58142 100644
+--- a/app.py
++++ b/app.py
+@@ -17,8 +17,9 @@ import numpy as np
+ import pandas as pd
+ import streamlit as st
+ 
+-# v3.45: default to the daily desk. The original research pages remain available.
+-if os.environ.get("KOSTO_RESEARCH_MODE") != "1" and not st.session_state.get("_open_legacy"):
++# v3.48：預設回到 KOSTO 原導覽與樣式；ChatGPT 3.45 的每日決策是「選股 → 每日決策」一頁（計分與手機版相同）。
++# 只想要單獨的每日決策頁：環境變數 KOSTO_DESK_ONLY=1。
++if os.environ.get("KOSTO_DESK_ONLY") == "1":
+     from kosto.desk import main as daily_main
+     daily_main()
+     st.stop()
+@@ -54,10 +55,6 @@ from kosto.setup_page import (detect_repo, local_progress, local_running, on_str
+ from kosto.universe import RULE_ZH, RULES
+ 
+ st.set_page_config(page_title="KOSTO 量化選股", page_icon="📈", layout="wide", initial_sidebar_state="collapsed")
+-st.warning("歷史研究工具 · 這裡的模型、配置與交易字樣只作研究，請以每日決策頁的資料狀態和風控為準。")
+-if st.button("返回每日決策",key="_back_daily"):
+-    st.session_state["_open_legacy"]=False
+-    st.rerun()
+ def _is_dark() -> bool:
+     """設定檔有指定主題（.streamlit/config.toml 的 theme.base）→ 以設定檔為準（此時 st.context.theme 回報的是
+     作業系統偏好、不是畫面實際主題）；沒有設定檔 → 跟隨使用者的系統／選單設定。"""
+@@ -2219,6 +2216,12 @@ def entry_section(h: str):
+ 
+ 
+ def page_picks():
++    # v3.48：不新增頁面（維持原本 21 頁），在「今日選股」頁內切換 ChatGPT 3.45 的每日決策（自選池、最多 3 檔或空手；計分與手機版相同）
++    view = st.segmented_control("檢視", ["正式模型名單", "每日決策（手機同步）"], default="正式模型名單", key="picks_view",
++                                label_visibility="collapsed") or "正式模型名單"
++    if view != "正式模型名單":
++        page_desk()
++        return
+     header()
+     data_strip()
+     picks_status_banner()
+@@ -10624,6 +10627,170 @@ def comp_valid_block(h: str, o: dict):
+                "通過＝盲測扣成本超額 > 0、t ≥ 1、十分組相關 ≥ 0.8。要換掉正式模型只能走影子模型前瞻 120 個交易日。")
+ 
+ 
++# ================================================================== v3.48 綜合分決策層（kosto/compdecide.py；docs/v3.48_protocol.md）
++@st.cache_data(show_spinner="整理今日決策（最多 3 檔或空手）…", max_entries=2)
++def decide_fallback(bid) -> dict:
++    """每日研究還沒有決策層時：示範或小資料包直接算（含驗證）；正式全市場資料等每日研究算好。"""
++    from kosto import compdecide as CD
++    try:
++        if B.meta.get("synthetic") or len(B.tickers) <= 400:
++            return CD.run(B, RES)
++    except Exception:  # noqa: BLE001
++        pass
++    return {}
++
++
++def decide_get() -> dict:
++    d = (RES or {}).get("decide") or {}
++    if d and any(isinstance(d.get(h), dict) and d[h].get("today") for h in HZ):
++        return d
++    return decide_fallback(BID) if "R" in B.a else {}
++
++
++def _fmt_px(x) -> str:
++    return ui.price(x) if ui.ok(x) else "–"
++
++
++def decide_card(r: dict, o: dict, model: dict) -> str:
++    """入選股卡片：原本的技術面卡片（趨勢 K、多空力道、KD、60 日位置、焦點）＋決策資訊（追價上限、停損參考、理由與反證、多重確認）。"""
++    from kosto import composite as CP
++    t = r["ticker"]
++    j = TIDX.get(t)
++    name = NAMES[j] if j is not None else r.get("name", t)
++    ks = (screens_latest(BID).get("by_stock") or {}).get(t, [])
++    strat = [SC.SCREENS[k][0] for k in ks if k.startswith("s_k_")]
++    bear = [SC.SCREENS[k][0] for k in ks if SC.SCREENS[k][1] == "bear"]
++    conf = (bool(strat) or bool(model.get(t))) and not bear
++    tags = [f"<span class='kq-tt big' style='background:{comp_color(r['score'], o['T'])};font-size:12px;padding:1px 9px'>綜合分 {r['score']:.1f}"
++            f"｜第 {r.get('rank') or '–'} 名</span>",
++            ("<span class='kq-tt up' style='font-size:11px;padding:0 8px'>多重確認</span>" if conf else
++             "<span class='kq-tt' style='font-size:11px;padding:0 8px;color:var(--muted)'>"
++             + ("有偏空線型：" + "、".join(bear[:1]) if bear else "缺策略或模型確認") + "</span>")]
++    tags += [f"<span class='kq-tt warn' style='font-size:11px;padding:0 7px'>🪁 {ui.esc(x)}</span>" for x in strat[:1]]
++    tags += [ui.tag(HZ[x]) for x in model.get(t, [])]
++    body = ""
++    try:
++        if j is None:
++            raise KeyError(t)
++        ind = ind_frame(BID, j, "D", True)
++        s_ = TC.summary(ind)
++        r_ = raw_frame(BID, j).iloc[-1]
++        focus = SC.focus_tag(ind, {x: float(r_[x]) for x in ("foreign", "trust", "dealer", "volume") if x in r_})
++        chart = TC.trend_svg(ind["close"].to_numpy(float), ind["ma5"].to_numpy(float), ind["ma40"].to_numpy(float),
++                             ind["power"].to_numpy(float), h=58)
++        px, chg = last_close(j)
++        dw = "今日" if RDAY.date() == now_tpe().date() else f"{RDAY:%m/%d} "
++        body = TC.watch_card(t, name, px, chg, None, s_, href=f"./stock?s={t}", extra=" ".join(tags), focus=focus, live=False,
++                             day_word=dw, chart_html=chart)
++    except Exception:  # noqa: BLE001
++        body = (f"<div class='kq-wc'><div class='top'><span class='nm'>{ui.esc(name)}</span><span class='cd2'>{t}</span></div>"
++                f"<div class='pxrow'><span class='big'>{_fmt_px(r.get('price'))}</span></div><div>{' '.join(tags)}</div></div>")
++    fams = [f for f in (o.get("fams") or []) if f in (r.get("fam") or {})] or list((r.get("fam") or {}))
++    fb = fam_bars(r.get("fam") or {}, fams, CP.FAM_ZH, CP.FAM_COLOR, w=220, h=22) if fams else ""
++    pro = f"{r['pro'][0]} +{r['pro'][1]:.1f}" if r.get("pro") else "沒有明顯強項"
++    con = f"{r['con'][0]} {r['con'][1]:.1f}" if r.get("con") else "沒有明顯弱項"
++    foot = (f"<div class='kq-dfoot'>{fb}"
++            f"<div class='kq-kv'><span>主要理由</span><b style='color:{ui.UP}'>{ui.esc(pro)}</b></div>"
++            f"<div class='kq-kv'><span>最強反證</span><b style='color:{ui.DOWN}'>{ui.esc(con)}</b></div>"
++            f"<div class='kq-kv'><span>追價上限（次日開盤）</span><b>{_fmt_px(r.get('ceiling'))}</b></div>"
++            f"<div class='kq-kv'><span>停損參考：月線／−7%</span><b>{_fmt_px(r.get('stop_ma20'))}／{_fmt_px(r.get('stop_7'))}</b></div>"
++            f"<div class='kq-kv'><span>60 日線｜20 日線乖離</span><b>{_fmt_px(r.get('ma60'))}｜{ui.pct(r.get('bias20'), 1)}</b></div></div>")
++    return f"<div class='kq-dcard'>{body}{foot}</div>"
++
++
++def decide_section(h: str):
++    """🎯 今日決策（3.48）：最多 3 檔或空手；入選股用原本的技術面卡片＋決策細節；接近但未入選的列出排除原因。"""
++    d = decide_get()
++    o = d.get(h) if d else None
++    if not o or o.get("error") or not o.get("today"):
++        tp = top_picks_html(h)
++        if tp:
++            st.markdown(tp, unsafe_allow_html=True)
++        if o and o.get("error"):
++            st.caption("今日決策暫時無法計算：" + str(o["error"])[:120])
++        return
++    from kosto import kite as KT
++    t = o["today"]
++    model = {}
++    for hh in HZ:
++        try:
++            for p_ in latest(hh)["picks"]:
++                model.setdefault(p_["ticker"], []).append(hh)
++        except Exception:  # noqa: BLE001
++            continue
++    hb = o["hold"]
++    if o.get("pass"):
++        status = f"<span class='kq-tt up'>決策規則驗證通過（盲測 {hb['n']} 批、保守估計 {ui.pct(hb.get('lower'), 2)}）</span>"
++    elif not o.get("calibrated"):
++        status = "<span class='kq-tt' style='color:#64748b;border-color:#64748b'>門檻未校準（用 65 分觀察值）：名單只當研究參考</span>"
++    else:
++        status = (f"<span class='kq-tt' style='color:#64748b;border-color:#64748b'>盲測未通過（{hb['n']} 批）"
++                  f"{'：' + o['long_note'] if o.get('long_note') else ''}：名單只當研究參考</span>")
++    wind = d.get("wind") or ""
++    wb = (f"<span style='background:{KT.WIND_COLOR.get(wind, '#64748b')};color:#fff;border-radius:6px;padding:1px 9px;font-weight:700'>"
++          f"大盤{ui.esc(wind)}</span>") if wind else ""
++    g1 = o.get("g1") or {}
++    gtxt = ("風度閘門已採用：大盤無風時空手" if g1.get("adopted") else "風度閘門未通過驗證：只當提示") if g1.get("has_wind") else ""
++    st.markdown(f"<div class='kq-tc'><div style='display:flex;flex-wrap:wrap;gap:8px;align-items:center'>"
++                f"<b style='font-size:16px;color:var(--strong)'>🎯 今日決策｜{HZ[h]}</b>{wb}{status}"
++                f"<span class='kq-muted'>資料日 {ui.esc(t['date'])}（收盤後）｜門檻 {o['T']} 分｜最多 3 檔，沒有合適的就空手</span></div>"
++                f"<div class='kq-muted' style='margin-top:4px;font-size:12px'>綜合分排名不變；入選還要通過合格檢查：60 日線以上、20 日波動 ≤ 5.5%、"
++                f"沒有超出追價上限、當日漲跌 < 9.5%、股價 ≥ 10 元。次日開盤跳空 ≥ 3.5% 或超過追價上限就不追（保留現金）。"
++                f"{('｜' + gtxt) if gtxt else ''}</div></div>", unsafe_allow_html=True)
++    rows = {r["ticker"]: r for r in t["rows"]}
++    if not t["picks"]:
++        why = "今天大盤無風，依已驗證的風度閘門空手。" if t.get("gated") else "沒有同時達到門檻又通過合格檢查的股票。"
++        near = [r for r in t["rows"] if not r["pick"]][:4]
++        st.markdown("<div class='kq-verdict'><b style='font-size:16px'>今天可以空手。</b>　" + ui.esc(why)
++                    + ("<br><span class='kq-muted'>最接近的：" + "、".join(f"{ui.esc(r['name'] or r['ticker'])} {r['score']:.1f}（{ui.esc(r['state'])}）"
++                                                              for r in near) + "</span>" if near else "") + "</div>", unsafe_allow_html=True)
++    else:
++        st.markdown("<div class='kq-dcards'>" + "".join(decide_card(rows[x], o, model) for x in t["picks"]) + "</div>", unsafe_allow_html=True)
++    wait = [r for r in t["rows"] if not r["pick"]][:8]
++    if wait:
++        tr = [[f"<b>{r.get('rank') or '–'}</b>", f"<a href='./stock?s={r['ticker']}' target='_self' style='text-decoration:none;white-space:nowrap'>"
++               f"<span class='cd'>{r['ticker']}</span><span class='nm'>{ui.esc(r.get('name') or '')}</span></a>",
++               f"<b style='color:{comp_color(r['score'], o['T'])}'>{r['score']:.1f}</b>", ui.esc(r["state"]),
++               _fmt_px(r.get("price")), _fmt_px(r.get("ceiling")), _fmt_px(r.get("ma60")), ui.pct(r.get("vol"), 1, sign=False)] for r in wait]
++        st.markdown(ui.panel("高分但這次不選（原因）", ui.table(["名次", "股票", "綜合分", "原因", "收盤", "追價上限", "60 日線", "20 日波動"], tr, left=(1, 3))),
++                    unsafe_allow_html=True)
++    with st.expander(f"📏 {HZ[h]}今日決策的規則準不準（不重疊批次、扣成本、成交檢查）"):
++        decide_valid_block(h, o, d)
++
++
++def decide_valid_block(h: str, o: dict, d: dict):
++    hb, eq, lg = o["hold"], o.get("eq") or {}, o.get("legacy") or {}
++    st.markdown("<div class='kq-hgrid' style='margin-bottom:8px'>"
++                + ui.kpi("門檻", f"{o['T']} 分", "開發期入選" if o.get("calibrated") else "未校準（固定 65）", "#e9a23b")
++                + ui.kpi("盲測批次", f"{hb['n']}", f"{o.get('hold_from', '')} 起｜至少 12 批", "#4e9cf5")
++                + ui.kpi("盲測費後超額", ui.pct(hb.get("mean"), 2), f"保守估計 {ui.pct(hb.get('lower'), 2)}", ui.color_of(hb.get("mean")))
++                + ui.kpi("成交率", ui.pct(hb.get("fill"), 0, sign=False), "跳空或超過追價上限＝沒買到", "#8a94a6")
++                + ui.kpi("判定", "通過" if o.get("pass") else "未通過", o.get("long_note") or "六項條件全過才通過",
++                         "#d9363e" if o.get("pass") else "#8a94a6") + "</div>", unsafe_allow_html=True)
++    rows = [[f"<b>{r['T']}</b>" + (" ⭐" if r["T"] == o["T"] else ""), str(r["n"]), str(r["empty"]), ui.pct(r.get("net"), 2, color=True),
++             ui.pct(r.get("mean"), 2, color=True), ui.pct(r.get("lower"), 2, color=True), ui.pct(r.get("stress"), 2, color=True),
++             ui.pct(r.get("fill"), 0, sign=False), ui.pct(r.get("maxdd"), 1, color=True), "✅" if r.get("ok") else "–"] for r in o["table"]]
++    st.markdown(ui.panel("開發期：五種門檻（只在這一段選）", ui.table(
++        ["門檻", "有選股批次", "空手批次", "費後報酬", "費後超額", "保守估計", "雙倍成本超額", "成交率", "批次回撤", "合格"], rows)), unsafe_allow_html=True)
++    g = o.get("g1") or {}
++    cmp_rows = [["今日決策（3 檔＋合格＋成交檢查）", str(hb["n"]), ui.pct(hb.get("mean"), 2, color=True), ui.pct(hb.get("lower"), 2, color=True)],
++                ["族等權（C2）同規則", str(eq.get("n", 0)), ui.pct(eq.get("mean"), 2, color=True), ui.pct(eq.get("lower"), 2, color=True)],
++                ["v3.44 規則（≥ 門檻前 15 檔、不檢查成交）", str(lg.get("n", 0)), ui.pct(lg.get("mean"), 2, color=True), ui.pct(lg.get("lower"), 2, color=True)]]
++    if g.get("has_wind"):
++        gh = g.get("hold") or {}
++        cmp_rows.append(["候選 G1：大盤無風就空手", str(gh.get("n", 0)), ui.pct(gh.get("mean"), 2, color=True), ui.pct(gh.get("lower"), 2, color=True)])
++    st.markdown(ui.panel("盲測（最後 12 個月，只看一次）：和其他做法比", ui.table(["做法", "有選股批次", "費後超額", "保守估計"], cmp_rows, left=(0,))
++                         + "<div class='kq-muted'>超額＝名單費後報酬 − 同一天流動性合格股票等權（未扣成本）。v3.44 規則沒有排除開盤漲停買不到，數字會偏高。</div>"),
++                unsafe_allow_html=True)
++    fw = (d.get("forward") or {}).get(h) or {}
++    if fw:
++        st.caption(f"前瞻紀錄（{o.get('today', {}).get('date', '')}；2026-12-16 起每天只收第一次）：{fw.get('records', 0)} 筆、"
++                   f"不重疊且已到期 {fw.get('n', 0)} 批" + (f"，平均費後超額 {fw['mean']:+.2%}" if ui.ok(fw.get("mean")) else "，還沒有到期的批次"))
++    st.caption("規則在看到結果之前寫好（docs/v3.48_protocol.md）：次日開盤進場、第 H＋1 日開盤出場；跳空 ≥ 3.5%、≤ −9% 或超過追價上限不成交，"
++               "保留現金不遞補；出場日開盤跌停保守多扣 10%；成本約 0.67%，另報雙倍成本。通過＝批次 ≥ 12、費後報酬 > 0、保守估計 > 0、"
++               "雙倍成本超額 > 0、批次回撤 ≥ −20%、成交率 ≥ 75%。")
++
++
+ @st.cache_data(show_spinner=False, max_entries=2)
+ def comp_us_fallback(asof: str) -> dict:
+     """舊的美股資料包沒有綜合分時：用資料包裡近 300 天的資料算最新排名（不含驗證）。"""
+@@ -10813,12 +10980,7 @@ def page_score():
+     mk = a1.segmented_control("市場", ["台股", "美股", "ETF"], default="台股", key="cmp_mk") or "台股"
+     h = a2.segmented_control("期間", list(HZ), default="mid", format_func=HZ.get, key="cmp_h") or "mid"
+     if mk == "台股":
+-        try:
+-            tp = top_picks_html(h)
+-            if tp:
+-                st.markdown(tp, unsafe_allow_html=True)
+-        except Exception:  # noqa: BLE001
+-            pass
++        safe_block("今日決策", decide_section, h)                        # v3.48：最多 3 檔或空手（取代今日精選；資料不足時回到今日精選）
+         safe_block("台股綜合分", comp_tw_section, h)
+     elif mk == "美股":
+         safe_block("美股綜合分", comp_us_section, h)
+@@ -11297,6 +11459,12 @@ def report_download(where: str):
+                 "與「模型修正參考」清單：資料管線、前瞻紀錄、各期間報酬、組合候選、因子健康（權重與近一年 IC）、影子模型、回測摘要、稽核。</div>",
+                 unsafe_allow_html=True)
+ 
++def page_desk():
++    """v3.48：每日決策（自選池、最多 3 檔或空手、前瞻日誌；計分與手機版逐項相同），套用 KOSTO 原樣式與個股現行細節。"""
++    from kosto.desk import main as desk_main
++    desk_main(embedded=True)
++
++
+ def page_home():
+     from kosto import market as mklib
+     header()
+@@ -11401,7 +11569,7 @@ pages = {"": [st.Page(guarded(page_home), title="總覽", icon="🏠", url_path=
+                     st.Page(guarded(page_market), title="大盤", icon="📈", url_path="market"),
+                     st.Page(guarded(page_world), title="國際盤", icon="🌏", url_path="world"),
+                     st.Page(guarded(page_chain), title="產業鏈地圖", icon="🗺️", url_path="chain")],
+-         "🎯 選股": [st.Page(guarded(page_picks), title="今日選股", icon="📋", url_path="picks"),
++         "🎯 選股": [st.Page(guarded(page_picks), title="今日選股", icon="📋", url_path="picks"),          # v3.48 頁內可切換「每日決策（手機同步）」
+                     st.Page(guarded(page_score), title="綜合評分排名", icon="🏆", url_path="score"),            # v3.44
+                     st.Page(guarded(page_screens), title="線型・策略選股", icon="📐", url_path="screens"),          # v3.44
+                     st.Page(guarded(page_rebound), title="跌深反彈績優股", icon="🎣", url_path="rebound"),       # v3.35
+diff --git a/cli.py b/cli.py
+index 9ed5e54..b29814f 100644
+--- a/cli.py
++++ b/cli.py
+@@ -222,6 +222,13 @@ def cmd_research(a, cfg):
+         res["auto"]["composite_log"] = composite.log_lists(prev.get("composite_log"), res["composite"])
+     except Exception as e:  # noqa: BLE001
+         log(f"綜合評分略過：{e}")
++    try:                                                              # v3.48 綜合分決策層（最多 3 檔或空手；docs/v3.48_protocol.md）
++        from kosto import compdecide
++        res["decide"] = compdecide.run(B, res.get("composite"), log=log)
++        res["auto"]["decide_log"] = compdecide.log_decisions(prev.get("decide_log"), res["decide"])
++        res["decide"]["forward"] = compdecide.settle_log(B, res["auto"]["decide_log"])
++    except Exception as e:  # noqa: BLE001
++        log(f"綜合分決策層略過：{e}")
+     ex = carry_extras(prev_res, res)
+     log("資料狀態：" + res["data_status"]["text"])
+     comparison = run_compare(a.compare, res, B, cfg_eff) if a.compare else None
+diff --git a/docs/v3.48_protocol.md b/docs/v3.48_protocol.md
+new file mode 100644
+index 0000000..a7d3196
+--- /dev/null
++++ b/docs/v3.48_protocol.md
+@@ -0,0 +1,73 @@
++# v3.48 截長補短：預先登錄的研究規則
++
++2026-12-16 寫成，當時還沒看到任何結果。之後不能為了讓結果好看回頭改；要改就開新版本、重新登錄。
++背景與理由見 [`docs/v348/模型評析.md`](v348/模型評析.md)。
++
++## A. 桌面綜合分決策層（策略識別碼 `comp-decide-348`）
++
++**排名引擎不變：** v3.44 綜合分（8 族、C1／C2 依開發期 IC 選、每 6 個月重估、單族 ≤ 35%、涵蓋 ≥ 80%）。
++分數取到小數第 9 位（3.47 跨端教訓）。
++
++**新增決策層（取自 ChatGPT 3.46）：**
++
++1. **合格（與名次分開）：** 綜合分原有的流動性（20 日均成交金額 ≥ 1,000 萬元）且可交易；訊號日原始收盤 ≥ 10 元；
++   還原收盤 ≥ 60 日均線；近 20 日報酬標準差 ≤ 5.5%；當日漲跌絕對值 < 9.5%；
++   收盤 ≤ 追價上限＝20 日均線 ×（1 ＋ 2.5 × 20 日波動，限制在 3.5%～9.5%），且不高於收盤 × 1.035。
++   均線與波動用資料包的日報酬 `R` 建還原價指數計算，60 日線至少 55 個有效日、20 日至少 18 日。
++2. **名單：** 合格且分數 ≥ 門檻，依分數由高到低、同分依代碼，最多 **3 檔**；沒有就**空手**。
++3. **執行：** 訊號日收盤後決定，次一交易日開盤進場。開盤跳空 ≥ +3.5% 或 ≤ −9%，或開盤價高於追價上限 → 不成交、
++   該部位保留現金（報酬 0）、不遞補。持有到第 H＋1 個交易日開盤出場（與 v3.44 `FWD` 同一定義）。
++   出場日開盤跳空 ≤ −9.5%（視同跌停賣不掉）→ 保守假設該部位再多虧 10%。
++4. **成本：** 設定檔來回成本（手續費 6 折＋證交稅＋滑價，約 0.67%），只對成交部位收；另報雙倍成本。
++   **基準：** 同日流動性合格母池等權、未扣成本。超額＝名單費後報酬 − 基準。
++5. **不重疊批次：** 訊號日每 5 個交易日一個；短線（5 日）每個都用，中線（20 日）每 4 個取 1、長線（60 日）每 12 個取 1，
++   由第一個樣本外訊號日起算。空手批次另計，不進平均。
++6. **門檻：** 60／65／70／75／80 只在開發期（樣本外起點到最後 12 個月之前、且持有期結束在保留期之前）比較。
++   合格條件全部成立：有選股的批次 ≥ 8、費後平均報酬 > 0、保守估計（平均超額 − 2.6 × 標準誤）> 0、
++   雙倍成本平均超額 > 0、批次端點回撤 ≥ −20%、成交率 ≥ 75%。取保守估計最高者（同分取批次多者）；
++   全部不合格 → 65 分，標示「未校準」。
++7. **盲測（最後 12 個月）只看一次：** 通過＝批次 ≥ 12 且第 6 點條件全部成立。長線（60 日）一年最多 4 批，
++   **一定標示「樣本不足，仍待實證」**。
++8. **對照（只報告，不參與選擇）：** 族等權（C2）同一決策層；v3.44 規則（分數 ≥ 門檻前 15 檔、無合格濾網、不檢查成交）
++   在同一批不重疊訊號日的超額。
++
++**候選 G1「風度閘門」：** 大盤指數（資料包 `MKT_DAILY` 的 index）風度為「無風」（收盤 < 20 日線且 MACD 柱縮短）時空手。
++採用條件（每日研究自動判定，不能人工改）：開發期保守估計比無閘門高、盲測平均超額比無閘門高、盲測有選股批次 ≥ 12；
++三項都成立才在今日決策套用，否則只在頁面提示。
++
++**前瞻：** 自 2026-12-16 起每個訊號日記錄決策（含空手），同一天、同一期間只收第一次（重跑不覆寫），
++帶分數表的 SHA-256 與策略識別碼；到期後用同一套執行規則結算。
++
++**不變：** 正式模型（今日選股）不改；綜合分要取代它仍走影子模型 W15／W16 前瞻 120 個交易日。v3.44 綜合分的輸出與舊測試全部保留。
++
++## B. 每日決策（手機、離線單檔、桌面每日決策頁）
++
++計分、門檻、驗效、帳本識別碼**完全不變**（`mobile-346`、`daily-345.r1`），前瞻延續。新增的都**只顯示、不進分數**：
++
++**個股現行細節 `details-v1`**（最新收盤；需近 121 日完整；均線與指標用還原收盤，價位換算成原始價）：
++
++| 欄位 | 定義 |
++|---|---|
++| 5／10／20／60 日線 | 還原收盤簡單平均 × 原始收盤／還原收盤 |
++| 均線排列 | 收盤 > 5 > 10 > 20 > 60 日線＝多頭排列；全部相反＝空頭排列；其餘＝均線糾結 |
++| 多空力道 | 100 ×（5 日線 − 40 日線）／40 日線（與桌面趨勢 K 相同） |
++| 個股風度 | 收盤 ≥ 20 日線且 MACD 柱 > 前一日＝強風；≥ 20 日線＝亂流；< 20 日線且柱 > 前一日＝陣風；其餘＝無風。MACD(12,26,9) 用最近 121 日、第一天為起點的指數平均 |
++| RSI(14) | Wilder 平滑，最近 121 日，前 14 個變動取簡單平均起算 |
++| 60 日位置 | （收盤 − 60 日最低收盤）／（60 日最高 − 最低），相同時 0.5 |
++| 量比 | 當日成交額 ／ 前 5 日平均成交額 |
++| 距 20 日高 | 收盤 ／ 近 20 日（含當日）最高收盤 − 1 |
++| 連續紅 K | 由當日往前，收盤 > 開盤的連續天數 |
++| 停損參考 | 跌破 20 日線（價位）、買進價 − 7%（以收盤估）：**只是參考線，不是模型規則** |
++| 線型標籤 | 創 20 日新高（收盤 > 前 20 日最高）、站上／跌破月線（今昨相對 20 日線改變）、爆量長紅／長黑（漲跌 ≥ 4% 且量比 ≥ 2）、連 N 紅 K（N ≥ 3） |
++
++**母池風度（等權代理，非大盤）：** 每天取有今昨收盤的標的平均日報酬，累乘成指數；風度同上；
++循環＝近 15 日在 20 日線上的比例 ≥ 60% 且 20 日線上升→強風循環、≤ 40% 且下降→無風循環、其餘循環交界。
++
++**多重確認（只顯示）：** 已入選研究名單，且均線不是空頭排列、個股風度為強風或陣風、沒有跌破月線或爆量長黑。
++
++**跨端：** Python（`kosto/details.py`）與 JavaScript（`engine.js`）同一套公式；示範與隨機情境每個數值差 < 1e-6、文字完全相同。
++
++## C. 呈現
++
++* 桌面預設回到 KOSTO 原導覽與樣式；每日決策成為「選股」下的一頁並套用原樣式。要單獨開 ChatGPT 版面可設 `KOSTO_DESK_ONLY=1`。
++* 手機／離線單檔改用 KOSTO 深色主題（金色字標、紅漲綠跌），系統為淺色模式時自動切換淺色；Safari 主畫面、離線單檔、繁體中文、空手判斷不變。
+diff --git a/docs/v348/README.md b/docs/v348/README.md
+new file mode 100644
+index 0000000..3deaa97
+--- /dev/null
++++ b/docs/v348/README.md
+@@ -0,0 +1,80 @@
++# KOSTO Lab 3.48.0　截長補短驗收
++
++2026-12-16 ｜ 基準：3.47.0（分支 next/verified-daily）｜ 分支 next/3.48
++評析在先：[`模型評析.md`](模型評析.md)；規則在看到結果之前寫好：[`docs/v3.48_protocol.md`](../v3.48_protocol.md)。
++
++**一句話：** 3.48 可以在電腦上看全市場綜合分的「今日決策」（最多 3 檔或空手、有成交檢查），
++在手機與電腦的每日決策看每一檔的現行細節；**所有規則都仍待實證**，本環境只驗證程式照規則運作。
++
++**最重要的三項風險**
++1. **仍待實證**：決策層、門檻、風度閘門都還沒有在真實全市場資料上跑過；長線（60 日）一年最多 4 個不重疊批次，盲測一定樣本不足。
++2. **合格濾網可能把強勢股擋掉**：追價上限與 60 日線條件來自 ChatGPT 的研究假設，強勢上漲股常「超出追價上限」；這會讓名單偏向整理中的股票，好壞要看真實資料。
++3. **細節不是訊號**：均線、風度、停損參考只顯示、不進分數，也沒有驗證過；停損參考只是價位線，驗效仍固定持有期出場。
++
++## 一、做了什麼
++
++| 項目 | 修改檔案 | 使用者看得到的改變 | 測試 | 結果 |
++|---|---|---|---|---|
++| A 綜合分決策層 `comp-decide-348` | `kosto/compdecide.py`（新）、`kosto/composite.py`（只加記憶，不改結果）、`cli.py` | 「選股 → 綜合評分排名」最上方「🎯 今日決策」：最多 3 檔或「今天可以空手」；每檔用原本的技術面卡片＋綜合分、主要理由／最強反證、追價上限、停損參考；「高分但這次不選（原因）」；不重疊批次的驗證表、與族等權和 v3.44 規則比較、風度閘門狀態、前瞻紀錄 | `tests/test_v348.py` A 段 10 項 | 通過 |
++| B 個股現行細節 `details-v1` | `kosto/details.py`（新）、`kosto/daily_model.py`、`mobile/src/engine.js` | 每日決策（手機、離線檔、電腦）每檔：均線、均線排列、個股風度、多空力道、RSI、60 日位置、量比、距 20 日高、連續紅 K、線型、停損參考；入選者「多重確認」；母池風度 | `verification/compare_details.py`（12 組）、`test_v348.py` B 段、`mobile/scripts/tests348.mjs` | 通過，兩端數值差 < 1e-6、文字相同 |
++| C 呈現 | `app.py`、`kosto/desk.py`、`kosto/ui.py`、`mobile/src/ui.js`、`style.css`、`index.html`、`icon.*` | 電腦預設回到 KOSTO 導覽與樣式；每日決策改在「今日選股」頁內切換並套用原主題（`KOSTO_DESK_ONLY=1` 可單獨開）；手機深藍金色、紅漲綠跌、趨勢 K 線、外觀可選 | `verification/apptest_348.py`、瀏覽器 9 種寬度 | 通過 |
++
++**與預先登錄不同的地方（只有呈現）：** 登錄寫「每日決策成為『選股』下的一頁」。實作時發現 3.45 的驗收測試
++`verification/test_decision_round2.py::test_route_inventory` 要求頁面數維持 21（不擴大原本範圍），
++所以改成在「今日選股」頁內切換，不新增頁面。模型規則沒有任何偏離。
++
++**舊測試只改版本號：** `tests/test_v344.py::test_version`、`tests/test_release347.py::test_release_version_and_offline_build_present`
++（3.48.0、離線檔改名 `KOSTO_348_Offline.html`）、`mobile/scripts/tests347.mjs` 的 `meta.app`。其餘全部原樣保留。
++另修正一處我自己造成的回歸：新卡片圓角 14px 違反 3.30 的扁平版面測試，改回 12px。
++
++## 二、驗收數字
++
++| 層 | 結果 | 證據 |
++|---|---|---|
++| Python 嚴格測試（`-W error`，乾淨環境無 scipy） | **589 通過、0 失敗、0 警告**（3.47 的 576 項＋新 13 項） | `python -W error -m pytest -W error -q tests verification` |
++| 行動版 | 36 項通過（3.47 的 33 項＋新 3 項） | `mobile.txt` |
++| 跨端一般情境 | 24 組相符（計分不變） | `comparison.txt` |
++| 跨端邊界情境 | 18 組相符 | `edges.txt` |
++| 跨端個股細節 | 12 組相符（四市場示範＋8 組隨機：除權息、爆量長紅／長黑、連續紅 K、穿越月線、價格不動），所有標籤都出現過 | `details.txt` |
++| 桌面頁面（AppTest，示範資料） | 「今日選股 → 每日決策」、「綜合評分排名」沒有例外，必要內容都在 | `apptest.txt` |
++| 瀏覽器（Chromium，非 iOS） | 9 種寬度／方向、加密備份、帳號隔離；3.46 原有 5 寬度驗收 | `browser.txt`、`browser_offline.txt`、`shots/` |
++| 退版 | 3.46 讀得回 3.48 寫出的日結檔 | `rollback.txt` |
++
++### 各自驗了什麼
++
++| 來源 | 驗了什麼 | 沒驗什麼 |
++|---|---|---|
++| 真機 | 無（本環境沒有 iPhone／iPad） | Safari 主畫面、深淺色切換、VoiceOver |
++| 實際行情 | 無（對外連線擋住證交所、櫃買、Yahoo） | 真實全市場的決策層成績、風度閘門是否採用 |
++| 模擬資料 | 決策層每條規則（合格、3 檔、空手、跳空不成交、跌停出場、不重疊、門檻選法、閘門、前瞻只收第一次）、細節公式、兩端一致、版面 | 任何績效 |
++
++## 三、決策層怎麼讀
++
++* **今日決策**：合格且綜合分 ≥ 門檻的前 3 檔；沒有就空手。狀態徽章說明門檻是否校準、盲測是否通過。
++* **高分但這次不選**：列出排除原因（超出追價上限、跌破 60 日線、20 日波動過高、當日漲跌過大、股價低於 10 元、低於門檻、合格但非前三）。
++* **驗證表**：開發期五種門檻的有選股批次、空手批次、費後報酬與超額、保守估計、雙倍成本、成交率、回撤；盲測與族等權、v3.44 規則、風度閘門比較。
++* **v3.44 規則的數字會偏高**：它沒有排除開盤漲停買不到，也沒有合格濾網；保留只為對照。
++
++## 四、如何重跑
++
++```bash
++sha256sum -c SHA256SUMS.txt
++python3.12 -m venv .venv && . .venv/bin/activate && python -m pip install -r requirements-test.txt
++python -W error -m pytest -W error -q tests verification
++cd mobile && node scripts/compose.mjs ../KOSTO_348_Offline.html && node scripts/tests.mjs && cd ..
++python verification/compare_mobile.py && python verification/compare_edges.py && python verification/compare_details.py
++python verification/apptest_348.py docs/v348
++python verification/browser_347.py --shots docs/v348/shots      # 3.48 離線檔
++python verification/rollback_drill.py --old /路徑/3.46/kosto-lab
++```
++
++## 五、退版
++
++1. 電腦：切回 3.47 目錄即可；3.48 的決策層紀錄在 `results.pkl` 的 `auto.decide_log`，舊版不讀、不受影響。
++2. 手機：重新部署 3.47 或 3.46 的 `mobile/worker/index.js`。3.48 的本機鍵前綴仍是 `kosto347:`，資料互通；計分與帳本識別碼沒變，前瞻紀錄延續。
++3. 外觀偏好存在 `kosto347:theme`，舊版會忽略。
++
++## 六、本版沒有做、也沒有宣稱的事
++
++沒有接券商、沒有送單、沒有自動排程、沒有改正式模型（今日選股）、沒有改每日決策的計分與帳本；
++決策層與細節都沒有在真實資料上驗證，**仍待實證**。不保證任何報酬。
+diff --git a/docs/v348/apptest.txt b/docs/v348/apptest.txt
+new file mode 100644
+index 0000000..6254bce
+--- /dev/null
++++ b/docs/v348/apptest.txt
+@@ -0,0 +1,3 @@
++picks 18s exceptions [] missing []
++score 21s exceptions [] missing []
++AppTest 3.48 PASS
+diff --git a/docs/v348/browser.txt b/docs/v348/browser.txt
+new file mode 100644
+index 0000000..50fde38
+--- /dev/null
++++ b/docs/v348/browser.txt
+@@ -0,0 +1,12 @@
++Chromium 157.0.8103.78
++360 800 PASS viewport, demo banner, pro/con, settings space
++390 844 PASS viewport, demo banner, pro/con, settings space
++430 932 PASS viewport, demo banner, pro/con, settings space
++768 1024 PASS viewport, demo banner, pro/con, settings space
++820 1180 PASS viewport, demo banner, pro/con, settings space
++1024 768 PASS viewport, demo banner, pro/con, settings space
++1180 820 PASS viewport, demo banner, pro/con, settings space
++1400 960 PASS viewport, demo banner, pro/con, settings space
++844 390 PASS viewport, demo banner, pro/con, settings space
++PASS encrypted backup, wrong password refused, re-import adds nothing
++PASS space isolation A/B, reset leaves no account data; whoami status 401
+diff --git a/docs/v348/browser_offline.txt b/docs/v348/browser_offline.txt
+new file mode 100644
+index 0000000..3f337ff
+--- /dev/null
++++ b/docs/v348/browser_offline.txt
+@@ -0,0 +1,6 @@
++Chromium 157.0.8103.78
++360 800 PASS navigation, viewport, CSV, search, demo cannot be sealed
++390 844 PASS navigation, viewport, CSV, search, demo cannot be sealed
++820 1180 PASS navigation, viewport, CSV, search, demo cannot be sealed
++1180 820 PASS navigation, viewport, CSV, search, demo cannot be sealed
++1400 960 PASS navigation, viewport, CSV, search, demo cannot be sealed
+diff --git a/docs/v348/comparison.txt b/docs/v348/comparison.txt
+new file mode 100644
+index 0000000..bcf647a
+--- /dev/null
++++ b/docs/v348/comparison.txt
+@@ -0,0 +1,25 @@
++TW 價量 5 OK
++TW 價量 20 OK
++TW 價量 60 OK
++TW 多因子 5 OK
++TW 多因子 20 OK
++TW 多因子 60 OK
++US 價量 5 OK
++US 價量 20 OK
++US 價量 60 OK
++US 多因子 5 OK
++US 多因子 20 OK
++US 多因子 60 OK
++TW_ETF 價量 20 OK
++TW_ETF 價量 60 OK
++TW_ETF 價量 120 OK
++TW_ETF 多因子 20 OK
++TW_ETF 多因子 60 OK
++TW_ETF 多因子 120 OK
++US_ETF 價量 20 OK
++US_ETF 價量 60 OK
++US_ETF 價量 120 OK
++US_ETF 多因子 20 OK
++US_ETF 多因子 60 OK
++US_ETF 多因子 120 OK
++Matched scenarios 24
+diff --git a/docs/v348/details.txt b/docs/v348/details.txt
+new file mode 100644
+index 0000000..64c5828
+--- /dev/null
++++ b/docs/v348/details.txt
+@@ -0,0 +1,13 @@
++demo-TW TW OK · 亂流、創20日新高、均線糾結、多頭排列、強風、無風、空頭排列、連3紅K、連5紅K、陣風
++demo-US US OK · 亂流、創20日新高、均線糾結、多頭排列、強風、空頭排列、跌破月線、連3紅K、連4紅K、陣風
++demo-TW_ETF TW_ETF OK · 亂流、創20日新高、均線糾結、多頭排列、強風、無風、空頭排列、連4紅K、連5紅K、陣風
++demo-US_ETF US_ETF OK · 亂流、創20日新高、均線糾結、多頭排列、強風、空頭排列、跌破月線、連3紅K、陣風
++random-0 TW OK · 亂流、均線糾結、強風、無風、爆量長紅、爆量長黑、站上月線、跌破月線、連4紅K、連5紅K、陣風
++random-1 US OK · 亂流、均線糾結、多頭排列、強風、無風、爆量長紅、爆量長黑、空頭排列、站上月線、連3紅K、連4紅K、連6紅K、陣風
++random-2 TW OK · 亂流、創20日新高、均線糾結、多頭排列、強風、無風、爆量長紅、爆量長黑、站上月線、跌破月線、連5紅K
++random-3 US OK · 亂流、創20日新高、均線糾結、強風、無風、爆量長紅、爆量長黑、空頭排列、站上月線、連7紅K、連9紅K
++random-4 TW OK · 亂流、創20日新高、均線糾結、多頭排列、強風、無風、爆量長紅、爆量長黑、站上月線、跌破月線、連3紅K、連7紅K、陣風
++random-5 US OK · 亂流、創20日新高、均線糾結、多頭排列、強風、無風、爆量長紅、爆量長黑、空頭排列、站上月線、跌破月線、連4紅K、連5紅K
++random-6 TW OK · 亂流、創20日新高、均線糾結、多頭排列、強風、無風、爆量長紅、爆量長黑、空頭排列、站上月線、連3紅K、連5紅K、陣風
++random-7 US OK · 亂流、創20日新高、均線糾結、多頭排列、強風、無風、爆量長紅、爆量長黑、空頭排列、站上月線、連3紅K、連5紅K、連6紅K、陣風
++Matched detail scenarios 12
+diff --git a/docs/v348/edges.txt b/docs/v348/edges.txt
+new file mode 100644
+index 0000000..f2fe88d
+--- /dev/null
++++ b/docs/v348/edges.txt
+@@ -0,0 +1,19 @@
++tie 5 OK
++tie 20 OK
++tie 60 OK
++nobody 5 OK
++nobody 20 OK
++nobody 60 OK
++cap 5 OK
++cap 20 OK
++cap 60 OK
++missing 5 OK
++missing 20 OK
++missing 60 OK
++exitzero 5 OK
++exitzero 20 OK
++exitzero 60 OK
++pit 5 OK
++pit 20 OK
++pit 60 OK
++Matched edge scenarios 18 · all phenomena observed: cap, exitzero, missing, nobody, pit, tie
+diff --git a/docs/v348/mobile.txt b/docs/v348/mobile.txt
+new file mode 100644
+index 0000000..1c7f839
+--- /dev/null
++++ b/docs/v348/mobile.txt
+@@ -0,0 +1,37 @@
++PASS TW-5
++PASS TW-20
++PASS TW-60
++PASS US-5
++PASS US-20
++PASS US-60
++PASS TW_ETF-20
++PASS TW_ETF-60
++PASS TW_ETF-120
++PASS US_ETF-20
++PASS US_ETF-60
++PASS US_ETF-120
++PASS calendar
++PASS overlap
++PASS CSV validation
++PASS frozen log and settlement
++PASS manifest and icon
++PASS price service guards
++PASS price response vs malformed adjustment
++PASS P0-02 US DST and early close
++PASS P0-02 holidays and calendar edge
++PASS P0-02 accept bars: stale, short, zero, error reasons
++PASS P0-02 assemble refuses partial, misordered or duplicated batches
++PASS P0-02 service reports rate limit and timeout reasons
++PASS P0-03 flows published after close move to next session
++PASS P0-03 one second after close is next session; revisions and expiry
++PASS P0-03 single known_at cannot enter forward; per-column gets new key
++PASS P0-03 temporary closure (typhoon) blocks the day
++PASS P0-04 whoami gives a stable pseudonymous space, 401 without login
++PASS P0-04 storage keys are separated per space and legacy keys are found
++PASS P0-05 encrypted backup round trip; wrong password and tampering refused
++PASS P0-05 merge preview never overwrites; re-import adds nothing; other space refused
++PASS P0-06 scores quantized to 1e-9 (same as desktop)
++PASS 3.48 details-v1 definitions (rising series)
++PASS 3.48 details-v1 flat series, short history, missing bar
++PASS 3.48 multi-confirmation is display only
++36 mobile checks passed
+diff --git a/docs/v348/pytest.txt b/docs/v348/pytest.txt
+new file mode 100644
+index 0000000..54bdf94
+--- /dev/null
++++ b/docs/v348/pytest.txt
+@@ -0,0 +1,10 @@
++........................................................................ [ 12%]
++........................................................................ [ 24%]
++........................................................................ [ 36%]
++........................................................................ [ 48%]
++........................................................................ [ 61%]
++........................................................................ [ 73%]
++........................................................................ [ 85%]
++........................................................................ [ 97%]
++.............                                                            [100%]
++589 passed in 165.60s (0:02:45)
+diff --git a/docs/v348/rollback.txt b/docs/v348/rollback.txt
+new file mode 100644
+index 0000000..90c4ef3
+--- /dev/null
++++ b/docs/v348/rollback.txt
+@@ -0,0 +1,3 @@
++舊版讀取： 3.46.0 3 3 kosto-daily-1
++行動版：3.47 使用 kosto347: 前綴；匯入 3.46 資料只複製不刪除 → 退回 3.46 時原資料仍在
++退版演練通過
+diff --git "a/docs/v348/\344\275\277\347\224\250\346\214\207\345\215\227.md" "b/docs/v348/\344\275\277\347\224\250\346\214\207\345\215\227.md"
+new file mode 100644
+index 0000000..51d7796
+--- /dev/null
++++ "b/docs/v348/\344\275\277\347\224\250\346\214\207\345\215\227.md"
+@@ -0,0 +1,32 @@
++# KOSTO 3.48 使用指南（新增的部分）
++
++安裝方式與 3.47 相同（[docs/v347/使用指南.md](../v347/使用指南.md)）。這裡只說明 3.48 新增或改變的地方。
++
++## 電腦（桌面研究版）
++
++1. 啟動後回到 KOSTO 原本的畫面（總覽）。上方導覽：總覽、開盤報、市場、選股、ETF・配置、研究與說明。
++2. **全市場的今日決策**：「選股 → 綜合評分排名」，選市場「台股」與期間。最上方「🎯 今日決策」：
++   * 有入選：最多 3 張卡片。上半是原本的技術面卡片（趨勢 K、焦點、多空力道、KD、60 日位置），
++     下半是綜合分各族、主要理由／最強反證、追價上限（明天開盤超過就不追）、停損參考（跌破月線／買進價 −7%）、60 日線與乖離。
++     「多重確認」＝放風箏策略進場條件或正式模型名單有它，而且沒有偏空線型。
++   * 沒有入選：「今天可以空手」，並列出最接近的幾檔與原因。
++   * 狀態徽章：門檻未校準、盲測未通過或樣本不足時，名單只當研究參考。
++3. **手機同步的每日決策**：「選股 → 今日選股」頁最上方切到「每日決策（手機同步）」。計分和手機一樣，
++   每張卡片多了個股風度、均線排列、多空力道、RSI、60 日位置、量比、距 20 日高、連續紅 K、價位線；首頁有母池風度。
++   只想開這一頁：設定環境變數 `KOSTO_DESK_ONLY=1` 再啟動。
++
++## 手機與離線檔
++
++1. 網址擁有者要先重新部署 `mobile/worker/index.js`，私人網址才會變成 3.48。圖示改成深藍底金色 K，舊圖示可刪掉重加。
++2. 「今日」主卡：價格紅漲綠跌、研究分、個股細節、趨勢 K 線（灰＝收盤、金＝5 日線、青＝40 日線、下方紅柱＝5 日線在 40 日線上方、綠柱＝下方）、主要理由／最強反證、追價觀察上限。
++3. 主卡下方「母池風度」：用你自選清單的等權指數算的風度與循環，**不是大盤**。
++4. 排行每列名稱下的小方塊＝該檔的個股風度顏色（紅強風、橘亂流、藍陣風、灰無風）。
++5. 點任一檔 →「個股現行細節」列出所有數字。手機只有開盤與收盤價，所以不算 KD。
++6. 「設定 → 外觀」：跟隨系統、深色、淺色。
++
++## 看細節時要記得
++
++* 細節與「多重確認」**只顯示、不進分數**；名單、門檻、驗效完全沒變。
++* 停損參考只是價位線，不是規則；研究驗效固定持有 5／20／60 個交易日。
++* 母池風度只代表你的清單；全市場的大盤風度看電腦版「綜合評分排名」頁首的今日風度。
++* 依規則機械整理，不是投資建議。
+diff --git "a/docs/v348/\346\250\241\345\236\213\350\251\225\346\236\220.md" "b/docs/v348/\346\250\241\345\236\213\350\251\225\346\236\220.md"
+new file mode 100644
+index 0000000..f882cf5
+--- /dev/null
++++ "b/docs/v348/\346\250\241\345\236\213\350\251\225\346\236\220.md"
+@@ -0,0 +1,78 @@
++# KOSTO 3.48　模型評析：ChatGPT「每日決策」與 KOSTO「綜合評分」截長補短
++
++2026-12-16 ｜ 比較對象：ChatGPT 3.45／3.46 的每日決策（`kosto/daily_model.py`、`mobile/src/engine.js`），
++與 KOSTO 3.44 的綜合評分（`kosto/composite.py`）、線型・放風箏策略（`kosto/screens.py`、`kosto/kite.py`）。
++本文在寫程式之前完成；採用哪些、怎麼驗證，另見 [`docs/v3.48_protocol.md`](../v3.48_protocol.md)。
++
++**結論：** ChatGPT 的強項在「怎麼下決定、怎麼記帳」，KOSTO 的強項在「看得多、看得細」。
++3.48 把 ChatGPT 的決策與執行紀律套到 KOSTO 綜合分上，排名引擎不動；手機與每日決策頁的計分不動，
++只把 KOSTO 的個股細節、風度與版面帶過去。兩邊目前都**仍待實證**。
++
++## 一、兩套設計並排
++
++| 面向 | ChatGPT 每日決策（3.45／3.46） | KOSTO 綜合分（3.44） |
++|---|---|---|
++| 母池 | 自選 3～80 檔（手機 3～16 檔）或資料包 | 全市場流動性合格股（約 800～1,000 檔） |
++| 因子 | 價量 3～4 族、每族 1～2 個指標；多因子再加營收、獲利、估值、籌碼、產業 | 60 多個因子分 8 族（動能、短線技術、穩健、籌碼、營收、獲利估值、國際連動、科斯托蘭尼） |
++| 權重 | 人工先驗（`priors.json`），不擬合 | 族 IC-IR 走勢前進法、與等權各半、單族 ≤ 35%、每 6 個月重估 |
++| 合格與名次 | **分開**：60 日線以上、20 日波動 ≤ 5.5%、追價上限、異常漲跌排除 | 只有流動性；名次＝入選資格 |
++| 名單 | **最多 3 檔，沒人過關就空手** | 分數 ≥ 門檻的前 15 檔 |
++| 執行假設 | **次日開盤進場；跳空 ≥ 3.5%、超過追價上限不成交、保留現金、不遞補；跌停出場列待核** | 次日開盤到 H+1 日開盤；**沒有檢查開盤漲停買不到** |
++| 成本 | 分市場（台股 68 bp 等）**另報雙倍成本** | 設定檔約 67 bp，單一成本 |
++| 門檻選法 | 開發期**保守估計（平均 − 2.6 標準誤）**最高者，另有成交率、回撤、雙倍成本條件；不通過用 65「未校準」 | 開發期 t 值最高者，平均檔數 ≥ 5 |
++| 樣本 | **不重疊批次** | 每 5 日一次、期間重疊，t 值用 √(步長/H) 粗略修正 |
++| 前瞻 | **雜湊鏈帳本、只收第一次合格封存、不回填**；等權因子版對照 | 每日記錄（同日可多版）；影子模型 W15／W16 前瞻 120 日 |
++| 市場環境 | 無 | 放風箏風度（強風／亂流／陣風／無風）與循環，只當提示 |
++| 個股細節 | 分數、30 日走勢、乖離、60 日線、追價上限 | 趨勢 K（5MA／40MA）、多空力道、KD、60 日位置、線型、法人、營收、策略進場條件 |
++| 跨端 | 手機與桌面同一套公式，24＋18 組情境一致 | 只有桌面 |
++
++## 二、ChatGPT 設計的優點（3.48 採用）
++
++1. **合格與名次分開。** 分數高但已經漲過頭（超過追價上限）、跌破 60 日線、波動過大的股票，名次照列、但不入選。
++   KOSTO 綜合分過去沒有這一層，高分股常是剛大漲的股票。
++2. **最多 3 檔，可以空手。** 名單短、空手是正常結果；「今天沒有合適候選，保留現金」本身就是決策。
++3. **成交假設保守。** 開盤跳空太大或超過追價上限就當作沒買到、保留現金、不換別檔。
++   這一點直接暴露 KOSTO 3.44 驗證的漏洞：**綜合分的歷史報酬沒有排除「開盤漲停買不到」**，會高估。
++4. **門檻用保守估計選，條件多重。** 平均超額 − 2.6 標準誤、雙倍成本、成交率 ≥ 75%、批次回撤 ≥ −20% 都要過；
++   比單看 t 值更難被運氣騙。
++5. **不重疊批次。** 每個批次彼此獨立，標準誤才算得對。
++6. **前瞻只收第一次。** 同一天重跑不覆寫、不回填，事後無法美化成績。
++
++## 三、ChatGPT 設計的限制（3.48 不照搬）
++
++1. **因子太粗。** 價量版每族只有 1～2 個指標；「反轉與型態」實際上是「近 5 日報酬取負號＋當日報酬」，名稱大於內容。
++2. **權重是人工先驗。** 沒有資料支持，也沒有和其他權重比較（只有等權對照）。
++3. **小母池的百分位很粗。** 12 檔的名次每一格就差 8 個百分點，分數會在門檻附近跳動；母池是自選的，有選擇偏誤。
++4. **每天重切一次 60%／40%。** 他們自己也寫明：重複觀察同一段保留期，有選擇偏誤。
++5. **沒有市場環境。** 空手只發生在「沒人過門檻」，不看大盤；大跌段仍可能照常入選。
++6. **個股細節少。** 看不到均線排列、風度、線型、量能，使用者很難判斷「現在」能不能動。
++7. **只看收盤價。** CSV 規格沒有最高、最低價，KD、真實區間這類指標無法正確計算（3.48 手機版因此不算 KD，改用 RSI）。
++
++## 四、KOSTO 綜合分的優點（保留）
++
++全市場、8 族 60 多個因子、走勢前進的族權重、十分組單調性、與正式模型和影子模型比較；
++加上風度、線型與放風箏進出場規則，以及完整的個股卡片（趨勢 K、多空力道、KD、60 日位置、焦點）。
++
++## 五、KOSTO 綜合分的缺點（3.48 修正）
++
++| 缺點 | 3.48 怎麼補（取自 ChatGPT） |
++|---|---|
++| 沒有排除開盤漲停或跳空過大買不到 | 決策層：跳空 ≥ +3.5% 或超過追價上限＝不成交、保留現金 |
++| 高分股常已漲過頭 | 合格濾網：60 日線、波動 5.5%、追價上限、異常漲跌 |
++| 名單最多 15 檔、每天長短不一 | 最多 3 檔，沒有就空手 |
++| 期間重疊、t 值粗略修正 | 不重疊批次、保守估計（平均 − 2.6 標準誤） |
++| 門檻只看 t 值 | 加雙倍成本、成交率、批次回撤條件 |
++| 前瞻同日可多版 | 決策紀錄只收每天第一次，帶資料雜湊 |
++| 風度只當提示 | 預先登錄「風度閘門」候選：大盤無風就空手，**驗證通過才採用** |
++
++## 六、這次不做的事
++
++* 不改正式模型（今日選股）；要換仍走影子模型 W15／W16 前瞻 120 個交易日。
++* 不改手機與每日決策頁的計分、門檻、驗效與帳本識別碼（`mobile-346`、`daily-345.r1`）：改了就要重新累積前瞻。
++  只新增**只顯示、不計分**的個股細節與「多重確認」標籤。
++* 不把 KOSTO 的 60 多個因子搬到手機：手機只有自選日線，沒有逐日財報、法人與國際資料，硬搬只會變成缺值。
++
++## 七、仍待實證
++
++本環境沒有真實全市場資料（對外連線擋住證交所與 Yahoo），所有新規則只在合成資料上檢查**程式是否照規則運作**，
++不能說明績效。真實結果要等每日研究（GitHub Actions）在真實資料上跑完，再依預先登錄的條件判定。
+diff --git a/kosto/__init__.py b/kosto/__init__.py
+index 86f0c63..9fc02a4 100644
+--- a/kosto/__init__.py
++++ b/kosto/__init__.py
+@@ -5,5 +5,5 @@ Architecture (deliberately different from Alpha Radar V22):
+   -> vectorised factor library (技術/籌碼/基本/科斯托蘭尼)  -> pool tests  -> IC-IR hierarchical weights
+   -> tranche (overlapping) backtester  -> research bundle (.npz)  -> Streamlit (seconds-level re-tuning)
+ """
+-__version__ = "3.47.0"
++__version__ = "3.48.0"
+ APP_NAME = "Kosto Lab 科斯托蘭尼量化選股實驗室"
+diff --git a/kosto/compdecide.py b/kosto/compdecide.py
+new file mode 100644
+index 0000000..fe918c9
+--- /dev/null
++++ b/kosto/compdecide.py
+@@ -0,0 +1,356 @@
++"""v3.48 綜合分決策層（docs/v3.48_protocol.md，策略識別碼 comp-decide-348）。
++
++排名引擎沿用 v3.44 綜合分（kosto/composite.py，不改）；這裡只加 ChatGPT 3.46 每日決策的紀律：
++合格與名次分開、最多 3 檔或空手、次日開盤成交檢查（跳空或超過追價上限不成交、不遞補）、
++不重疊批次、門檻用保守估計（平均超額 − 2.6 標準誤）選、雙倍成本、成交率、批次回撤、前瞻只收第一次。
++另有預先登錄的候選 G1「風度閘門」（大盤無風就空手），驗證通過才套用。
++"""
++from __future__ import annotations
++
++import hashlib
++import json
++import math
++import warnings
++
++import numpy as np
++import pandas as pd
++
++from . import composite as CP
++
++POLICY = "comp-decide-348"
++K = 3
++GAP_UP, GAP_DN = 0.035, -0.09
++EXIT_LIMIT, EXIT_PENALTY = -0.095, 0.10
++VOL_MAX, MOVE_MAX, MIN_PRICE = 0.055, 0.095, 10.0
++FALLBACK_T = 65
++LCB_Z = 2.6
++FORWARD_FROM = "2026-12-16"
++REASONS = ("流動性不足或暫停交易", "股價低於 10 元", "跌破 60 日線", "20 日波動過高", "當日漲跌過大", "超出追價上限", "資料不足")
++
++
++# ------------------------------------------------------------------ 價位與合格（全部只用訊號日收盤以前的資料）
++def levels(B) -> dict:
++    """[訊號日, 股]：還原價指數、20／60 日線、20 日波動、當日報酬、追價上限（指數尺度）。"""
++    R = np.asarray(B.a["R"], float)
++    ok = np.isfinite(R)
++    I = np.cumprod(1 + np.where(ok, R, 0.0), axis=0)
++    with warnings.catch_warnings():
++        warnings.simplefilter("ignore", RuntimeWarning)
++        Iv = pd.DataFrame(np.where(ok, I, np.nan))
++        ma20 = Iv.rolling(20, min_periods=18).mean().to_numpy()
++        ma60 = Iv.rolling(60, min_periods=55).mean().to_numpy()
++        vol = pd.DataFrame(np.where(ok, R, np.nan)).rolling(20, min_periods=18).std().to_numpy()
++    sp = np.asarray(B.sig_pos, int)
++    cap = np.clip(2.5 * vol, 0.035, 0.095)
++    ceil_ = np.minimum(ma20 * (1 + cap), I * 1.035)
++    return {"I": I[sp], "ma20": ma20[sp], "ma60": ma60[sp], "vol": vol[sp], "ret": np.where(ok, R, np.nan)[sp],
++            "ceil": ceil_[sp]}
++
++
++def screen(B, L: dict, el: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
++    """合格矩陣與第一個排除原因（0＝合格；1..7＝REASONS 的順序）。"""
++    close = np.asarray(B.a["CLOSE"], float) if "CLOSE" in B.a else np.full(L["I"].shape, np.inf)
++    why = np.zeros(L["I"].shape, np.int8)
++    tests = [~el,
++             ~(np.nan_to_num(close, nan=0) >= MIN_PRICE),
++             ~(L["I"] >= L["ma60"]),
++             ~(L["vol"] <= VOL_MAX),
++             ~(np.abs(L["ret"]) < MOVE_MAX),
++             ~(L["I"] <= L["ceil"] + 1e-12)]
++    for k, bad in enumerate(tests, start=1):
++        why = np.where((why == 0) & bad, k, why)
++    missing = ~np.isfinite(L["ma60"]) | ~np.isfinite(L["vol"]) | ~np.isfinite(L["ceil"])
++    why = np.where((why == 0) & missing, 7, why)
++    return why == 0, why
++
++
++def pick(score_row: np.ndarray, safe_row: np.ndarray, T: float, tickers, k: int = K) -> list:
++    idx = np.flatnonzero(safe_row & np.isfinite(score_row) & (score_row >= T - 1e-12))
++    order = sorted(idx, key=lambda j: (-float(score_row[j]), str(tickers[j])))
++    return [int(j) for j in order[:k]]
++
++
++# ------------------------------------------------------------------ 執行：次日開盤進場、H＋1 日開盤出場
++def _open_gap(R: np.ndarray, OC: np.ndarray, d: int) -> np.ndarray:
++    if d >= R.shape[0]:
++        return np.full(R.shape[1], np.nan)
++    with np.errstate(invalid="ignore", divide="ignore"):
++        return (1 + R[d]) / (1 + OC[d]) - 1
++
++
++def batch(B, i: int, H: int, picks: list, el_row: np.ndarray, fwd: np.ndarray, ceil_ratio: np.ndarray, cost: float) -> dict | None:
++    """一個訊號日的結果。ceil_ratio[j]＝追價上限 ÷ 訊號日收盤（同一尺度）。沒到期回 None；沒有名單＝空手。"""
++    R, OC = np.asarray(B.a["R"], float), np.asarray(B.a["OC"], float)
++    t = int(B.sig_pos[i])
++    base = el_row & np.isfinite(fwd[i])
++    if t + H + 1 >= R.shape[0] or base.sum() < 3:
++        return None
++    if not picks:
++        return {"empty": True}
++    g_in, g_out = _open_gap(R, OC, t + 1), _open_gap(R, OC, t + H + 1)
++    legs, fills = [], 0
++    for j in picks:
++        gap = g_in[j]
++        ok = bool(np.isfinite(gap) and GAP_DN < gap < GAP_UP - 1e-12 and (1 + gap) <= ceil_ratio[j] + 1e-9 and np.isfinite(fwd[i, j]))
++        if ok:
++            gross = float(fwd[i, j])
++            if np.isfinite(g_out[j]) and g_out[j] <= EXIT_LIMIT:            # 出場日開盤跌停：保守假設再多虧 10%
++                gross = (1 + gross) * (1 - EXIT_PENALTY) - 1
++            legs.append(gross - cost)
++            fills += 1
++        else:
++            legs.append(0.0)                                              # 沒買到：保留現金，不遞補
++    net = float(np.mean(legs))
++    bench = float(np.mean(fwd[i, base]))
++    rate = fills / len(picks)
++    return {"empty": False, "net": net, "bench": bench, "diff": net - bench, "stress": net - rate * cost - bench,
++            "fills": fills, "legs": len(picks)}
++
++
++def summarize(rows: list) -> dict:
++    v = [x for x in rows if x is not None and not x["empty"]]
++    out = {"n": len(v), "empty": sum(1 for x in rows if x is not None and x["empty"]), "unknown": sum(1 for x in rows if x is None)}
++    if not v:
++        return {**out, "mean": None, "net": None, "stress": None, "lower": None, "maxdd": None, "fill": None, "win": None}
++    d = np.array([x["diff"] for x in v])
++    net = np.array([x["net"] for x in v])
++    nav = np.cumprod(np.r_[1.0, 1 + net])
++    se = d.std(ddof=1) / math.sqrt(len(d)) if len(d) > 1 else float("nan")
++    return {**out, "mean": float(d.mean()), "net": float(net.mean()), "win": float((d > 0).mean()),
++            "stress": float(np.mean([x["stress"] for x in v])),
++            "lower": float(d.mean() - LCB_Z * se) if len(d) > 1 else None,
++            "maxdd": float(np.min(nav / np.maximum.accumulate(nav) - 1)),
++            "fill": float(sum(x["fills"] for x in v) / sum(x["legs"] for x in v))}
++
++
++def passed(st: dict, min_n: int) -> bool:
++    return bool(st["n"] >= min_n and st["net"] is not None and st["net"] > 0 and st["lower"] is not None and st["lower"] > 0
++                and st["stress"] > 0 and st["maxdd"] >= -0.20 and st["fill"] >= 0.75)
++
++
++# ------------------------------------------------------------------ 風度（大盤指數）
++def market_wind(B) -> list:
++    """每個訊號日的大盤風度（MKT_DAILY 的 index；沒有就空字串）。"""
++    from .kite import wind_frame
++    if "MKT_DAILY" not in B.a:
++        return [""] * len(B.sig_pos)
++    x = np.asarray(B.a["MKT_DAILY"], float)
++    if x.ndim != 2 or x.shape[1] < 4:
++        return [""] * len(B.sig_pos)
++    idx = pd.Series(x[:, -4], index=pd.RangeIndex(x.shape[0])).where(lambda s: s > 0)   # 欄位：…、index、drawdown、turnover_ratio、breadth
++    wf = wind_frame(idx)
++    w = wf["wind"].reindex(pd.RangeIndex(x.shape[0])).fillna("").astype(str).to_numpy()
++    return [str(w[p]) if p < len(w) else "" for p in np.asarray(B.sig_pos, int)]
++
++
++# ------------------------------------------------------------------ 主流程
++def _scores(B, h: str, H: int, cal, el):
++    """重用 v3.44 的計分：同一程序內 composite.run 算過就直接拿，沒有就跑一次 composite 的同一段程式（結果完全相同）。"""
++    hit = CP.LAST.get(h)
++    if not (hit and hit.get("key") == CP.bundle_key(B)):
++        CP._one(B, h, H, cal, el, None)
++        hit = CP.LAST[h]
++    return hit
++
++
++def schedule_rows(cal, H: int) -> tuple[np.ndarray, np.ndarray]:
++    stride = max(1, int(round(H / max(cal.step, 1))))
++    rows = np.arange(cal.first_oos, cal.S, stride)
++    cut = cal.sp[cal.holdout] if cal.holdout < cal.S else cal.sp[-1] + 1
++    dev = rows[(rows < cal.holdout) & (cal.sp[rows] + H + 1 <= cut)]
++    hold = rows[(rows >= cal.holdout) & (cal.sp[rows] + H + 1 <= cal.sp[-1])]
++    return dev, hold
++
++
++def evaluate(B, S: np.ndarray, safe: np.ndarray, el: np.ndarray, fwd: np.ndarray, ceil_ratio: np.ndarray, rows, T: float, H: int,
++             cost: float, gate: list | None = None, legacy: bool = False) -> dict:
++    out = []
++    for i in rows:
++        if legacy:                                       # v3.44 規則：≥ 門檻前 15 檔、沒有合格濾網、不檢查成交
++            idx = np.flatnonzero(el[i] & np.isfinite(S[i]) & (S[i] >= T - 1e-12))
++            sel = idx[np.argsort(-S[i, idx], kind="stable")[:15]]
++            base = el[i] & np.isfinite(fwd[i])
++            if int(B.sig_pos[i]) + H + 1 >= np.asarray(B.a["R"]).shape[0] or base.sum() < 3:
++                out.append(None)
++            elif not len(sel):
++                out.append({"empty": True})
++            else:
++                net = float(np.nanmean(fwd[i, sel])) - cost
++                b = float(np.mean(fwd[i, base]))
++                out.append({"empty": False, "net": net, "bench": b, "diff": net - b, "stress": net - cost - b, "fills": len(sel), "legs": len(sel)})
++            continue
++        p = [] if (gate is not None and gate[i] == "無風") else pick(S[i], safe[i], T, B.tickers)
++        out.append(batch(B, int(i), H, p, el[i], fwd, ceil_ratio[i], cost))
++    return summarize(out)
++
++
++def run(B, comp: dict | None = None, horizons=CP.HZ, log=None) -> dict:
++    """三個期間的決策層：門檻、盲測、對照、G1 候選、今日決策。"""
++    out = {"policy": POLICY, "protocol": "docs/v3.48_protocol.md", "forward_from": FORWARD_FROM, "k": K}
++    need = ("U", "FWD", "R", "OC")
++    if any(k not in B.a for k in need):
++        out["error"] = "資料包缺少計算決策層需要的欄位（" + "、".join(k for k in need if k not in B.a) + "）"
++        return out
++    cal = CP.Calendar(B)
++    el = CP.eligible(B)
++    L = levels(B)
++    safe, why = screen(B, L, el)
++    with np.errstate(invalid="ignore", divide="ignore"):
++        ceil_ratio = L["ceil"] / L["I"]
++    cs = (B.meta.get("config") or {}).get("costs") or {}
++    cost = 2 * (cs.get("fee", .001425) * cs.get("fee_discount", .6) + cs.get("slippage", .001)) + cs.get("tax", .003)
++    hd = B.meta.get("horizon_days") or {"short": 5, "mid": 20, "long": 60}
++    wind = market_wind(B)
++    out["wind"] = wind[-1] if wind else ""
++    for h in horizons:
++        try:
++            out[h] = _one(B, h, int(hd[h]), cal, el, safe, why, L, ceil_ratio, cost, wind)
++            if log:
++                o = out[h]
++                log(f"綜合分決策層 {CP.HZ_ZH[h]}：門檻 {o['T']}{'' if o['calibrated'] else '（未校準）'}、"
++                    f"盲測 {o['hold']['n']} 批、{'通過' if o['pass'] else '未通過'}；今日 {len(o['today']['picks'])} 檔"
++                    f"{'（空手）' if not o['today']['picks'] else ''}；G1 {'採用' if o['g1']['adopted'] else '不採用'}")
++        except Exception as e:  # noqa: BLE001
++            out[h] = {"error": f"{type(e).__name__}: {e}"}
++            if log:
++                log(f"綜合分決策層 {h} 略過：{e}")
++    return out
++
++
++def _one(B, h, H, cal, el, safe, why, L, ceil_ratio, cost, wind) -> dict:
++    sc = _scores(B, h, H, cal, el)
++    mode = sc["mode"]
++    S = np.round(sc[mode]["S"], 9)
++    E = np.round(sc["C2"]["S"], 9)
++    fwd = np.asarray(B.a["FWD"][CP.HKEY[h]], float)
++    dev, hold = schedule_rows(cal, H)
++    table = []
++    for T in CP.THRESHOLDS:
++        st = evaluate(B, S, safe, el, fwd, ceil_ratio, dev, T, H, cost)
++        table.append({"T": T, **st, "ok": passed(st, 8)})
++    ok = [r for r in table if r["ok"]]
++    calibrated = bool(ok)
++    T = max(ok, key=lambda r: (r["lower"], r["n"]))["T"] if ok else FALLBACK_T
++    blind = evaluate(B, S, safe, el, fwd, ceil_ratio, hold, T, H, cost)
++    hold_pass = bool(calibrated and passed(blind, 12))
++    eq = evaluate(B, E, safe, el, fwd, ceil_ratio, hold, T, H, cost)
++    legacy = evaluate(B, S, safe, el, fwd, ceil_ratio, hold, T, H, cost, legacy=True)
++    # G1 風度閘門（預先登錄的採用條件；只有在有大盤資料時才判定）
++    has_wind = any(w for w in wind)
++    g_dev = evaluate(B, S, safe, el, fwd, ceil_ratio, dev, T, H, cost, gate=wind)
++    g_hold = evaluate(B, S, safe, el, fwd, ceil_ratio, hold, T, H, cost, gate=wind)
++    base_dev = next(r for r in table if r["T"] == T)
++    adopted = bool(has_wind and g_dev["lower"] is not None and base_dev["lower"] is not None and g_dev["lower"] > base_dev["lower"]
++                   and g_hold["mean"] is not None and blind["mean"] is not None and g_hold["mean"] > blind["mean"] and g_hold["n"] >= 12)
++    g1 = {"has_wind": has_wind, "adopted": adopted, "dev": g_dev, "hold": g_hold, "wind_now": wind[-1] if wind else ""}
++    # 今日決策
++    i = cal.S - 1
++    picks = pick(S[i], safe[i], T, B.tickers)
++    gate_now = bool(adopted and wind and wind[-1] == "無風")
++    final = [] if gate_now else picks
++    today = {"date": str(cal.dates[i].date()), "picks": [B.tickers[j] for j in final], "raw_picks": [B.tickers[j] for j in picks],
++             "gated": gate_now, "rows": _rows(B, sc, S[i], safe[i], why[i], L, i, T, final, mode, h)}
++    digest = hashlib.sha256(json.dumps({"date": today["date"], "h": h, "T": T, "scores": np.nan_to_num(S[i], nan=-1).round(9).tolist(),
++                                        "safe": safe[i].astype(int).tolist()}, separators=(",", ":")).encode()).hexdigest()
++    today["digest"] = digest
++    return {"H": H, "mode": mode, "T": int(T), "calibrated": calibrated, "table": table, "hold": blind, "pass": hold_pass,
++            "eq": eq, "legacy": legacy, "g1": g1, "today": today, "dev_n": int(len(dev)), "hold_n": int(len(hold)),
++            "dev_from": str(cal.dates[cal.first_oos].date()) if cal.first_oos < cal.S else "",
++            "hold_from": str(cal.dates[cal.holdout].date()) if cal.holdout < cal.S else "",
++            "long_note": "樣本不足，仍待實證" if blind["n"] < 12 else ""}
++
++
++def _rows(B, sc, s_now, safe_now, why_now, L, i, T, final, mode, h, top: int = 30) -> list:
++    """今日分數前 30 名＋入選者：分數、合格與原因、價位（換成原始價）、主要理由／最強反證。"""
++    fams = sc["fams"]
++    P = sc["P_last"]
++    w = sc[mode]["W"][-1]
++    close = np.asarray(B.a["CLOSE"], float)[i] if "CLOSE" in B.a else np.full(len(B.tickers), np.nan)
++    names = B.meta.get("names") or [""] * len(B.tickers)
++    order = [j for j in np.argsort(-np.nan_to_num(s_now, nan=-1), kind="stable") if np.isfinite(s_now[j])][:top]
++    for j in final:
++        if j not in order:
++            order.append(j)
++    rank = {j: k + 1 for k, j in enumerate([j for j in np.argsort(-np.nan_to_num(s_now, nan=-1), kind="stable") if np.isfinite(s_now[j])])}
++    out = []
++    for j in order:
++        tk = B.tickers[j]
++        with np.errstate(invalid="ignore", divide="ignore"):
++            ratio = close[j] / L["I"][i, j] if np.isfinite(close[j]) and L["I"][i, j] > 0 else np.nan
++        contrib = {f: (float(P[j, k]) - 0.5) * float(w[k]) * 100 for k, f in enumerate(fams) if np.isfinite(P[j, k])}
++        pro = max(contrib.items(), key=lambda kv: kv[1]) if contrib else None
++        con = min(contrib.items(), key=lambda kv: kv[1]) if contrib else None
++        if j in final:
++            state = "入選"
++        elif not safe_now[j]:
++            state = REASONS[int(why_now[j]) - 1]
++        elif s_now[j] < T:
++            state = "低於門檻"
++        else:
++            state = "合格但非前三"
++        f = lambda x: float(x) if np.isfinite(x) else None  # noqa: E731
++        out.append({"ticker": tk, "name": names[j] if j < len(names) else "", "score": f(s_now[j]), "rank": rank.get(j),
++                    "state": state, "pick": j in final, "price": f(close[j]),
++                    "ma20": f(L["ma20"][i, j] * ratio), "ma60": f(L["ma60"][i, j] * ratio), "ceiling": f(L["ceil"][i, j] * ratio),
++                    "vol": f(L["vol"][i, j]), "ret": f(L["ret"][i, j]),
++                    "bias20": f(L["I"][i, j] / L["ma20"][i, j] - 1) if np.isfinite(L["ma20"][i, j]) and L["ma20"][i, j] > 0 else None,
++                    "stop_ma20": f(L["ma20"][i, j] * ratio), "stop_7": f(close[j] * 0.93),
++                    "fam": {f_: round(float(P[j, k]) * 100, 1) for k, f_ in enumerate(fams) if np.isfinite(P[j, k])},
++                    "pro": [CP.FAM_ZH.get(pro[0], pro[0]), round(pro[1], 1)] if pro and pro[1] > 0 else None,
++                    "con": [CP.FAM_ZH.get(con[0], con[0]), round(con[1], 1)] if con and con[1] < 0 else None})
++    return out
++
++
++# ------------------------------------------------------------------ 前瞻紀錄：同一天、同一期間只收第一次
++def log_decisions(prev: list | None, dec: dict, keep: int = 1200) -> list:
++    log = list(prev or [])
++    seen = {(x.get("date"), x.get("h")) for x in log}
++    for h in CP.HZ:
++        o = dec.get(h) or {}
++        t = o.get("today")
++        if not t or (t["date"], h) in seen or t["date"] < FORWARD_FROM:
++            continue
++        ref = {r["ticker"]: [r["price"], r["ceiling"]] for r in t["rows"] if r["pick"]}
++        log.append({"date": t["date"], "h": h, "H": o["H"], "policy": POLICY, "T": o["T"], "calibrated": o["calibrated"],
++                    "validated": o["pass"], "picks": t["picks"], "ref": ref, "gated": t["gated"], "digest": t["digest"]})
++        seen.add((t["date"], h))
++    return log[-keep:]
++
++
++def settle_log(B, log: list) -> dict:
++    """到期的前瞻紀錄用同一套執行規則結算；每個期間只取不重疊的紀錄。"""
++    if not log or any(k not in B.a for k in ("FWD", "R", "OC")):
++        return {}
++    cs = (B.meta.get("config") or {}).get("costs") or {}
++    cost = 2 * (cs.get("fee", .001425) * cs.get("fee_discount", .6) + cs.get("slippage", .001)) + cs.get("tax", .003)
++    pos = {str(d.date()): k for k, d in enumerate(pd.DatetimeIndex(B.sig_dates))}
++    tix = {t: j for j, t in enumerate(B.tickers)}
++    el = CP.eligible(B)
++    out = {}
++    for h in CP.HZ:
++        recs = sorted([x for x in log if x.get("h") == h and x.get("policy") == POLICY], key=lambda x: x["date"])
++        rows, last = [], -10**9
++        for x in recs:
++            i = pos.get(x["date"])
++            if i is None:
++                continue
++            t = int(B.sig_pos[i])
++            if t < last + int(x["H"]):                     # 與 schedule_rows 相同：下一批的訊號日至少隔 H 個交易日
++                continue
++            fwd = np.asarray(B.a["FWD"][CP.HKEY[h]], float)
++            cr = np.full(len(B.tickers), np.inf)
++            js = []
++            for tk in x["picks"]:
++                if tk in tix:
++                    j = tix[tk]
++                    js.append(j)
++                    p, c = (x.get("ref") or {}).get(tk, [None, None])
++                    cr[j] = (c / p) if p and c else np.inf
++            r = batch(B, i, int(x["H"]), js, el[i], fwd, cr, cost)
++            if r is None:
++                continue
++            rows.append(r)
++            last = t
++        st = summarize(rows)
++        out[h] = {**st, "records": len(recs), "pass": passed(st, 12)}
++    return out
+diff --git a/kosto/composite.py b/kosto/composite.py
+index e29c9f1..2cdfecf 100644
+--- a/kosto/composite.py
++++ b/kosto/composite.py
+@@ -137,6 +137,11 @@ def _spearman_rows(X: np.ndarray, Y: np.ndarray, mask: np.ndarray, min_n: int =
+ 
+ 
+ _IC: dict = {}
++LAST: dict = {}          # v3.48：同一程序內最後一次計分（給決策層 kosto/compdecide.py 重用；不進輸出、不改結果）
++
++
++def bundle_key(B) -> tuple:
++    return (id(B), len(B.sig_pos), len(B.tickers), str(pd.DatetimeIndex(B.sig_dates)[-1]), str((B.meta or {}).get("built", "")))
+ 
+ 
+ def family_ic(B, h: str, P: np.ndarray, el: np.ndarray) -> np.ndarray:
+@@ -316,6 +321,8 @@ def _one(B, h: str, H: int, cal: Calendar, el: np.ndarray, tranches) -> dict:
+                       "ic_hold": float(finite_mean(sic[hold])) if len(hold) else np.nan}
+     mode = "C1" if (np.nan_to_num(cand["C1"]["ic_dev"], nan=-9) >= np.nan_to_num(cand["C2"]["ic_dev"], nan=-9)) else "C2"
+     S_ = cand[mode]["S"]
++    LAST[h] = {"key": bundle_key(B), "mode": mode, "fams": fams, "P_last": P[-1],
++               **{m: {"S": cand[m]["S"], "W": cand[m]["W"], "ic_dev": cand[m]["ic_dev"]} for m in cand}}
+     tab, best = [], None
+     for T in THRESHOLDS:
+         ex, n = threshold_series(S_, fwd, el, T)
+diff --git a/kosto/daily_model.py b/kosto/daily_model.py
+index 08e4eb3..379b0c6 100644
+--- a/kosto/daily_model.py
++++ b/kosto/daily_model.py
+@@ -6,6 +6,7 @@ import math,json,hashlib
+ import numpy as np
+ import pandas as pd
+ from .sessions import clock, trading, CLOSED
++from . import details
+ from . import __version__
+ 
+ ROOT=Path(__file__).resolve().parents[1]
+@@ -243,7 +244,9 @@ def run(f,h,mode="auto",bp=None,now=None):
+         if last("score") is None:reasons.append("暫無有效分數")
+         elif score[sym]<t:reasons.append("低於研究門檻")
+         elif not reasons and sym not in merits:reasons.append("合格但非前三")
++        det=details.from_feed(f,sym)                       # 3.48 details-v1：只顯示、不進分數
+         rows.append(dict(ticker=sym,**f.info[sym],rank=int(ranking[sym]) if pd.notna(ranking[sym]) else None,
++            detail=det,confirm=details.confirm(det) if sym in merits else None,
+             score=last("score"),coverage=last("coverage"),price=p,vol=last("vol"),adv=last("adv"),change=last("ret"),
+             bias=last("bias"),ceiling=last("ceiling"),ma60=last("ma60"),
+             driver=max(positives,key=contrib.get) if positives else "缺乏強項",
+@@ -263,6 +266,6 @@ def run(f,h,mode="auto",bp=None,now=None):
+     out=dict(**policy,key=key,asof=asof,history=hist,expected=c["asof"],demo=f.demo,failures=f.failed,
+              origin_at=f.stamp,bench="當日可評分母池等權（未扣成本）",rows=rows,blocked=tags,leaders=merits,
+              equal=slate(x,-1,t,True),pool=ids,score_count=len(ids),threshold=t,
+-             data_hash=getattr(f,"data_hash",""),events_hash=getattr(f,"events_hash",""))
++             data_hash=getattr(f,"data_hash",""),events_hash=getattr(f,"events_hash",""),wind=details.pool_wind(f.c))
+     out["snapshot_id"]=digest({k:v for k,v in out.items() if k!="origin_at"})[:24]
+     return out
+diff --git a/kosto/desk.py b/kosto/desk.py
+index fa4ccf5..c08157d 100644
+--- a/kosto/desk.py
++++ b/kosto/desk.py
+@@ -19,6 +19,9 @@ def num(n,k=1):return "—" if n is None or not math.isfinite(n) else f"{n:,.{k}
+ def pct(n):return "—" if n is None or not math.isfinite(n) else f"{n:+.2%}"
+ def chip(t,c=""):return f'<span class="chip {c}">{esc(t)}</span>'
+ def markup(t):st.html(t)
++def rich(t):
++    """含 SVG 的卡片：st.html 會濾掉 SVG，改用 st.markdown（先壓成一行，避免被當成 Markdown 程式碼區塊）。"""
++    st.markdown(" ".join(t.split()),unsafe_allow_html=True)
+ def title(t,n=""):markup(f'<div class="sect"><span>{esc(t)}</span><small>{esc(n)}</small></div>')
+ def line(a,b):return f'<div class="kv"><span>{esc(a)}</span><b>{esc(b)}</b></div>'
+ def info(t):markup(f'<div class="note">{esc(t)}</div>')
+@@ -26,70 +29,65 @@ def spark(p):
+     v=[x for x in p if x is not None]
+     if len(v)<2:return ""
+     a=min(v);r=max(v)-a or 1
+-    color="#77ddc5" if v[-1]>=v[0] else "#f0af73"
+-    bars=[]
+-    for y in p:
+-        height=6+31*(y-a)/r if y is not None else 0
+-        bars.append(f'<span style="height:{height:.1f}px;background:{color};border-radius:2px;flex:1"></span>')
+-    return '<div class="spark" role="img" aria-label="近三十日還原收盤走勢">'+''.join(bars)+'</div>'
++    color=UP if v[-1]>=v[0] else DOWN
++    n=len(p);pts=[]
++    for k,y in enumerate(p):
++        if y is not None:pts.append(f"{100*k/(n-1):.2f},{40-36*(y-a)/r:.2f}")
++    base=40-36*(v[0]-a)/r
++    return ('<svg class="spark" viewBox="0 0 100 42" preserveAspectRatio="none" role="img" aria-label="近三十日還原收盤走勢">'
++            f'<line x1="0" x2="100" y1="{base:.2f}" y2="{base:.2f}" stroke="var(--muted)" stroke-dasharray="2 2" stroke-width=".6" vector-effect="non-scaling-stroke"/>'
++            f'<polyline points="{" ".join(pts)}" fill="none" stroke="{color}" stroke-width="1.8" vector-effect="non-scaling-stroke"/></svg>')
+ 
+-def css():
++UP,DOWN="#f0464b","#16a35f"
++WIND={"強風":"#d9363e","亂流":"#e9a23b","陣風":"#4e9cf5","無風":"#64748b"}
++def updown(x):return "var(--muted)" if x is None or not math.isfinite(x) or x==0 else UP if x>0 else DOWN
++
++def css(standalone=True):
++    """3.48：改用 KOSTO 原本的主題（kosto/ui.py 的變數；深色海軍藍＋金色字標、紅漲綠跌）。嵌在 KOSTO 導覽裡時不改整頁背景。"""
++    from . import ui
++    if standalone:
++        st.html(ui.css(True))
+     st.html("""<style>
+-    .stApp,[data-testid="stHeader"]{background:#0a141e!important;color:#e8f0f3}
+-    [data-testid="stHeader"]{height:0!important;display:none}
+-    .block-container{padding:1.15rem 1.4rem 4rem!important;max-width:1120px}
+-    [data-testid="stVerticalBlock"]{gap:.65rem}
+-    button, input, [data-testid=stSelectbox] *{font-variant-numeric:tabular-nums}
+-    [data-testid="stSegmentedControl"] [role="radiogroup"],[data-testid="stButtonGroup"]>div{display:flex;flex-wrap:nowrap;width:100%}
+-    [data-testid="stBaseButton-segmented_control"],[data-testid="stBaseButton-segmented_controlActive"]{flex:1 1 auto;min-height:43px;padding:4px 9px;white-space:nowrap}
+-    .stButton button,.stDownloadButton button{min-height:42px;border-radius:12px}
+-    [data-testid=stExpander],[data-testid=stVerticalBlockBorderWrapper]{border-color:#283e4c!important;border-radius:15px}
+     .mast,.sect,.kv,.flexrow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+-    .mast{color:#f4f9ff;font-size:20px;letter-spacing:.7px;font-weight:750}
+-    .stButton button[kind="primary"],.stFormSubmitButton button[kind="primary"]{background:#77ddc5;color:#062a31;font-weight:700;border:1px solid #77ddc5}
+-    .mast i{font-style:normal;color:#99edce;margin-left:4px;font-size:14px;letter-spacing:2px}
+-    .mast small,.sect small,.sub,.kv span,.dim{color:#a7bcc9;font-size:13px;font-weight:450;letter-spacing:0;line-height:1.5}
+-    .sect{font-size:19px;font-weight:750;margin:10px 0 0}
+-    .hero,.box,.tile,.note{border-radius:18px;line-height:1.6;border:1px solid #234050;padding:17px 20px;background:#111f2c;overflow-wrap:anywhere}
+-    .hero{background:radial-gradient(ellipse at 100% 0%,#1f5360 0%,transparent 65%),linear-gradient(120deg,#123337,#122634);padding:22px 25px;border:1px solid #2b5459}
+-    .hero h2{font-size:clamp(23px,3vw,31px);font-weight:750;color:#f5fcfc;line-height:1.32;margin:0!important;padding:10px 0 6px!important}
+-    .hero p{font-size:15px;margin:3px 0;color:#d6e5e7}.hero .sub{color:#b6d9d7}
+-    .chip{display:inline-block;font-size:12.5px;color:#8ce8d6;background:#123e3b;border:1px solid #255850;padding:3px 9px;border-radius:8px;font-weight:600}
+-    .chip.warm{background:#3d3023;color:#ffd093;border-color:#695036}.chip.gray{background:#243440;color:#c3d4df;border-color:#314655}
+-    .tile{padding:15px 17px}.tile .name{font-size:18px;font-weight:700;color:#f4f9fa;line-height:1.4}
+-    .tile .point{font-size:29px;line-height:1.1;font-weight:700;color:#f3f9fc;font-variant-numeric:tabular-nums}
+-    .tile .why{font-size:14px;margin:9px 0 0;color:#b9d0d8}
+-    .spark{width:123px;max-width:33%;height:43px;display:flex;align-items:flex-end;gap:1px;border-bottom:1px solid #394f62;padding-bottom:3px}
+-    .kv{padding:9px 1px;font-size:14px;border-bottom:1px solid #24394b}
+-    .kv b{text-align:right;font-variant-numeric:tabular-nums;font-weight:580}
+-    .kv:last-child{border:none}.note{font-size:14px;padding:10px 14px;background:#222627;color:#ffdaa1;border-color:#574634}
+-    .bars{display:grid;grid-template-columns:102px 1fr 64px;align-items:center;gap:10px;padding:8px 0;font-size:14px}
+-    .bar{position:relative;background:#243744;border-radius:5px;height:11px}
++    .mast{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:10px 16px;margin-bottom:6px}
++    .mast .brand{font-weight:800;font-size:19px;color:var(--accent);letter-spacing:4px}.mast .brand i{font-style:normal;color:var(--muted);letter-spacing:1px;font-size:13px;margin-left:8px;font-weight:500}
++    .mast small,.sect small,.sub,.kv span,.dim{color:var(--muted);font-size:12.5px;font-weight:450;line-height:1.5}
++    .sect{margin:14px 0 2px;justify-content:flex-start}.sect span{font-size:17px;font-weight:700;color:var(--strong);padding-left:10px;border-left:3px solid var(--accent);line-height:1.15}
++    .hero{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;padding:14px 18px;line-height:1.6}
++    .hero h2{font-size:clamp(21px,2.6vw,27px);font-weight:800;color:var(--strong);margin:0!important;padding:6px 0 4px!important}
++    .hero p{font-size:14.5px;margin:2px 0;color:var(--text)}.hero .sub{color:var(--muted)}
++    .box{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 16px;box-shadow:var(--shadow)}
++    .note{border-radius:10px;padding:9px 14px;font-size:13.5px;background:var(--ybg);color:var(--ytx);border:1px solid var(--yline)}
++    .chip{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;color:var(--gtx);background:var(--gbg);border:1px solid var(--gline);white-space:nowrap}
++    .chip.warm{color:var(--ytx);background:var(--ybg);border-color:var(--yline)}.chip.gray{color:var(--tagtx);background:var(--tagbg);border-color:var(--tagline)}
++    .chip.up{color:#f0464b;background:color-mix(in srgb,#f0464b 12%,transparent);border-color:color-mix(in srgb,#f0464b 45%,transparent)}
++    .chip.dn{color:#16a35f;background:color-mix(in srgb,#16a35f 12%,transparent);border-color:color-mix(in srgb,#16a35f 45%,transparent)}
++    .chip.solid{color:#fff;border:0}
++    .kv{padding:7px 0;font-size:13.5px;border-bottom:1px dashed var(--line)}.kv:last-child{border:none}
++    .kv b{text-align:right;font-variant-numeric:tabular-nums;font-weight:600;color:var(--strong)}
++    .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
++    .kpis>div{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px}
++    .kpis b{font-size:22px;display:block;font-weight:700;color:var(--strong);font-variant-numeric:tabular-nums}.kpis small{font-size:12px;color:var(--muted)}
++    .tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:11px 13px;box-shadow:var(--shadow);line-height:1.45}
++    .tile.pick{border-color:color-mix(in srgb,var(--accent) 60%,var(--line))}
++    .tile .top{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}
++    .tile .name{font-size:15.5px;font-weight:700;color:var(--strong)}.tile .code{color:var(--accent);font-weight:600;font-variant-numeric:tabular-nums;margin-left:6px}
++    .tile .px{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1;margin-top:4px}
++    .tile .chg{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
++    .tile .point{font-size:24px;font-weight:800;color:var(--accent);text-align:right;line-height:1.05}.tile .point small{display:block;font-size:11.5px;color:var(--muted);font-weight:500}
++    .tile .tags{display:flex;flex-wrap:wrap;gap:5px;margin:7px 0 3px}
++    .tile .why{font-size:12.5px;color:var(--text);margin-top:6px}
++    .dgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 10px;margin-top:7px;font-size:12px;color:var(--muted)}
++    .dgrid b{display:block;font-size:14px;color:var(--strong);font-variant-numeric:tabular-nums}
++    .levels{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:7px;font-size:12px;color:var(--muted)}.levels b{color:var(--strong);font-variant-numeric:tabular-nums}
++    .spark{width:100%;height:46px;margin-top:6px}
++    .wstrip{display:flex;flex-wrap:wrap;gap:14px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px}
++    .wstrip i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:2px}
++    .bars{display:grid;grid-template-columns:102px 1fr 64px;align-items:center;gap:10px;padding:6px 0;font-size:13.5px}
++    .bar{position:relative;background:var(--track);border-radius:5px;height:11px}
+     .bar>span{position:absolute;height:11px;border-radius:3px}
+-    .bar:after{content:"";position:absolute;top:-3px;left:50%;width:1px;background:#cdebf1;height:17px}
+-    .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+-    .kpis>div{background:#122230;border-radius:13px;padding:12px 16px;border:1px solid #213a4b}
+-    .kpis b{font-size:22px;display:block;font-weight:700}.kpis small{font-size:13px;color:#afc6cf}
+-    @media(max-width:640px){
+-    .block-container{padding:.65rem .75rem 4rem!important}.mast{font-size:18px}.mast small{font-size:11px}
+-    [data-testid="stVerticalBlock"]{gap:.48rem}.hero{padding:15px}.hero h2{font-size:22px}
+-    .kpis>div{padding:9px 8px}.kpis b{font-size:17px}.kpis small{font-size:12px}
+-    .box,.tile{padding:13px}.tile .name{font-size:16px}.tile .point{font-size:24px}
+-    [data-testid=stHorizontalBlock]{gap:.5rem}.sect{font-size:17px}.sect small{font-size:12px}
+-    [data-testid="stBaseButton-segmented_control"],[data-testid="stBaseButton-segmented_controlActive"]{padding:2px 6px!important;min-width:0}
+-    [data-testid="stButtonGroup"] button p{font-size:14px}
+-    }
+-    :root{color-scheme:dark}
+-    .mast{padding:4px 0 8px}.mast span{display:flex;align-items:center;gap:6px}
+-    .mast .mark{background:#89edd3;color:#0b2d2d;width:29px;height:29px;border-radius:9px;font-size:18px;justify-content:center;line-height:1}
+-    .mast small{font-size:12px}.hero{box-shadow:0 14px 28px #0410163d;background:radial-gradient(ellipse at 96% 12%,#24616a 0%,transparent 58%),linear-gradient(110deg,#13383b,#112939)}
+-    .hero h2{letter-spacing:.02em}.hero .sub{font-size:14px}
+-    .kpis>div{position:relative;overflow:hidden;background:linear-gradient(140deg,#152e3e,#112331)}
+-    .kpis b{color:#e6fff7;font-variant-numeric:tabular-nums;margin-top:3px}
+-    .tile{background:linear-gradient(115deg,#132938,#112330);border:1px solid #2d4659}
+-    .tile .point{color:#89edd3}.sect{letter-spacing:.015em}
+-    button:focus-visible{outline:3px solid #81e1c9!important;outline-offset:2px}
+-    @media(max-width:640px){.mast{padding:4px 0}.mast i{letter-spacing:0}.mast .mark{width:25px;height:25px}.hero .sub{font-size:13px}.hero h2{font-size:21px}.block-container{padding-bottom:calc(3rem + env(safe-area-inset-bottom))!important}.stButton button{min-height:46px}}
++    .bar:after{content:"";position:absolute;top:-3px;left:50%;width:1px;background:var(--muted);height:17px}
++    @media(max-width:640px){.kpis>div{padding:8px}.kpis b{font-size:17px}.tile .px{font-size:22px}.dgrid{font-size:11.5px}.hero{padding:12px}}
+     </style>""")
+ 
+ def kpi(items):
+@@ -126,14 +124,17 @@ def reset():
+     SS.pop("_show_demo",None)
+     read_asset.clear();native.clear();remote.clear()
+ 
+-def menu():
+-    def noop():pass
+-    links=[]
+-    for k in ROUTES:
+-        links.append(st.Page(noop,title=k,url_path=k,default=k=="home"))
+-    pg=st.navigation(links,position="hidden")
+-    route=pg.url_path or "home"
+-    if SS.get("_route")!=route:
++def menu(embedded=False):
++    if embedded:
++        route=SS.get("_route","home")
++    else:
++        def noop():pass
++        links=[]
++        for k in ROUTES:
++            links.append(st.Page(noop,title=k,url_path=k,default=k=="home"))
++        pg=st.navigation(links,position="hidden")
++        route=pg.url_path or "home"
++    if SS.get("_route")!=route or "nav" not in SS:
+         SS["_route"]=route
+         SS["nav"]=MENU[ROUTES.get(route,0)]
+         if route in ("us","etf"):SS["market"]="美股" if route=="us" else "台股 ETF"
+@@ -212,8 +213,6 @@ def source_box(scope):
+                 st.caption("目前為暫存試看。自動驗效使用日結排程，本機一鍵啟動版另有手動封存按鈕。")
+         if st.button("重讀日結資料與清除暫存",width="stretch"):
+             reset();st.rerun()
+-        if st.button("開啟舊版研究工具",width="stretch"):
+-            SS["_open_legacy"]=True;st.rerun()
+     if saved:return saved
+     if not available:return None,None
+     with st.spinner("載入日結資料…"):
+@@ -287,16 +286,44 @@ def accountbox(m,demo):
+                     st.error("持股未套用。"+str(ex));st.stop()
+     return ac
+ 
++def wind_chip(w,prefix=""):
++    return f'<span class="chip solid" style="background:{WIND.get(w,"#64748b")}">{esc(prefix+w)}</span>' if w else ""
++
++def detail_bits(r):
++    """3.48 個股現行細節（details-v1，只顯示、不進分數）：標籤、三格數字、價位線。"""
++    d=r.get("detail") or {}
++    if not d:return "",""
++    al={"多頭排列":"up","空頭排列":"dn"}.get(d["align"],"gray")
++    tags=wind_chip(d["wind"],"個股")+chip(d["align"],al)+''.join(chip(t,"dn" if t in ("跌破月線","爆量長黑") else "up") for t in d["tags"][:3])
++    c=r.get("confirm")
++    if c is not None:tags=(chip("多重確認","up") if c["ok"] else chip("待確認："+"、".join(c["miss"][:2]),"gray"))+tags
++    vr=d.get("volr")
++    grid=('<div class="dgrid">'
++          f'<div>多空力道<b style="color:{updown(d["power"])}">{d["power"]:+.1f}</b></div>'
++          f'<div>RSI(14)<b>{d["rsi"]:.0f}</b></div>'
++          f'<div>60日位置<b>{d["pos60"]*100:.0f}%</b></div>'
++          f'<div>量比<b>{"—" if vr is None else f"{vr:.2f}"}</b></div>'
++          f'<div>距20日高<b>{d["hi20"]:+.1%}</b></div>'
++          f'<div>連續紅K<b>{d["redk"]}</b></div></div>')
++    return tags,grid
++
+ def tile(r,action=True):
+-    c="warm" if r["limits"] else ""
+     q=r["quote"]
+-    sub=f'收盤 {num(r["price"],2)}'
+-    if q.get("price"):sub+=f' · {"成交" if q.get("fresh") else "參考"} {num(q["price"],2)}'
+-    tip=r["limits"][0] if r["limits"] else r["driver"]+"較強 · "+r["contra"]+"需留意"
+-    markup(f'''<div class="tile"><div class="flexrow"><div><div class="name">{esc(r["name"])}</div>
+-    <div class="sub">{esc(r["ticker"])}　·　{esc(r["sector"])}</div></div>{spark(r["path"])}
+-    <div style="text-align:right"><div class="point">{num(r["score"])}</div><div class="dim">第 {r["rank"] or "—"} 名</div></div></div>
+-    <div class="why">{chip(r["state"],c)}　{esc(tip)}</div><div class="sub" style="margin-top:7px">{esc(sub)}　{pct(r["change"])}</div></div>''')
++    pick=r.get("confirm") is not None                     # 只有入選研究名單才有多重確認
++    tags,grid=detail_bits(r)
++    px=r["price"];ch=r.get("change")
++    col=updown(ch)
++    d=r.get("detail") or {}
++    lv=(f'<div class="levels"><span>追價上限 <b>{num(r.get("next_open_limit") or r.get("ceiling"),2)}</b></span>'
++        f'<span>月線 <b>{num(d.get("ma20"),2)}</b></span><span>60日線 <b>{num(r.get("ma60"),2)}</b></span>'
++        f'<span>停損參考 <b>{num(d.get("stop20"),2)}</b>／<b>{num(d.get("stop7"),2)}</b></span></div>') if r.get("price") else ""
++    tip=r["limits"][0] if r["limits"] else "主要理由 "+r["driver"]+"　·　最強反證 "+r["contra"]
++    live=f'　{"成交" if q.get("fresh") else "參考"} {num(q["price"],2)}' if q.get("price") else ""
++    rich(f'''<div class="tile {'pick' if pick else ''}"><div class="top"><div><span class="name">{esc(r["name"])}</span><span class="code">{esc(r["ticker"])}</span>
++    <div class="sub">{esc(r["sector"])}　{chip(r["state"],"warm" if r["limits"] else "")}</div>
++    <div class="px" style="color:{col}">{num(px,2)}</div><div class="chg" style="color:{col}">{pct(ch)}<span class="dim">{esc(live)}</span></div></div>
++    <div class="point">{num(r["score"])}<small>研究分 · 第 {r["rank"] or "—"} 名</small></div></div>
++    {spark(r["path"])}<div class="tags">{tags}</div>{grid}{lv}<div class="why">{esc(tip)}</div></div>''')
+     if action:
+         if st.button(f'{r["ticker"]}　查看依據與限制　›',width="stretch",key="tile_"+r["ticker"]):detail(r)
+ 
+@@ -306,18 +333,26 @@ def detail(r):
+     q=r["quote"]
+     if r["limits"]:info(" · ".join(r["limits"]))
+     else:info("主要反證　"+r["contra"]+"　／　"+r["reason"])
+-    st.caption("還原收盤走勢，依最近 30 個交易日。")
+-    st.line_chart(pd.Series(r["path"],name="還原收盤"),height=130,color="#62d9c1")
+     title("為什麼得到這個分數","中性分 50")
+     parts=""
+     for k,d in sorted(r["contributions"].items(),key=lambda v:-(v[1] or 0)):
+         width=min(50,abs(d or 0)*2)
+         left=50 if (d or 0)>=0 else 50-width
+-        color="#70d7bc" if left==50 else "#eeb064"
++        color=UP if left==50 else DOWN
+         val="缺項" if d is None else f"{d:+.2f}"
+         parts+=f'<div class="bars"><span>{esc(k)}</span><div class="bar"><span style="background:{color};left:{left}%;width:{width}%"></span></div><b style="text-align:right">{val}</b></div>'
+     markup(parts)
+     st.caption("缺值以中性計入且降低涵蓋率。研究分只描述相對位置，無法當成上漲機率。")
++    d=r.get("detail") or {}
++    if d:
++        title("個股現行細節","只顯示，不進分數")
++        markup('<div class="box">'+line("5／10／20／60 日線",f'{num(d["ma5"],2)}／{num(d["ma10"],2)}／{num(d["ma20"],2)}／{num(d["ma60"],2)}')
++               +line("均線排列",d["align"])+line("個股風度",d["wind"]+f'（MACD 柱 {d["hist"]:+.3f}）')
++               +line("多空力道（5 日線對 40 日線）",f'{d["power"]:+.2f}%')+line("RSI(14)",f'{d["rsi"]:.1f}')
++               +line("60 日位置",f'{d["pos60"]:.0%}')+line("量比（對前 5 日）","—" if d["volr"] is None else f'{d["volr"]:.2f}')
++               +line("距 20 日高點",f'{d["hi20"]:+.2%}')+line("連續紅 K",f'{d["redk"]} 天')+line("線型","、".join(d["tags"]) or "無")
++               +line("停損參考：跌破月線／−7%",f'{num(d["stop20"],2)}／{num(d["stop7"],2)}')+'</div>')
++        st.caption("停損參考只是價位線，不是模型規則；研究名單的驗效固定在第 H 個交易日收盤出場。")
+     markup('<div class="box">'+line("有效涵蓋",f'{r["coverage"]:.0%}')+line("20 日成交額均值",num(r["adv"],0))
+            +line("20 日線乖離",pct(r["bias"]))+line("60 日線",num(r["ma60"],2))
+            +line("追價觀察上限",num(r["next_open_limit"],2))+line("時點提示",q["reason"])
+@@ -326,10 +361,23 @@ def detail(r):
+     st.caption("若跳空超過上限、出現停牌或產業曝險超標，需重新檢視。價格不是自動委託。")
+ 
+ def table(rows):
++    def dd(r,k):return (r.get("detail") or {}).get(k)
+     return pd.DataFrame([{"名次":r["rank"],"代碼":r["ticker"],"名稱":r["name"],"分數":None if r["score"] is None else round(r["score"],1),
+-        "狀態":r["state"],"主要原因":r["reason"],"收盤":r["price"],"行情":r["quote"].get("price"),
++        "狀態":r["state"],"主要原因":r["reason"],"收盤":r["price"],"漲跌":None if r.get("change") is None else round(100*r["change"],2),
++        "個股風度":dd(r,"wind"),"均線":dd(r,"align"),"多空力道":None if dd(r,"power") is None else round(dd(r,"power"),1),
++        "RSI":None if dd(r,"rsi") is None else round(dd(r,"rsi")),"量比":None if dd(r,"volr") is None else round(dd(r,"volr"),2),
++        "線型":"、".join(dd(r,"tags") or []),"行情":r["quote"].get("price"),
+         "報價狀態":r["quote"]["reason"],"正向":r["driver"],"反證":r["contra"],"有效資料":f'{r["coverage"]:.0%}'} for r in rows])
+ 
++def wind_strip(s):
++    w=s.get("wind")
++    if not w:return
++    seq=''.join(f'<i title="{esc(dd)} {esc(x)}" style="background:{WIND.get(x,"#334155")}"></i>' for dd,x in w["seq"])
++    play={"強風":"強勢股可依規則找進場點，第 3 根以上紅 K 不追。","陣風":"線下但動能轉強，只做最強的。",
++          "亂流":"線上但動能轉弱，短線有賺先落袋。","無風":"線下且動能轉弱，新單先不進場。"}.get(w["wind"],"")
++    markup(f'''<div class="wstrip"><b style="color:#e9a23b">🪁 母池風度</b>{wind_chip(w["wind"])}
++    <span class="chip warm">{esc(w["cycle"])}</span><span>{seq}</span><span class="dim">{esc(play)}　{esc(w["basis"])}，近 15 日</span></div>''')
++
+ def home(s,d):
+     watch=d["watch"]
+     lead=d["rows"][0]
+@@ -340,16 +388,17 @@ def home(s,d):
+     skip=(f'第 1 名 {lead["ticker"]} 暫緩，{lead["reason"]}。' if lead["rank"] and lead["ticker"] not in watch else "")
+     sub=skip+(caution or ("先核對開盤價格、帳戶與交易成本。" if d["paper"] else "選股證據尚不足，保留研究名單。"))
+     hero(label,heading,sub)
++    wind_strip(s)
+     if not s["demo"] and d["problems"]:
+         st.warning("目前只提供研究與查核。請在「市場」確認資料日期與報價，再檢查組合風險。")
+     if watch:
+         title("優先研究","點開檢查反證與估價")
+-        cols=st.columns(len(watch)) if len(watch)>1 else [st.container()]
++        cols=st.columns(max(2,len(watch)))
+         for col,t in zip(cols,watch):
+             with col:tile(next(r for r in d["rows"] if r["ticker"]==t))
+     else:
+         title("最接近的觀察標的","保留原排名")
+-        tile(lead)
++        with st.columns(2)[0]:tile(lead)
+     kpi([("已評分",str(s["score_count"])+" / "+str(len(d["rows"]))),("分數門檻",str(s["threshold"])),("模擬新增",str(len(d["paper"]))+" 檔")])
+     delta=d["forward"].get("changes")
+     if delta:
+@@ -483,11 +532,13 @@ def validation(s,d):
+     st.caption("按市場、持有期與同類母池計算相對分數。分數不代表勝率。新權重、門檻都須獨立複核，系統不自動換版。")
+     st.caption("策略 "+s["key"]+"　快照 "+s["snapshot_id"])
+ 
+-def main():
+-    st.set_page_config(page_title="KOSTO · 每日決策",layout="wide",initial_sidebar_state="collapsed",page_icon="◈")
+-    css()
+-    markup('<div class="mast"><span><span class="mark">K</span>KOSTO <i>每日決策</i></span><small>v'+__version__+'　研究與模擬</small></div>')
+-    page,scope,h=menu()
++def main(embedded=False):
++    """embedded＝嵌在 KOSTO 原導覽（app.py「選股 → 每日決策」）裡；否則是單獨一頁（KOSTO_DESK_ONLY=1）。"""
++    if not embedded:
++        st.set_page_config(page_title="KOSTO · 每日決策",layout="wide",initial_sidebar_state="collapsed",page_icon="◈")
++    css(standalone=not embedded)
++    markup('<div class="mast"><span class="brand">KOSTO<i>每日決策 · 手機同步版</i></span><small>v'+__version__+'　研究與模擬　·　計分與手機版相同</small></div>')
++    page,scope,h=menu(embedded)
+     kind,v=source_box(scope)
+     try:s=select_book(scope,h,kind,v)
+     except (ValueError,KeyError,IndexError) as exc:
+diff --git a/kosto/details.py b/kosto/details.py
+new file mode 100644
+index 0000000..1518823
+--- /dev/null
++++ b/kosto/details.py
+@@ -0,0 +1,158 @@
++"""v3.48 個股現行細節 details-v1（docs/v3.48_protocol.md B 段；只顯示、不進分數）。
++
++和手機版 mobile/src/engine.js 的 detailsV1／poolWind 逐行對應：同樣的加總順序（不用 Python 3.12 sum() 的補償加總），
++兩端數值差 < 1e-6、文字完全相同（verification/compare_details.py）。
++"""
++from __future__ import annotations
++
++import math
++
++import numpy as np
++import pandas as pd
++
++WINDOW = 121
++BEARISH = ("跌破月線", "爆量長黑")
++
++
++def _sum(xs) -> float:
++    s = 0.0
++    for x in xs:
++        s += x
++    return s
++
++
++def _mean(xs) -> float:
++    xs = list(xs)
++    return _sum(xs) / len(xs)
++
++
++def _ema(xs: list, span: int) -> list:
++    a = 2 / (span + 1)
++    out = [xs[0]]
++    for x in xs[1:]:
++        out.append(a * x + (1 - a) * out[-1])
++    return out
++
++
++def macd_hist(xs: list) -> list:
++    e12, e26 = _ema(xs, 12), _ema(xs, 26)
++    dif = [p - q for p, q in zip(e12, e26)]
++    dea = _ema(dif, 9)
++    return [p - q for p, q in zip(dif, dea)]
++
++
++def rsi14(xs: list) -> float:
++    ch = [xs[k] - xs[k - 1] for k in range(1, len(xs))]
++    g = _sum(max(x, 0.0) for x in ch[:14]) / 14
++    lo = _sum(max(-x, 0.0) for x in ch[:14]) / 14
++    for x in ch[14:]:
++        g = (g * 13 + max(x, 0.0)) / 14
++        lo = (lo * 13 + max(-x, 0.0)) / 14
++    if lo == 0:
++        return 50.0 if g == 0 else 100.0
++    return 100 - 100 / (1 + g / lo)
++
++
++def wind_of(up: bool, inc: bool) -> str:
++    return "強風" if up and inc else "亂流" if up else "陣風" if inc else "無風"
++
++
++def stock(c: list, p: list, o: list, a: list, oc: list | None = None) -> dict | None:
++    """最近 121 筆（舊→新）：還原收盤 c、原始收盤 p、開盤 o、成交額 a；oc＝與 o 同一尺度的收盤（只用來數紅 K，預設 c）。"""
++    if len(c) < WINDOW or any(v is None or not math.isfinite(v) or v <= 0 for v in c[-WINDOW:]):
++        return None
++    oc = c if oc is None else oc
++    c, p, o, a, oc = c[-WINDOW:], p[-WINDOW:], o[-WINDOW:], a[-WINDOW:], oc[-WINDOW:]
++    if p[-1] is None or not math.isfinite(p[-1]) or p[-1] <= 0:
++        return None
++    n = WINDOW - 1
++    ratio = p[n] / c[n]
++    ma = {k: _mean(c[n - k + 1:]) for k in (5, 10, 20, 40, 60)}
++    x = c[n]
++    align = ("多頭排列" if x > ma[5] > ma[10] > ma[20] > ma[60] else
++             "空頭排列" if x < ma[5] < ma[10] < ma[20] < ma[60] else "均線糾結")
++    hist = macd_hist(c)
++    wind = wind_of(x >= ma[20], hist[n] > hist[n - 1])
++    lo60, hi60 = min(c[n - 59:]), max(c[n - 59:])
++    pos60 = 0.5 if hi60 == lo60 else (x - lo60) / (hi60 - lo60)
++    base = _mean(a[n - 5:n])
++    volr = a[n] / base if base > 0 and math.isfinite(a[n]) else None
++    ret = x / c[n - 1] - 1
++    ma20p = _mean(c[n - 20:n])
++    red = 0
++    for k in range(n, -1, -1):
++        if o[k] is not None and math.isfinite(o[k]) and oc[k] > o[k] * (1 + 1e-9):
++            red += 1
++        else:
++            break
++    tags = []
++    if x > max(c[n - 20:n]):
++        tags.append("創20日新高")
++    if x >= ma[20] and c[n - 1] < ma20p:
++        tags.append("站上月線")
++    elif x < ma[20] and c[n - 1] >= ma20p:
++        tags.append("跌破月線")
++    if volr is not None and volr >= 2 and ret >= 0.04:
++        tags.append("爆量長紅")
++    elif volr is not None and volr >= 2 and ret <= -0.04:
++        tags.append("爆量長黑")
++    if red >= 3:
++        tags.append(f"連{red}紅K")
++    return {"ma5": ma[5] * ratio, "ma10": ma[10] * ratio, "ma20": ma[20] * ratio, "ma60": ma[60] * ratio, "align": align,
++            "power": 100 * (ma[5] - ma[40]) / ma[40], "wind": wind, "hist": hist[n], "rsi": rsi14(c), "pos60": pos60,
++            "volr": volr, "hi20": x / max(c[n - 19:]) - 1, "redk": red, "tags": tags, "stop20": ma[20] * ratio, "stop7": p[n] * 0.93}
++
++
++def confirm(d: dict | None) -> dict:
++    """多重確認（只顯示）：均線不是空頭排列、個股強風或陣風、沒有跌破月線或爆量長黑。"""
++    if not d:
++        return {"ok": False, "miss": ["資料不足"]}
++    miss = []
++    if d["align"] == "空頭排列":
++        miss.append("均線空頭排列")
++    if d["wind"] not in ("強風", "陣風"):
++        miss.append("個股" + d["wind"])
++    miss += [t for t in d["tags"] if t in BEARISH]
++    return {"ok": not miss, "miss": miss}
++
++
++def pool_wind(C: pd.DataFrame) -> dict | None:
++    """母池等權代理（非大盤）：每天有今昨收盤者的平均報酬累乘成指數，看風度與循環。C＝還原收盤（日×檔）。"""
++    C = C.dropna(how="all")
++    C = C[sorted(C.columns, key=str)]                       # 與手機版相同：依代碼順序加總
++    if len(C) < 40:
++        return None
++    v = C.to_numpy(float)
++    idx = [1.0]
++    for k in range(1, len(v)):
++        rs = [v[k, j] / v[k - 1, j] - 1 for j in range(v.shape[1])
++              if np.isfinite(v[k, j]) and np.isfinite(v[k - 1, j]) and v[k, j] > 0 and v[k - 1, j] > 0]
++        idx.append(idx[-1] * (1 + (_sum(rs) / len(rs) if rs else 0.0)))
++    hist = macd_hist(idx)
++    N = len(idx)
++    ma20 = [None] * N
++    for k in range(19, N):
++        ma20[k] = _mean(idx[k - 19:k + 1])
++    winds = [wind_of(idx[k] >= ma20[k], hist[k] > hist[k - 1]) if ma20[k] is not None and k >= 1 else "" for k in range(N)]
++    last = list(range(max(19, N - 15), N))
++    above = _sum(1.0 if idx[k] >= ma20[k] else 0.0 for k in last) / len(last)
++    up = ma20[N - 1] >= ma20[N - 2]
++    cycle = "強風循環" if above >= 0.6 and up else "無風循環" if above <= 0.4 and not up else "循環交界"
++    dates = [str(pd.Timestamp(d).date()) for d in C.index]
++    return {"wind": winds[-1], "cycle": cycle, "above": above, "seq": [[dates[k], winds[k]] for k in last],
++            "index": idx[-1], "ma20": ma20[-1], "hist": hist[-1], "basis": "母池等權代理（非大盤）"}
++
++
++def from_feed(f, sym: str) -> dict | None:
++    """Feed（daily_data）裡某一檔的最新細節；o 是還原開盤，紅 K 比還原收盤。"""
++    c = f.c[sym].to_numpy(float).tolist()
++    p = f.raw[sym].to_numpy(float).tolist()
++    o = f.o[sym].to_numpy(float).tolist()
++    a = f.amount[sym].to_numpy(float).tolist()
++    keep = [k for k in range(len(c)) if math.isfinite(c[k])]
++    if len(keep) < WINDOW or keep[-1] != len(c) - 1:
++        return None
++    tail = keep[-WINDOW:]
++    if tail[-1] - tail[0] != WINDOW - 1:                    # 近 121 日中間有缺價 → 不給細節
++        return None
++    return stock([c[k] for k in tail], [p[k] for k in tail], [o[k] for k in tail], [a[k] for k in tail])
+diff --git a/kosto/ui.py b/kosto/ui.py
+index c76cb6d..57ca105 100644
+--- a/kosto/ui.py
++++ b/kosto/ui.py
+@@ -667,6 +667,11 @@ table.kq td { padding:10px 11px; }
+ .kq-sig span.c { padding:1px 8px; border-radius:6px; border:1px dashed var(--line); color:var(--faint); font-size:11.5px; }
+ .kq-sig span.c.on.b { border-style:solid; color:#f0464b; border-color:color-mix(in srgb,#f0464b 50%,transparent); background:color-mix(in srgb,#f0464b 10%,transparent); }
+ .kq-sig span.c.on.t { border-style:solid; color:#16a35f; border-color:color-mix(in srgb,#16a35f 50%,transparent); background:color-mix(in srgb,#16a35f 10%,transparent); }
++.kq-dcards { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:12px; margin:6px 0 12px; }
++.kq-dcard { background:var(--panel); border:1px solid color-mix(in srgb,var(--accent) 55%,var(--line)); border-radius:12px; overflow:hidden; box-shadow:var(--shadow); }
++.kq-dcard .kq-wc { border:0; border-radius:0; box-shadow:none; }
++.kq-dfoot { padding:8px 12px 10px; border-top:1px dashed var(--line); font-size:13px; }
++.kq-dfoot svg { margin:2px 0 4px; }
+ .kq-wcs { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:10px; margin:6px 0 12px; }
+ .kq-wc { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:10px 12px; box-shadow:var(--shadow); display:block; text-decoration:none !important; color:inherit !important; }
+ .kq-wc:hover { border-color:var(--accent); }
+diff --git a/mobile/README.md b/mobile/README.md
+index 8d33e43..aa00854 100644
+--- a/mobile/README.md
++++ b/mobile/README.md
+@@ -1,4 +1,6 @@
+-# KOSTO 每日決策 3.47.0
++# KOSTO 每日決策 3.48.0
++
++3.48：改用 KOSTO 主題（深藍金色、紅漲綠跌，可選深色／淺色）；主卡加趨勢 K 線（收盤、5 日線、40 日線、多空力道柱）與個股現行細節 details-v1（只顯示、不進分數，與桌面 `kosto/details.py` 跨端一致）；首頁加母池風度。計分、門檻、帳本識別碼不變。離線檔：`node scripts/compose.mjs ../KOSTO_348_Offline.html`。
+ 
+ 使用私人服務網址，由 Safari 加入主畫面。日線為使用者手動查詢的公開收盤資料。CSV 在本機解析，操作與觀察紀錄僅存瀏覽器。無券商連線，不提供自動下單。
+ 
+diff --git a/mobile/scripts/compose.mjs b/mobile/scripts/compose.mjs
+index e492340..ac76cad 100644
+--- a/mobile/scripts/compose.mjs
++++ b/mobile/scripts/compose.mjs
+@@ -3,7 +3,7 @@ import {readFileSync,writeFileSync} from 'node:fs';
+ const src=name=>readFileSync('src/'+name,'utf8');
+ const app=['constants.js','engine.js','ui.js'].map(src).join('\n');
+ const icon=src('icon.txt').trim();
+-const manifest={id:'/',name:'KOSTO 每日決策',short_name:'KOSTO',lang:'zh-Hant',start_url:'/',scope:'/',display:'standalone',orientation:'any',background_color:'#f6f7f4',theme_color:'#0b3033',icons:[{src:'/icon.png',sizes:'512x512',type:'image/png',purpose:'any'}]};
++const manifest={id:'/',name:'KOSTO 每日決策',short_name:'KOSTO',lang:'zh-Hant',start_url:'/',scope:'/',display:'standalone',orientation:'any',background_color:'#080d18',theme_color:'#080d18',icons:[{src:'/icon.png',sizes:'512x512',type:'image/png',purpose:'any'}]};
+ const page=src('index.html').replace('/*STYLE*/',()=>src('style.css')).replace('/*APP*/',()=>app);
+ const worker=['const manifest='+JSON.stringify(manifest)+';', 'const icon='+JSON.stringify(icon)+';', 'const page='+JSON.stringify(page)+';',src('service.js')].join('\n');
+ writeFileSync('worker/index.js',worker);
+diff --git a/mobile/scripts/tests.mjs b/mobile/scripts/tests.mjs
+index 14d9e76..f87db9e 100644
+--- a/mobile/scripts/tests.mjs
++++ b/mobile/scripts/tests.mjs
+@@ -56,5 +56,7 @@ await P0.run({test,ext,check,assert,mod});
+ await P0.runP003({test,ext,assert});
+ await P0.runP045({test,ext,check,assert});
+ await P0.runP006({test,ext,assert});
++const V348=await import('./tests348.mjs');
++await V348.run({test,ext,assert});
+ console.log(tests.length+' mobile checks passed')
+ 
+diff --git a/mobile/scripts/tests347.mjs b/mobile/scripts/tests347.mjs
+index c029163..0578d8e 100644
+--- a/mobile/scripts/tests347.mjs
++++ b/mobile/scripts/tests347.mjs
+@@ -105,7 +105,7 @@ export async function runP003({test,ext,assert}){
+   const L=parseCSV(legacy.join('\n'),'TW');L.demo=false;
+   const R2=calculate(L,'個股',20,Date.parse(days.at(-1)+'T19:00:00+08:00'));
+   assert.ok(R2.issues.some(x=>x.includes('逐欄')));assert.ok(!R2.key.includes('per-column-v1'));
+-  assert.ok(R.meta&&R.meta.app==='3.47.0'&&R.meta.pit==='per-column-v1');
++  assert.ok(R.meta&&R.meta.app==='3.48.0'&&R.meta.pit==='per-column-v1');
+  });
+  await test('P0-03 temporary closure (typhoon) blocks the day',()=>{
+   CLOSURES.TW['2026-09-29']='颱風停市（測試）';
+diff --git a/mobile/scripts/tests348.mjs b/mobile/scripts/tests348.mjs
+new file mode 100644
+index 0000000..bab6dbd
+--- /dev/null
++++ b/mobile/scripts/tests348.mjs
+@@ -0,0 +1,26 @@
++// 3.48 新增測試：個股現行細節 details-v1、多重確認、母池風度（只顯示、不進分數）。舊測試全部保留。
++export async function run({test,ext,assert}){
++ const {detailsV1,confirmV1,poolWind,calculate,sample}=await ext('detailsV1,confirmV1,poolWind,calculate,sample');
++ const up=Array.from({length:121},(_,k)=>({c:100+.5*k,p:100+.5*k,o:100+.5*k-.2,a:k===120?3.5e8:1e8}));
++ await test('3.48 details-v1 definitions (rising series)',()=>{
++  const d=detailsV1(up,120);
++  assert.equal(d.align,'多頭排列');assert.ok(d.tags.includes('創20日新高'));assert.equal(d.redk,121);assert.ok(d.tags.includes('連121紅K'));
++  assert.ok(Math.abs(d.volr-3.5)<1e-12);assert.equal(d.pos60,1);assert.equal(d.rsi,100);assert.ok(Math.abs(d.hi20)<1e-12);
++  assert.ok(Math.abs(d.stop7-up[120].p*.93)<1e-9);
++ });
++ await test('3.48 details-v1 flat series, short history, missing bar',()=>{
++  const flat=Array.from({length:121},()=>({c:50,p:50,o:50,a:1e7}));
++  const d=detailsV1(flat,120);
++  assert.equal(d.pos60,.5);assert.equal(d.rsi,50);assert.equal(d.wind,'亂流');assert.equal(d.redk,0);
++  assert.equal(detailsV1(up,100),null);
++  const gap=up.slice();gap[60]=null;assert.equal(detailsV1(gap,120),null);
++ });
++ await test('3.48 multi-confirmation is display only',()=>{
++  assert.deepEqual(confirmV1(null),{ok:false,miss:['資料不足']});
++  assert.deepEqual(confirmV1({align:'空頭排列',wind:'無風',tags:['跌破月線']}).miss,['均線空頭排列','個股無風','跌破月線']);
++  const f=sample('TW'),R=calculate(f,'個股',20);
++  for(const r of R.rows)assert.equal(r.confirm!==null,R.plan.picks.includes(r.t));
++  assert.ok(R.rows.every(r=>'detail' in r));
++  assert.equal(R.wind.basis,'母池等權代理（非大盤）');assert.equal(R.wind.seq.length,15);
++ });
++}
+diff --git a/mobile/src/engine.js b/mobile/src/engine.js
+index 3a4a46b..dfdb20d 100644
+--- a/mobile/src/engine.js
++++ b/mobile/src/engine.js
+@@ -1,4 +1,4 @@
+-/* KOSTO Mobile 3.47.0. Closed-session calculations only. */
++/* KOSTO Mobile 3.48.0. Closed-session calculations only. */
+ const names={TW:'台股',US:'美股',TW_ETF:'台股 ETF',US_ETF:'美股 ETF'};
+ const baskets={
+  TW:['2330 2317 2454 2308 2303 2382 2881 2882 2412 2603 2344 2408','台積電 鴻海 聯發科 台達電 聯電 廣達 富邦金 國泰金 中華電 長榮 華邦電 南亞科','半導體 電子製造 半導體 電子零組件 半導體 電腦 金融 金融 電信 航運 半導體 半導體'],
+@@ -42,7 +42,7 @@ function prices(s,h){
+  return Object.fromEntries((ETF?['相對趨勢','下檔風險','流動性']:['趨勢','反轉與型態','穩定性','流動性']).map((k,i)=>[k,(ETF?{20:[50,25,25],60:[40,40,20],120:[30,50,20]}:{5:[30,25,25,20],20:[45,10,30,15],60:[45,0,40,15]})[h][i]]).filter(a=>a[1]>0))
+ }
+ const extra=['sales','accel','earnings','margin','pe','pb','flows','quality','tracking','spread'];
+-const APP='3.47.0',PIT='per-column-v1';
++const APP='3.48.0',PIT='per-column-v1';
+ // 3.47 P0-03：交易所當地收盤時刻（毫秒）。與 kosto/pit.py 的 tz_localize(日期)+收盤分鐘相同。
+ function closeAt(s,d){
+  const guess=Date.parse(d+'T00:00:00Z')+closeMin(s,d)*60000,t=day(s,guess);
+@@ -282,6 +282,8 @@ function calculate(f,group,h,stamp=Date.now()){
+  const table=[60,65,70,75,80].map(T=>({T,...calc(dev,T)}));
+  const chosen=table.filter(a=>a.pass).sort((a,b)=>b.lower-a.lower||b.n-a.n)[0],T=chosen?.T??65;
+  const blind=calc(test,T),eq=calc(test,T,true),rows=frame(D,h,N-1,w,rich),plan=signal(rows,T),shadow=signal(rows,T,true);
++ const byT=new Map(assets.map(a=>[a.t,a]));                 // 3.48 details-v1：只顯示、不進分數
++ for(const r of rows){r.detail=detailsV1(byT.get(r.t).v,N-1);r.confirm=plan.picks.includes(r.t)?confirmV1(r.detail):null}
+  const asof=dates.at(-1),issues=[],cal=clock(s,stamp);
+  if(f.demo)issues.push('示範情境，無真實交易訊號');
+  if(!f.demo&&asof!==cal.expected)issues.push('資料日期不符最近完整收盤');
+@@ -293,7 +295,7 @@ function calculate(f,group,h,stamp=Date.now()){
+  // 規則識別碼：價量與舊多因子沿用 mobile-346（規則沒變、前瞻可延續）；逐欄時點是新規則，另起帳本。
+  const key=JSON.stringify(['mobile-346',s,h,group,assets.map(a=>[a.t,a.sector]),w,cost(s),f.source,...(rich&&f.pit===PIT?[PIT]:[])]);
+  const meta={app:APP,schema:2,policy:rich?(f.pit===PIT?PIT:'mobile-346'):'mobile-346',pit:rich?(f.pit||''):'',data_hash:f.hash||null,source:f.source,asof:dates.at(-1)};
+- return {D,key,rows,w,rich,cal,T,h,asof,table,split:dates[split],blind,eq,plan,shadow,issues,meta,historyPass:!!chosen&&blind.pass,calibrated:!!chosen}
++ return {D,key,rows,w,rich,cal,T,h,asof,table,split:dates[split],blind,eq,plan,shadow,issues,meta,historyPass:!!chosen&&blind.pass,calibrated:!!chosen,wind:poolWind(D)}
+ }
+ function forward(R,list,record=false,stamp=Date.now()){
+  const {s,dates}=R.D,cal=clock(s,stamp),d=due(s,R.asof,R.h);
+@@ -424,3 +426,64 @@ function applyMerge(current,p){
+  for(const k of p.fresh)out[k]=structuredClone(p.incoming[k]);
+  return out
+ }
++
++// ---------------------------------------------------------------- 3.48 個股現行細節 details-v1（只顯示、不進分數；與 kosto/details.py 逐行對應）
++const DETAIL_WINDOW=121,BEARISH=['跌破月線','爆量長黑'];
++const sumL=a=>{let s=0;for(const x of a)s+=x;return s},meanL=a=>sumL(a)/a.length;
++function emaL(xs,span){const a=2/(span+1),out=[xs[0]];for(let k=1;k<xs.length;k++)out.push(a*xs[k]+(1-a)*out[k-1]);return out}
++function macdHist(xs){const e12=emaL(xs,12),e26=emaL(xs,26),dif=e12.map((p,k)=>p-e26[k]),dea=emaL(dif,9);return dif.map((p,k)=>p-dea[k])}
++function rsi14(xs){
++ const ch=[];for(let k=1;k<xs.length;k++)ch.push(xs[k]-xs[k-1]);
++ let g=sumL(ch.slice(0,14).map(x=>Math.max(x,0)))/14,lo=sumL(ch.slice(0,14).map(x=>Math.max(-x,0)))/14;
++ for(const x of ch.slice(14)){g=(g*13+Math.max(x,0))/14;lo=(lo*13+Math.max(-x,0))/14}
++ if(lo===0)return g===0?50:100;
++ return 100-100/(1+g/lo)
++}
++const windOf=(up,inc)=>up&&inc?'強風':up?'亂流':inc?'陣風':'無風';
++function detailsV1(v,i){
++ if(i<DETAIL_WINDOW-1)return null;
++ const w=v.slice(i-DETAIL_WINDOW+1,i+1);
++ if(w.some(b=>!b||!finite(b.c)||b.c<=0))return null;
++ const c=w.map(b=>b.c),p=w.map(b=>b.p),o=w.map(b=>b.o),a=w.map(b=>b.a),n=DETAIL_WINDOW-1;
++ if(!finite(p[n])||p[n]<=0)return null;
++ const ratio=p[n]/c[n];
++ const ma={};for(const k of [5,10,20,40,60])ma[k]=meanL(c.slice(n-k+1));
++ const x=c[n];
++ const align=x>ma[5]&&ma[5]>ma[10]&&ma[10]>ma[20]&&ma[20]>ma[60]?'多頭排列':x<ma[5]&&ma[5]<ma[10]&&ma[10]<ma[20]&&ma[20]<ma[60]?'空頭排列':'均線糾結';
++ const hist=macdHist(c),wind=windOf(x>=ma[20],hist[n]>hist[n-1]);
++ const last60=c.slice(n-59),lo60=Math.min(...last60),hi60=Math.max(...last60),pos60=hi60===lo60?.5:(x-lo60)/(hi60-lo60);
++ const base=meanL(a.slice(n-5,n)),volr=base>0&&finite(a[n])?a[n]/base:null,ret=x/c[n-1]-1,ma20p=meanL(c.slice(n-20,n));
++ let red=0;for(let k=n;k>=0;k--){if(finite(o[k])&&p[k]>o[k]*(1+1e-9))red++;else break}
++ const tags=[];
++ if(x>Math.max(...c.slice(n-20,n)))tags.push('創20日新高');
++ if(x>=ma[20]&&c[n-1]<ma20p)tags.push('站上月線');else if(x<ma[20]&&c[n-1]>=ma20p)tags.push('跌破月線');
++ if(volr!==null&&volr>=2&&ret>=.04)tags.push('爆量長紅');else if(volr!==null&&volr>=2&&ret<=-.04)tags.push('爆量長黑');
++ if(red>=3)tags.push('連'+red+'紅K');
++ return {ma5:ma[5]*ratio,ma10:ma[10]*ratio,ma20:ma[20]*ratio,ma60:ma[60]*ratio,align,power:100*(ma[5]-ma[40])/ma[40],wind,hist:hist[n],
++  rsi:rsi14(c),pos60,volr,hi20:x/Math.max(...c.slice(n-19))-1,redk:red,tags,stop20:ma[20]*ratio,stop7:p[n]*.93}
++}
++function confirmV1(d){
++ if(!d)return {ok:false,miss:['資料不足']};
++ const miss=[];
++ if(d.align==='空頭排列')miss.push('均線空頭排列');
++ if(!['強風','陣風'].includes(d.wind))miss.push('個股'+d.wind);
++ for(const t of d.tags)if(BEARISH.includes(t))miss.push(t);
++ return {ok:!miss.length,miss}
++}
++function poolWind(D){
++ const {dates,assets}=D,N=dates.length;
++ if(N<40)return null;
++ const idx=[1];
++ for(let k=1;k<N;k++){
++  const rs=[];
++  for(const a of assets){const u=a.v[k],q=a.v[k-1];if(u&&q&&finite(u.c)&&finite(q.c)&&u.c>0&&q.c>0)rs.push(u.c/q.c-1)}
++  idx.push(idx[k-1]*(1+(rs.length?sumL(rs)/rs.length:0)))
++ }
++ const hist=macdHist(idx),ma20=Array(N).fill(null);
++ for(let k=19;k<N;k++)ma20[k]=meanL(idx.slice(k-19,k+1));
++ const winds=idx.map((x,k)=>ma20[k]!==null&&k>=1?windOf(x>=ma20[k],hist[k]>hist[k-1]):'');
++ const last=[];for(let k=Math.max(19,N-15);k<N;k++)last.push(k);
++ const above=sumL(last.map(k=>idx[k]>=ma20[k]?1:0))/last.length,up=ma20[N-1]>=ma20[N-2];
++ const cycle=above>=.6&&up?'強風循環':above<=.4&&!up?'無風循環':'循環交界';
++ return {wind:winds[N-1],cycle,above,seq:last.map(k=>[dates[k],winds[k]]),index:idx[N-1],ma20:ma20[N-1],hist:hist[N-1],basis:'母池等權代理（非大盤）'}
++}
+diff --git a/mobile/src/icon.svg b/mobile/src/icon.svg
+index 121c689..ff06afd 100644
+--- a/mobile/src/icon.svg
++++ b/mobile/src/icon.svg
+@@ -1,5 +1,6 @@
+ <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+-<rect width="512" height="512" fill="#0b3033"/>
+-<path d="M104 102H171V237L308 102H404L245 255L413 410H311L171 273V410H104Z" fill="#baf5df"/>
+-<circle cx="374" cy="249" r="35" fill="#e6bd7a"/>
++<defs><radialGradient id="g" cx=".2" cy="0" r="1.1"><stop offset="0" stop-color="#16213a"/><stop offset="1" stop-color="#080d18"/></radialGradient></defs>
++<rect width="512" height="512" fill="#0f1729"/>
++<path d="M104 102H171V237L308 102H404L245 255L413 410H311L171 273V410H104Z" fill="#e9b949"/>
++<circle cx="374" cy="249" r="35" fill="#f0464b"/>
+ </svg>
+diff --git a/mobile/src/index.html b/mobile/src/index.html
+index dac9a6e..bae8e4c 100644
+--- a/mobile/src/index.html
++++ b/mobile/src/index.html
+@@ -1,5 +1,5 @@
+ <!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8">
+-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="KOSTO"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="theme-color" content="#f6f7f4">
++<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="KOSTO"><meta name="apple-mobile-web-app-status-bar-style" content="default"><meta name="theme-color" content="#080d18" media="(prefers-color-scheme: dark)"><meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)">
+ <title>KOSTO · 每日決策</title><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon.png">
+ <style>/*STYLE*/</style></head>
+ <body><div id="root"></div><dialog id="sheet"></dialog><div id="toast" role="status" aria-live="polite" hidden></div><input hidden id="file" type="file" accept=".csv,text/csv,text/plain"><noscript>請開啟 JavaScript 後重新載入。</noscript>
+diff --git a/mobile/src/service.js b/mobile/src/service.js
+index f0191f5..bbb7a29 100644
+--- a/mobile/src/service.js
++++ b/mobile/src/service.js
+@@ -10,7 +10,7 @@ async function requestBars(scope,code){
+  for(const host of providers){
+   try{
+    const r=await fetch('https://'+host+'/v8/finance/chart/'+encodeURIComponent(sym)+'?range=5y&interval=1d&includeAdjustedClose=true&events=div%2Csplit',
+-    {headers:{'Accept':'application/json','User-Agent':'Mozilla/5.0 (compatible; KostoResearch/3.47)'},signal:AbortSignal.timeout(7100),redirect:'error'});
++    {headers:{'Accept':'application/json','User-Agent':'Mozilla/5.0 (compatible; KostoResearch/3.48)'},signal:AbortSignal.timeout(7100),redirect:'error'});
+    if(!r.ok){reason=r.status===429?'限流':r.status===404?'查無代碼':'來源錯誤 '+r.status;await r.body?.cancel();continue}
+    const data=(await r.json()).chart?.result?.[0],m=data?.meta;
+    if(!m||m.symbol?.toUpperCase()!==sym||m.currency!==(tw?'TWD':'USD')||m.instrumentType!==(etf?'ETF':'EQUITY')||m.dataGranularity!=='1d'){reason='商品或幣別不符';continue}
+diff --git a/mobile/src/style.css b/mobile/src/style.css
+index 6fb6238..2df3061 100644
+--- a/mobile/src/style.css
++++ b/mobile/src/style.css
+@@ -17,3 +17,48 @@ dialog{border:0;padding:0;width:min(560px,96vw);max-width:100%;max-height:min(90
+ /* 3.47 P2-01 主要理由／最強反證 */
+ .procon{display:flex;flex-wrap:wrap;gap:6px 18px;margin:10px 0 2px;font-size:13px;opacity:.95}
+ .procon b{font-weight:700}
++/* 3.48 KOSTO 主題（與桌面 kosto/ui.py 同一組顏色）：深色海軍藍＋金色字標、紅漲綠跌；系統淺色時自動切淺色，設定可固定 */
++html body{--bg:#080d18;--bg2:#0b1222;--panel:#0f1729;--panel2:#0c1424;--line:#1c2740;--line2:#151f33;--hover:#132036;--text:#d5deec;--strong:#f4f7fb;--muted:#8391a8;--faint:#5d6b82;--accent:#e9b949;--accent2:#5aa9ff;--tagbg:#141f35;--tagline:#24324f;--tagtx:#b3c1d8;--gbg:#10281d;--gtx:#78d3a6;--gline:#1d4632;--ybg:#29200d;--ytx:#f2c35a;--yline:#4b3b16;--track:#1a253b;--upc:#f0464b;--dnc:#16a35f;--ink:#1a1405;color-scheme:dark}
++@media(prefers-color-scheme:light){html:not([data-theme=dark]) body{--bg:#f4f1ea;--bg2:#ece6da;--panel:#fff;--panel2:#fffdf8;--line:#e5ddcf;--line2:#efe9de;--hover:#faf6ee;--text:#1f2a3c;--strong:#121a2a;--muted:#66707f;--faint:#9aa1ad;--accent:#b07612;--accent2:#1f6fe5;--tagbg:#eef2f8;--tagline:#d7dfea;--tagtx:#334155;--gbg:#e7f6ee;--gtx:#12704a;--gline:#bde5cf;--ybg:#fcf2dd;--ytx:#87590a;--yline:#efd7a3;--track:#e9eef5;--upc:#d9363e;--dnc:#13894f;--ink:#fff;color-scheme:light}}
++html[data-theme=light] body{--bg:#f4f1ea;--bg2:#ece6da;--panel:#fff;--panel2:#fffdf8;--line:#e5ddcf;--line2:#efe9de;--hover:#faf6ee;--text:#1f2a3c;--strong:#121a2a;--muted:#66707f;--faint:#9aa1ad;--accent:#b07612;--accent2:#1f6fe5;--tagbg:#eef2f8;--tagline:#d7dfea;--tagtx:#334155;--gbg:#e7f6ee;--gtx:#12704a;--gline:#bde5cf;--ybg:#fcf2dd;--ytx:#87590a;--yline:#efd7a3;--track:#e9eef5;--upc:#d9363e;--dnc:#13894f;--ink:#fff;color-scheme:light}
++body{background:radial-gradient(1100px 460px at 15% -10%,var(--bg2),var(--bg)) fixed var(--bg);color:var(--text);--border:var(--line);--soft:var(--muted);--dark:var(--accent);--green:var(--accent2);--mint:var(--accent);--red:var(--upc)}
++.up{color:var(--upc)}.down{color:var(--dnc)}a{color:var(--accent2)}header{border-color:var(--line)}
++.mark{color:var(--accent);font-family:"Noto Serif TC","Songti TC","PMingLiU",serif;font-weight:900;letter-spacing:.3em}.mark em{color:var(--muted);border-color:var(--line);font-family:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC",sans-serif;letter-spacing:.06em}
++.nav button{color:var(--muted)}.nav .selected{color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
++.btn{background:var(--panel);border-color:var(--line);color:var(--text)}.primary{background:var(--accent);color:var(--ink);border-color:var(--accent)}.secondary{color:var(--ytx);background:var(--ybg);border-color:var(--yline)}
++.icon:hover{background:var(--hover)}.text{color:var(--accent)}
++.tabs{background:var(--panel2);border:1px solid var(--line)}.tabs button{color:var(--muted)}.tabs .selected{color:var(--accent);background:var(--panel);box-shadow:inset 0 0 0 1px var(--accent)}
++.bar .markets{border:0;background:none}.markets .selected{color:var(--accent);box-shadow:none}.markets .selected:after{background:var(--accent)}
++.banner{color:var(--ytx);background:var(--ybg);border:1px solid var(--yline)}.banner.ok{color:var(--gtx);background:var(--gbg);border-color:var(--gline)}
++.panel{background:var(--panel);border-color:var(--line);box-shadow:none}
++.hero{background:var(--panel);border:1px solid color-mix(in srgb,var(--accent) 50%,var(--line));color:var(--text)}
++.hero small,.hero .sub,.hero .top,.chartdates{color:var(--muted)}.hero .big{color:var(--strong)}.hero .pct{color:var(--upc)}.hero .pct.down{color:var(--dnc)}
++.score{color:var(--accent)}.hero .foot{border-color:var(--line)}.hero .icon{color:var(--muted)}.hero .icon:hover{background:var(--hover)}.hero .text{color:var(--accent)}
++.tag,.hero .tag{color:var(--gtx);background:var(--gbg)}.tag.wait,.hero .tag.wait{background:var(--ybg);color:var(--ytx)}
++.metric{color:var(--text)}.metric b{color:var(--strong)}
++.rank{border-color:var(--line2)}.rank:hover,.rank.focus{background:var(--hover)}.rank .idx{color:var(--muted)}.rank b{color:var(--strong)}
++.line{border-color:var(--line)}.line b{color:var(--strong)}
++.hint{background:var(--panel2);color:var(--text);border:1px solid var(--line)}.hint.caution{background:var(--ybg);color:var(--ytx);border-color:var(--yline)}
++.segment i{background:var(--upc)}.segment i:nth-child(2){background:var(--faint)}.segment i:nth-child(3){background:var(--dnc)}
++input,select,textarea,input[type=search]{background-color:var(--panel2);border-color:var(--line);color:var(--text)}
++select{background:var(--panel2) url("data:image/svg+xml,%3Csvg width='16' height='10' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath fill='none' stroke='%238391a8' stroke-width='2' d='M1 1l7 7 7-7'/%3E%3C/svg%3E") no-repeat right 13px center}
++.tiny{color:var(--muted)}.danger{color:var(--upc)}
++dialog{background:var(--panel);color:var(--text)}dialog .barhead{background:var(--panel);border-color:var(--line)}dialog::backdrop{background:#02060cc2}
++.track{background:var(--track)}.track i{background:var(--upc)}.track i.neg{background:var(--dnc)}.track:before{background:var(--muted)}
++#toast{background:var(--accent);color:var(--ink)}#err{color:var(--upc)}th{color:var(--muted)}td,th{border-color:var(--line)}
++@media(max-width:880px){.nav{background:color-mix(in srgb,var(--panel) 95%,transparent);border-color:var(--line);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}}
++/* 3.48 個股現行細節、母池風度 */
++.chips{display:flex;flex-wrap:wrap;gap:6px;margin:11px 0 2px}
++.chip{display:inline-flex;align-items:center;font-size:.78rem;font-weight:650;line-height:1.3;padding:3px 9px;border-radius:999px;border:1px solid var(--tagline);background:var(--tagbg);color:var(--tagtx);white-space:nowrap}
++.chip.up{color:var(--upc);border-color:color-mix(in srgb,var(--upc) 45%,transparent);background:color-mix(in srgb,var(--upc) 12%,transparent)}
++.chip.dn{color:var(--dnc);border-color:color-mix(in srgb,var(--dnc) 45%,transparent);background:color-mix(in srgb,var(--dnc) 12%,transparent)}
++.chip.gold{color:var(--ytx);border-color:var(--yline);background:var(--ybg)}.chip.solid{color:#fff;border:0}
++.dgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px 12px;margin-top:11px;font-size:.78rem;color:var(--muted)}
++.dgrid b{display:block;font-size:1.02rem;color:var(--strong);font-weight:700;margin-top:1px}
++.levels{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:10px;font-size:.8rem;color:var(--muted)}.levels b{color:var(--strong);font-weight:650}
++.pxrow{display:flex;align-items:baseline;gap:10px;margin-top:2px}.pxrow .px{font-size:1.55rem;font-weight:800;letter-spacing:-.03em}.pxrow .chg{font-weight:650;font-size:.92rem}
++.wstrip{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:13px 17px}.wstrip .t{font-weight:800;color:var(--accent)}
++.wstrip .sq{display:inline-flex;gap:2px}.wstrip .sq i{width:10px;height:10px;border-radius:2px;display:block}.wstrip small{flex-basis:100%}
++.wdot{display:inline-block;width:8px;height:8px;border-radius:2px;margin:0 4px 1px 0;vertical-align:middle}
++.legend2{display:flex;gap:12px;flex-wrap:wrap;font-size:.75rem;color:var(--muted);margin-top:4px}.legend2 i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:4px;vertical-align:middle}
++@media(max-width:735px){.mark{letter-spacing:.16em;font-size:1.12rem}.mark em{white-space:nowrap;letter-spacing:0}.rightbar .btn{white-space:nowrap}.chartdates{flex-wrap:wrap;row-gap:2px}.chartdates .legend2{order:3;flex-basis:100%;justify-content:center}.dgrid{gap:6px 9px}.dgrid b{font-size:.95rem}.pxrow .px{font-size:1.35rem}}
+diff --git a/mobile/src/ui.js b/mobile/src/ui.js
+index f0b0199..1f8efd6 100644
+--- a/mobile/src/ui.js
++++ b/mobile/src/ui.js
+@@ -3,7 +3,7 @@ const esc=x=>String(x??'').replace(/[<>&"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
+ const fmt=(n,k=1)=>finite(n)?n.toLocaleString('zh-TW',{minimumFractionDigits:k,maximumFractionDigits:k}):'—',pct=x=>finite(x)?(x>0?'+':'')+fmt(x*100,2)+'%':'—';
+ const icons={今日:'M3 11 12 3 21 11V21H15V14H9V21H3Z',排名:'M3 19H21M5 15V11M12 15V4M19 15V8',組合:'M11 3A9 9 0 1 0 21 13H11ZM15 3V9H21A8 8 0 0 0 15 3Z',驗效:'M3 18 8 12 12 15 21 5M3 4V21H21',設定:'M4 6H12M17 6H20M4 12H7M12 12H20M4 18H12M17 18H20M17 6A2.5 2.5 0 1 1 12 6A2.5 2.5 0 1 1 17 6M12 12A2.5 2.5 0 1 1 7 12A2.5 2.5 0 1 1 12 12M17 18A2.5 2.5 0 1 1 12 18A2.5 2.5 0 1 1 17 18',資料:'M20 8A9 9 0 0 0 4 7L3 10M3 5V10H8M4 16A9 9 0 0 0 20 17L21 14M16 14H21V19',star:'M12 3 15 9 22 10 17 15 18 22 12 18 6 22 7 15 2 10 9 9Z',info:'M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M12 11V17M12 7V7.5',close:'M5 5 19 19M5 19 19 5',save:'M12 3V16M7 11 12 16 17 11M4 15V21H20V15'};
+ const icon=(k,on=false)=>'<svg width="20" height="20" viewBox="0 0 24 24" fill="'+(on?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+icons[k]+'"/></svg>';
+-const logo='<svg viewBox="0 0 512 512" width="37" height="37" aria-hidden="true"><path fill="#0b3033" d="M0 0H512V512H0Z"/><path d="M104 102H171V237L308 102H404L245 255L413 410H311L171 273V410H104Z" fill="#baf5df"/><circle cx="374" cy="249" r="35" fill="#e6bd7a"/></svg>';
++const logo='<svg viewBox="0 0 512 512" width="37" height="37" aria-hidden="true"><path fill="#0f1729" d="M0 0H512V512H0Z"/><path d="M104 102H171V237L308 102H404L245 255L413 410H311L171 273V410H104Z" fill="#e9b949"/><circle cx="374" cy="249" r="35" fill="#f0464b"/></svg>';
+ const line=(a,b)=>'<div class="line"><span>'+esc(a)+'</span><b>'+esc(b)+'</b></div>',kpi=(a,b)=>'<div class="metric panel"><small>'+esc(a)+'</small><b>'+esc(b)+'</b></div>';
+ const button=(id,label,kind='btn',attr='')=>'<button type="button" data-do="'+esc(id)+'" class="'+kind+'" '+attr+'>'+label+'</button>';
+ const note=(t,w=false)=>'<div class="hint '+(w?'caution':'')+'">'+esc(t)+'</div>',tag=(t,w=false)=>'<span class="tag '+(w?'wait':'')+'">'+esc(t)+'</span>';
+@@ -70,12 +70,44 @@ function chart(x,small=false){
+  const mapX=i=>(pad+(W-2*pad)*i/(v.length-1)).toFixed(1),mapY=z=>(H-pad-(H-pad*2)*(z-lo)/range).toFixed(1);
+  let path='',part=false;
+  v.forEach((z,i)=>{if(!finite(z)){part=false;return}path+=(part?'L':'M')+mapX(i)+' '+mapY(z);part=true});
+- const color=small?(valid.at(-1)>=valid[0]?'#168570':'#bc7866'):'#83e4c1',id='c'+(++drawID);
++ const color=small?(valid.at(-1)>=valid[0]?'#f0464b':'#16a35f'):'#e9b949',id='c'+(++drawID);   // 3.48 紅漲綠跌
+  const grid=small?'':[.15,.50,.85].map(a=>'<path d="M0 '+H*a+'H'+W+'" stroke="#c8e9dd" opacity=".16" stroke-dasharray="4 5"/>').join('');
+  const area=v.length===valid.length?'<defs><linearGradient id="'+id+'" x2="0" y2="1"><stop stop-color="'+color+'" stop-opacity=".26"/><stop offset="1" stop-color="'+color+'" stop-opacity=".01"/></linearGradient></defs><path d="'+path+'L'+(W-pad)+' '+H+'L'+pad+' '+H+'Z" fill="url(#'+id+')"/>':'';
+  const dot=!small&&part?'<circle cx="'+(W-pad)+'" cy="'+mapY(v.at(-1))+'" r="5" fill="#c5fae2" stroke="#204e45" stroke-width="2"/>':'';
+  return '<svg role="img" aria-label="最近 '+v.length+' 日還原價走勢" viewBox="0 0 '+W+' '+H+'">'+grid+area+'<path d="'+path+'" stroke="'+color+'" stroke-width="'+(small?1.9:2.8)+'" stroke-linejoin="round" stroke-linecap="round" fill="none"/>'+dot+'</svg>'
+ }
++// ---------------------------------------------------------------- 3.48 呈現：趨勢 K 線、個股現行細節、母池風度（只顯示、不進分數）
++const WINDC={'強風':'#d9363e','亂流':'#e9a23b','陣風':'#4e9cf5','無風':'#64748b'};
++const chip=(t,k='')=>'<span class="chip '+k+'">'+esc(t)+'</span>';
++const windChip=(w,pre='')=>w?'<span class="chip solid" style="background:'+(WINDC[w]||'#64748b')+'">'+esc(pre+w)+'</span>':'';
++function trendChart(t){                                 // 灰＝收盤、金＝5 日線、青＝40 日線；下方紅柱＝5 日線在 40 日線上方、綠柱＝下方
++ const a=R.D.assets.find(x=>x.t===t);if(!a)return '';
++ const v=a.v.slice(-130).map(b=>b?b.c:null);
++ if(v.length<130||v.some(x=>!finite(x)))return chart(R.rows.find(r=>r.t===t));
++ const ma=(k,i)=>avg(v.slice(i-k+1,i+1)),idx=[...Array(90).keys()].map(k=>k+40);
++ const c=idx.map(i=>v[i]),m5=idx.map(i=>ma(5,i)),m40=idx.map(i=>ma(40,i)),pw=idx.map((i,k)=>100*(m5[k]-m40[k])/m40[k]);
++ const all=[...c,...m5,...m40],lo=Math.min(...all),hi=Math.max(...all),range=hi-lo||1,W=510,H=150,top=6,band=26,ph=H-band-10;
++ const X=k=>(6+(W-12)*k/89).toFixed(1),Y=z=>(top+(ph-top)*(1-(z-lo)/range)).toFixed(1);
++ const line=(arr,col,w)=>'<path d="'+arr.map((z,k)=>(k?'L':'M')+X(k)+' '+Y(z)).join('')+'" style="stroke:'+col+'" stroke-width="'+w+'" fill="none" stroke-linejoin="round" stroke-linecap="round"/>';
++ const pm=Math.max(...pw.map(Math.abs))||1,mid=H-band/2-2;
++ const bars=pw.map((z,k)=>{const h=Math.max(1,Math.abs(z)/pm*(band/2-1));return '<rect x="'+(+X(k)-1.6).toFixed(1)+'" y="'+(z>=0?mid-h:mid).toFixed(1)+'" width="3.2" height="'+h.toFixed(1)+'" style="fill:'+(z>=0?'var(--upc)':'var(--dnc)')+'" opacity=".85"/>'}).join('');
++ return '<svg role="img" aria-label="趨勢 K 線：近 90 日收盤、5 日線、40 日線與多空力道" viewBox="0 0 '+W+' '+H+'">'+line(c,'var(--muted)',1.6)+line(m40,'#14b8a6',2)+line(m5,'#e9b949',2.2)+
++  '<circle cx="'+X(89)+'" cy="'+Y(c[89])+'" r="4.5" style="fill:'+(c[89]>=c[88]?'var(--upc)':'var(--dnc)')+'"/>'+bars+'</svg>'
++}
++function detailBits(r){
++ const d=r.detail;if(!d)return '';
++ const al={'多頭排列':'up','空頭排列':'dn'}[d.align]||'';
++ const cf=r.confirm?(r.confirm.ok?chip('多重確認','up'):chip('待確認：'+r.confirm.miss.slice(0,2).join('、'))):'';
++ return '<div class="chips">'+cf+windChip(d.wind,'個股')+chip(d.align,al)+d.tags.slice(0,3).map(t=>chip(t,BEARISH.includes(t)?'dn':'up')).join('')+'</div>'+
++ '<div class="dgrid"><div>多空力道<b class="'+(d.power>0?'up':d.power<0?'down':'')+'">'+(d.power>0?'+':'')+fmt(d.power,1)+'</b></div><div>RSI(14)<b>'+fmt(d.rsi,0)+'</b></div><div>60日位置<b>'+fmt(d.pos60*100,0)+'%</b></div>'+
++ '<div>量比<b>'+(finite(d.volr)?fmt(d.volr,2):'—')+'</b></div><div>距20日高<b>'+pct(d.hi20)+'</b></div><div>連續紅K<b>'+d.redk+'</b></div></div>'+
++ '<div class="levels"><span>月線 <b>'+fmt(d.ma20,2)+'</b></span><span>60日線 <b>'+fmt(d.ma60,2)+'</b></span><span>停損參考 <b>'+fmt(d.stop20,2)+'</b>／<b>'+fmt(d.stop7,2)+'</b></span></div>'
++}
++function windStrip(){
++ const w=R.wind;if(!w)return '';
++ const play={'強風':'強勢股可依規則找進場點，第 3 根以上紅 K 不追。','陣風':'線下但動能轉強，只做最強的。','亂流':'線上但動能轉弱，短線有賺先落袋。','無風':'線下且動能轉弱，新單先不進場。'}[w.wind]||'';
++ return '<section class="panel wstrip"><span class="t">🪁 母池風度</span>'+windChip(w.wind)+chip(w.cycle,'gold')+'<span class="sq" aria-label="近 15 日風度">'+w.seq.map(([d,x])=>'<i title="'+esc(d+' '+x)+'" style="background:'+(WINDC[x]||'#334155')+'"></i>').join('')+'</span><small class="muted">'+esc(play)+'　'+esc(w.basis)+'，近 15 個交易日；只顯示，不改名單。</small></section>'
++}
+ const favID=t=>s+'/'+(f.demo?'D':'M')+'/'+t;
+ const starred=t=>fav.includes(favID(t));
+ const star=t=>button('star:'+t,icon('star',starred(t)),'icon','aria-label="'+(starred(t)?'取消收藏':'加入收藏')+'" aria-pressed="'+starred(t)+'"');
+@@ -89,11 +121,11 @@ function why(r){
+ }
+ function row(r){
+  const i=R.rows.indexOf(r)+1;
+- return button('detail:'+r.t,'<span class="idx">'+(finite(r.score)?String(i).padStart(2,'0'):'—')+'</span><span class="grow"><b>'+(starred(r.t)?'★ ':'')+esc(r.name)+'</b><small>'+esc(r.t)+' · '+esc(r.sector)+'</small></span><span class="spark">'+chart(r,true)+'</span><span class="right"><b class="number">'+txtScore(r)+'</b><small class="'+(P.watch.includes(r.t)?'up':'')+'">'+esc(why(r))+'</small></span>','rank '+(r.t===focus?'focus':''))
++ return button('detail:'+r.t,'<span class="idx">'+(finite(r.score)?String(i).padStart(2,'0'):'—')+'</span><span class="grow"><b>'+(starred(r.t)?'★ ':'')+esc(r.name)+'</b><small>'+(r.detail?'<i class="wdot" style="background:'+(WINDC[r.detail.wind]||'#64748b')+'"></i>':'')+esc(r.t)+' · '+esc(r.sector)+'</small></span><span class="spark">'+chart(r,true)+'</span><span class="right"><b class="number">'+txtScore(r)+'</b><small class="'+(P.watch.includes(r.t)?'up':'')+'">'+esc(why(r))+'</small></span>','rank '+(r.t===focus?'focus':''))
+ }
+ function hero(r,active=true){
+  const days=R.D.dates,ip=R.rows.indexOf(r),q=P.checks.get(r.t);
+- return '<section class="hero panel"><div class="between top"><span>'+esc(r.t)+'　'+esc(r.sector)+'</span>'+tag(why(r),!q.visible)+'</div><div class="between"><div class="grow"><h1 class="big">'+esc(r.name)+'</h1><div class="small">'+money(s)+' '+fmt(r.p,2)+'　<span class="pct '+(r.ret<0?'down':'')+'">'+pct(r.ret)+'</span></div></div><div class="score">'+txtScore(r)+'<small>研究分'+(finite(r.score)?' · #'+(ip+1):'')+'</small></div></div><div class="chart">'+chart(r)+'</div><div class="chartdates"><span>'+days.at(-90)+'</span><span>90 日還原價</span><span>'+R.asof+'</span></div>'+proCon(r)+'<div class="between foot"><div class="grow">追價觀察上限　<b>'+fmt(r.cap,2)+'</b></div>'+star(r.t)+(active?button('detail:'+r.t,'看評分','text'):'')+'</div></section>'
++ return '<section class="hero panel"><div class="between top"><span>'+esc(r.t)+'　'+esc(r.sector)+'</span>'+tag(why(r),!q.visible)+'</div><div class="between"><div class="grow"><h1 class="big">'+esc(r.name)+'</h1><div class="pxrow"><span class="px '+(r.ret<0?'down':r.ret>0?'up':'')+'">'+fmt(r.p,2)+'</span><span class="chg '+(r.ret<0?'down':r.ret>0?'up':'')+'">'+pct(r.ret)+'</span><small>'+money(s)+'</small></div></div><div class="score">'+txtScore(r)+'<small>研究分'+(finite(r.score)?' · #'+(ip+1):'')+'</small></div></div>'+detailBits(r)+'<div class="chart">'+trendChart(r.t)+'</div><div class="chartdates"><span>'+days.at(-90)+'</span><span class="legend2"><span><i style="background:var(--muted)"></i>收盤</span><span><i style="background:#e9b949"></i>5 日線</span><span><i style="background:#14b8a6"></i>40 日線</span></span><span>'+R.asof+'</span></div>'+proCon(r)+'<div class="between foot"><div class="grow">追價觀察上限　<b>'+fmt(r.cap,2)+'</b></div>'+star(r.t)+(active?button('detail:'+r.t,'看評分','text'):'')+'</div></section>'
+ }
+ function proCon(r){                                     // 3.47 P2-01：每個高分標的同時列出最高正貢獻與最強反證
+  const e=Object.entries(r.parts||{}).filter(([,v])=>finite(v));
+@@ -111,7 +143,7 @@ function home(){
+  const shown=R.rows.slice(0,5);
+  const feel='<div class="segment"><i style="flex:'+u+'"></i><i style="flex:'+(valid.length-u-d)+'"></i><i style="flex:'+d+'"></i></div><div class="between legend"><span class="up">'+u+' 上漲</span><span>'+(valid.length-u-d)+' 平盤</span><span class="down">'+d+' 下跌</span></div>';
+  const reason=P.alerts[0]||(R.issues.length&&!f.demo?R.issues.join('、'):P.watch.length?'優先研究　'+P.watch.join('、'):'本期沒有合適候選，保留現金。');
+- return '<div class="columns"><div class="stack">'+hero(r)+'<div class="metrics">'+kpi('有效標的',R.plan.pool.length+' / '+R.rows.length)+kpi(R.calibrated?'歷史門檻':'觀察門檻',R.T)+kpi('優先研究',(R.issues.length&&!f.demo?0:P.watch.length)+' 檔')+'</div>'+note(reason,!!P.alerts.length||!!R.issues.length&&!f.demo)+
++ return '<div class="columns"><div class="stack">'+hero(r)+windStrip()+'<div class="metrics">'+kpi('有效標的',R.plan.pool.length+' / '+R.rows.length)+kpi(R.calibrated?'歷史門檻':'觀察門檻',R.T)+kpi('優先研究',(R.issues.length&&!f.demo?0:P.watch.length)+' 檔')+'</div>'+note(reason,!!P.alerts.length||!!R.issues.length&&!f.demo)+
+  box('名單廣度',feel+line('相對基準','可評分標的等權')+line('資料來源',f.source),button('nav:驗效','查驗效','text'))+'</div><div class="stack"><section class="panel"><div class="sect"><h2>研究分排行</h2>'+button('nav:排名','全部 '+R.rows.length+' 檔','text')+'</div>'+shown.map(row).join('')+'</section>'+how()+'</div></div>'
+ }
+ function listView(){
+@@ -130,7 +162,7 @@ function details(t){
+   return '<div class="contribution"><span>'+esc(k)+'</span><div class="track"><i class="'+(v<0?'neg':'')+'" style="width:'+width+'%;left:'+(v<0?50-width:50)+'%"></i></div><b>'+(finite(z)?(z>0?'+':'')+fmt(z,2):'缺值')+'</b></div>'
+  }).join('');
+  modal('個別標的',hero(r,false)+note(c.reasons.join('、')|| (f.demo?'這是教學用虛擬公司，請勿據此交易。':R.issues[0]||'入選研究名單。請複核公告、委託價及投資組合限制。'),true)+
+- '<h2>分數從哪裡來</h2>'+parts+'<p class="tiny">以 50 分為中性，加減每一類因子貢獻。資料不足不視為正向訊號。</p><div>'+line('有效權重',finite(r.cover)?r.cover+'%':'—')+line('20 日線乖離',pct(r.bias))+line('20 日波動',pct(r.vol))+line('60 日均線',fmt(r.ma60,2))+line('20 日平均成交額',fmt(r.adv,0))+line('情境上限試算',c.qty+' 股')+'</div>'+button('pin:'+t,'在首頁顯示這一檔','btn secondary wide'))
++ (r.detail?'<h2>個股現行細節</h2><div>'+line('5／10／20／60 日線',[r.detail.ma5,r.detail.ma10,r.detail.ma20,r.detail.ma60].map(x=>fmt(x,2)).join('／'))+line('均線排列',r.detail.align)+line('個股風度',r.detail.wind+'（MACD 柱 '+(r.detail.hist>0?'+':'')+fmt(r.detail.hist,3)+'）')+line('多空力道（5 日線對 40 日線）',(r.detail.power>0?'+':'')+fmt(r.detail.power,2)+'%')+line('RSI(14)',fmt(r.detail.rsi,1))+line('60 日位置',fmt(r.detail.pos60*100,0)+'%')+line('量比（對前 5 日）',finite(r.detail.volr)?fmt(r.detail.volr,2):'—')+line('距 20 日高點',pct(r.detail.hi20))+line('連續紅 K',r.detail.redk+' 天')+line('線型',r.detail.tags.join('、')||'無')+line('停損參考：跌破月線／−7%',fmt(r.detail.stop20,2)+'／'+fmt(r.detail.stop7,2))+'</div><p class="tiny">只顯示，不進分數。停損參考只是價位線，驗效固定在第 '+h+' 個交易日收盤出場。手機只有收盤與開盤價，不計算 KD。</p>':'')+'<h2>分數從哪裡來</h2>'+parts+'<p class="tiny">以 50 分為中性，加減每一類因子貢獻。資料不足不視為正向訊號。</p><div>'+line('有效權重',finite(r.cover)?r.cover+'%':'—')+line('20 日線乖離',pct(r.bias))+line('20 日波動',pct(r.vol))+line('60 日均線',fmt(r.ma60,2))+line('20 日平均成交額',fmt(r.adv,0))+line('情境上限試算',c.qty+' 股')+'</div>'+button('pin:'+t,'在首頁顯示這一檔','btn secondary wide'))
+ }
+ 
+ const input=(name,label,val,max=100)=>'<label>'+label+'<input id="'+name+'" type="number" inputmode="decimal" min="0" max="'+max+'" step="any" required value="'+esc(val)+'"></label>';
+@@ -155,11 +187,11 @@ function verifyPage(){
+ }
+ function options(){
+  const stand=!!(navigator.standalone||matchMedia('(display-mode: standalone)').matches);
+- return '<div class="columns"><div class="stack">'+box('資料與設定',line('程式版本','3.47.0 · 行動版')+line('使用方式',stand?'主畫面網頁 App':location.protocol==='file:'?'本機檔案':'瀏覽器')+line('資料來源',f.source)+line('計分模式',R.rich?'多因子':'價量')+line('本次檔數',R.rows.length+' 檔')+line('當地交易階段',R.cal.phase)+line('資料收盤 / 應到',R.asof+' / '+(R.cal.expected||'未知'))+line('載入時間',f.stamp?new Date(f.stamp).toLocaleString('zh-TW'):'示範')+
++ return '<div class="columns"><div class="stack">'+box('資料與設定',line('程式版本','3.48.0 · 行動版')+line('使用方式',stand?'主畫面網頁 App':location.protocol==='file:'?'本機檔案':'瀏覽器')+line('資料來源',f.source)+line('計分模式',R.rich?'多因子':'價量')+line('本次檔數',R.rows.length+' 檔')+line('當地交易階段',R.cal.phase)+line('資料收盤 / 應到',R.asof+' / '+(R.cal.expected||'未知'))+line('載入時間',f.stamp?new Date(f.stamp).toLocaleString('zh-TW'):'示範')+
+  line('帳號空間',SPACE==='local'?'本機檔案（無帳號）':SPACE==='guest'?'未登入':'登入帳號 '+SPACE.slice(1,7)+(spaceNote?'（'+spaceNote+'）':''))+
+  (f.prov?line('行情來源',f.prov.provider)+line('抓取時間 / 應到收盤',new Date(f.prov.fetched).toLocaleString('zh-TW')+' / '+f.prov.expected)+line('批次 / 檔數',f.prov.batches+' / '+f.prov.codes):'')+
+  (f.hash?line('原始檔 SHA-256',f.hash.slice(0,16)+'…'):'')+(R.rich?line('附加因子時點',f.pit==='per-column-v1'?'逐欄證明':'未逐欄證明（不進驗效）'):'')+
+- '<div class="stack" style="margin-top:12px">'+button('data','更換資料與自選清單','btn primary')+button('guide','查看安裝與快速使用','btn')+button('demo','切回虛擬示範','btn')+'</div>')+
++ '<label style="margin-top:12px">外觀'+select('theme',['跟隨系統','深色','淺色'],({dark:'深色',light:'淺色'})[themePref()]||'跟隨系統','外觀')+'</label><div class="stack" style="margin-top:12px">'+button('data','更換資料與自選清單','btn primary')+button('guide','查看安裝與快速使用','btn')+button('demo','切回虛擬示範','btn')+'</div>')+
+  box('本機檔案','<div class="stack">'+button('export','下載本期排名 CSV','btn')+button('log','下載本期前瞻紀錄 JSON','btn')+button('backup','加密備份全部本機資料','btn')+button('restore-backup','從備份還原（先預覽）','btn')+
+  (legacyCount?button('legacy','發現 3.46 舊資料 '+legacyCount+' 項，檢視並匯入','btn secondary'):'')+button('reset','清除此裝置的 KOSTO 資料','btn danger')+'</div>')+
+  box('臨時休市（颱風等）','<label>每行一筆：市場,日期,原因<textarea id="closures" placeholder="TW,2026-09-29,颱風停市">'+esc(Object.entries(load('closures',{})).flatMap(([m,o])=>Object.entries(o).map(([d,w])=>m+','+d+','+w)).join('\n'))+'</textarea></label>'+button('closures','套用臨時休市','btn')+'<p class="tiny">以交易所公告為準。已封存的紀錄不會改寫到期日，受影響的批次會列為待核。</p>')+'</div><div class="stack">'+box('資訊來源','<div class="stack"><p class="small">自選日線取自 Yahoo Finance，可能延遲或限流。僅用完整收盤，未接即時逐筆行情。上傳 CSV 只在此瀏覽器解析。重大消息不自動加分。</p><a href="https://www.twse.com.tw/" target="_blank" rel="noreferrer">臺灣證券交易所</a><a href="https://mops.twse.com.tw/" target="_blank" rel="noreferrer">公開資訊觀測站</a><a href="https://www.sec.gov/edgar/search/" target="_blank" rel="noreferrer">SEC EDGAR</a><a href="https://www.nyse.com/trade/hours-calendars" target="_blank" rel="noreferrer">NYSE 交易時段</a></div>')+
+@@ -171,7 +203,7 @@ function render(){
+  '<div class="bar">'+tabs(Object.entries(names),s,'scope','markets')+tabs(terms(s).map(t=>[t,t+' 日']),h,'h')+'</div>'+
+  (isETF(s)?'<div class="row" style="margin:0 0 13px"><label for="group" class="nowrap">比較類別</label>'+select('group',groups(f),group,'ETF 類別')+'</div>':'')+
+  '<div class="banner '+(!R.issues.length?'ok':'')+'"><span>'+(f.demo?'示範資料 · 虛擬走勢':R.issues.length?esc(R.issues.join('、')):esc(f.source)+' · '+(R.rich?'多因子':'價量'))+'　'+R.asof+' 收盤</span>'+button('data',f.demo?'載入日線':'檢查來源','text')+'</div>'+
+- '<main>'+({'今日':home,'排名':ranking,'組合':portfolio,'驗效':verifyPage,'設定':options})[page]()+'</main><footer class="tiny">KOSTO 3.47　·　研究與試算　·　未連接券商</footer>';
++ '<main>'+({'今日':home,'排名':ranking,'組合':portfolio,'驗效':verifyPage,'設定':options})[page]()+'</main><footer class="tiny">KOSTO 3.48　·　研究與試算　·　未連接券商</footer>';
+ }
+ function guide(){
+  modal('安裝與快速使用','<h3>在 iPhone 或 iPad 安裝</h3><ol><li>用 Safari 開啟私人網址，以有權限的帳號登入。</li><li>點「分享」，必要時先點「更多」或「檢視更多內容」。</li><li>選「加入主畫面」，開啟「打開為網頁 App」，再點「加入」。</li></ol>'+note('請從主畫面圖示打開後，再設定持股及日誌。每台裝置分開安裝。無須 Python 或 App Store。')+
+@@ -310,6 +342,11 @@ document.addEventListener('click',e=>change(()=>{
+ document.addEventListener('input',e=>{if(e.target.id==='q'){query=e.target.value;$('#ranks').innerHTML=listView()}});
+ document.addEventListener('change',async e=>{
+  try{
++  if(e.target.id==='theme'){                          // 3.48 外觀：跟隨系統／深色／淺色（這台裝置的偏好，不分帳號）
++   const v=({'深色':'dark','淺色':'light'})[e.target.value]||'';
++   try{v?localStorage.setItem('kosto347:theme',v):localStorage.removeItem('kosto347:theme')}catch{}
++   applyTheme(v);return
++  }
+   if(e.target.id==='file'&&e.target.files?.length){
+    const file=e.target.files[0],scope=s;
+    if(file.size>16000000)throw Error('檔案太大，請改用桌面版。');
+@@ -344,7 +381,10 @@ function recheck(){
+  }
+ }
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)recheck()});setInterval(recheck,60000);
++function themePref(){try{return localStorage.getItem('kosto347:theme')||''}catch{return ''}}
++function applyTheme(v=themePref()){if(v==='dark'||v==='light')document.documentElement.dataset.theme=v;else delete document.documentElement.dataset.theme}
+ async function boot(){
++ applyTheme();
+  let last=null;try{last=localStorage.getItem('kosto347:last')}catch{}
+  let sp=await resolveSpace();
+  if(sp==='offline'){sp=last&&/^u[0-9a-f]{16}$/.test(last)?last:'local';spaceNote='離線，沿用上次登入'}
+diff --git a/tests/_v348_fixture.py b/tests/_v348_fixture.py
+new file mode 100644
+index 0000000..2867535
+--- /dev/null
++++ b/tests/_v348_fixture.py
+@@ -0,0 +1,46 @@
++"""v3.48 測試用的小型研究資料包：日報酬 R、開收 OC、原始收盤、大盤指數都和 FWD 一致（用 bundle.forward_returns 產生）。"""
++from types import SimpleNamespace
++
++import numpy as np
++import pandas as pd
++
++
++def dbundle(S=150, N=60, seed=3, strength=0.0025, step=5, crash_from=None):
++    from kosto.bundle import forward_returns
++    rng = np.random.default_rng(seed)
++    facs = ["t_mom60", "t_rs120", "t_rev5", "t_lowvol", "c_foreign20", "c_trust20", "f_rev_yoy", "f_ep", "g_us_lead", "k_egg"]
++    D = S * step + 70
++    sig_rel = np.arange(0, S * step, step)
++    X = np.zeros((S, N))
++    X[0] = rng.normal(size=N)
++    for k in range(1, S):
++        X[k] = 0.95 * X[k - 1] + np.sqrt(1 - 0.95 ** 2) * rng.normal(size=N)
++    drift = np.zeros((D, N))
++    for k, t in enumerate(sig_rel):
++        drift[t + 1:t + 1 + step] = strength * X[k]
++    drift[sig_rel[-1] + 1:] = strength * X[-1]
++    if crash_from is not None:
++        drift[crash_from:] -= 0.004
++    R = (drift + rng.normal(0, 0.015, (D, N))).astype(np.float32)
++    gap = rng.normal(0, 0.006, (D, N))
++    OC = ((1 + R) / (1 + gap) - 1).astype(np.float32)
++    price = 50 * np.cumprod(1 + R.astype(float), axis=0)
++    H = {"short": 5, "mid": 20, "long": 60}
++    FWD = np.stack([forward_returns(R, OC, sig_rel, H[h]) for h in ("short", "mid", "long")])
++    U = np.zeros((S, N, len(facs)), np.uint16)
++    for i in range(S):
++        for k in range(len(facs)):
++            x = X[i] if k == 0 else rng.normal(size=N)
++            r = pd.Series(x).rank().to_numpy()
++            U[i, :, k] = (1 + np.round((r - 1) * 65534 / (N - 1))).astype(np.uint16)
++    idx = 100 * np.cumprod(1 + R.astype(float).mean(axis=1))
++    MK = np.zeros((D, 11), np.float32)
++    MK[:, -4] = idx
++    days = pd.bdate_range("2019-01-01", periods=D)
++    cfg = {"research": {"signal_step": step, "train_min_months": 12, "holdout_months": 12, "retrain_months": 6}}
++    a = {"U": U, "FWD": FWD, "R": R, "OC": OC, "TRADE": np.ones((S, N), bool), "CAP": np.full((S, N), 5e7, np.float32),
++         "CLOSE": price[sig_rel].astype(np.float32), "MKT_DAILY": MK}
++    return SimpleNamespace(a=a, factors=facs, tickers=[f"{3000 + j}" for j in range(N)], sig_dates=days[sig_rel], sig_pos=sig_rel,
++                           days=days, meta={"directions": [1] * len(facs), "horizons": [["short", "mid", "long"]] * len(facs),
++                                            "names": [f"測{j}" for j in range(N)], "config": cfg, "built": f"seed{seed}",
++                                            "horizon_days": H}), X
+diff --git a/tests/test_release347.py b/tests/test_release347.py
+index 3523d1f..842ec86 100644
+--- a/tests/test_release347.py
++++ b/tests/test_release347.py
+@@ -250,7 +250,7 @@ def test_release_version_and_offline_build_present():
+     from pathlib import Path
+     from kosto import __version__
+     root = Path(__file__).resolve().parents[1]
+-    assert __version__ == "3.47.0"
+-    html = (root / "KOSTO_347_Offline.html").read_text(encoding="utf-8")
+-    assert "3.47.0" in html and "/manifest.webmanifest" not in html
+-    assert not (root / "KOSTO_346_Offline.html").exists()
++    assert __version__ == "3.48.0"                    # 3.48：只改版本號與離線檔名，其餘檢查不變
++    html = (root / "KOSTO_348_Offline.html").read_text(encoding="utf-8")
++    assert "3.48.0" in html and "/manifest.webmanifest" not in html
++    assert not (root / "KOSTO_346_Offline.html").exists() and not (root / "KOSTO_347_Offline.html").exists()
+diff --git a/tests/test_v344.py b/tests/test_v344.py
+index f2d1ae1..d188e10 100644
+--- a/tests/test_v344.py
++++ b/tests/test_v344.py
+@@ -304,7 +304,7 @@ def test_composite_protocol_and_wiring():
+ 
+ def test_version():
+     from kosto import __version__
+-    assert __version__ == "3.47.0"
++    assert __version__ == "3.48.0"
+ 
+ 
+ # ------------------------------------------------------------------ 放風箏策略
+diff --git a/tests/test_v348.py b/tests/test_v348.py
+new file mode 100644
+index 0000000..ee59487
+--- /dev/null
++++ b/tests/test_v348.py
+@@ -0,0 +1,225 @@
++"""v3.48 截長補短（docs/v3.48_protocol.md）：綜合分決策層、個股現行細節、跨端一致、呈現。舊測試全部保留，這裡只新增。"""
++import json
++import subprocess
++import sys
++from pathlib import Path
++
++import numpy as np
++import pandas as pd
++import pytest
++
++sys.path.insert(0, str(Path(__file__).parent))
++from _v348_fixture import dbundle  # noqa: E402
++
++ROOT = Path(__file__).resolve().parents[1]
++
++
++@pytest.fixture(scope="module")
++def dec():
++    from kosto import compdecide as CD
++    B, X = dbundle()
++    return B, CD.run(B)
++
++
++# ------------------------------------------------------------------ A. 決策層
++def test_protocol_written_before_code():
++    p = (ROOT / "docs/v3.48_protocol.md").read_text(encoding="utf-8")
++    for k in ("comp-decide-348", "**3 檔**", "2.6", "G1", "只收第一次", "details-v1", "mobile-346"):
++        assert k in p
++    assert (ROOT / "docs/v348/模型評析.md").is_file()
++
++
++def test_screen_reasons_and_no_lookahead():
++    from kosto import composite as CP, compdecide as CD
++    B, _ = dbundle(S=60, N=20, seed=5)
++    el = CP.eligible(B)
++    L = CD.levels(B)
++    safe, why = CD.screen(B, L, el)
++    i = 40
++    j_hi = int(np.nanargmax(L["I"][i] / L["ma20"][i]))
++    L2 = {k: v.copy() for k, v in L.items()}
++    L2["ceil"][i, j_hi] = L2["I"][i, j_hi] * 0.99                     # 收盤高於追價上限
++    s2, w2 = CD.screen(B, L2, el)
++    assert not s2[i, j_hi] and CD.REASONS[w2[i, j_hi] - 1] == "超出追價上限"
++    B.a["CLOSE"] = B.a["CLOSE"].copy()
++    B.a["CLOSE"][i, 0] = 9.5
++    s3, w3 = CD.screen(B, L, el)
++    assert CD.REASONS[w3[i, 0] - 1] == "股價低於 10 元"
++    # 改動訊號日之後的報酬，訊號日的合格判斷不變（不偷看未來）
++    t = int(B.sig_pos[i])
++    B2, _ = dbundle(S=60, N=20, seed=5)
++    B2.a["R"] = B2.a["R"].copy()
++    B2.a["R"][t + 1:] *= -3
++    L3 = CD.levels(B2)
++    for k in ("I", "ma20", "ma60", "vol", "ceil"):
++        assert np.allclose(L3[k][: i + 1], L[k][: i + 1], equal_nan=True)
++
++
++def test_pick_max_three_ties_by_code_and_threshold_inclusive():
++    from kosto import compdecide as CD
++    s = np.array([70.0, 80.0, 80.0, 69.999999, 75.0, 90.0])
++    safe = np.array([True, True, True, True, True, False])
++    tk = ["3005", "3002", "3001", "3003", "3004", "3000"]
++    p = CD.pick(s, safe, 70, tk)
++    assert [tk[j] for j in p] == ["3001", "3002", "3004"]          # 同分依代碼、最多 3 檔、不合格不選
++    assert [tk[j] for j in CD.pick(s, safe, 80, tk)] == ["3001", "3002"]
++    assert CD.pick(s, safe, 95, tk) == []                             # 沒人過門檻＝空手
++
++
++def test_batch_fill_rules_and_exit_limit():
++    from kosto import composite as CP, compdecide as CD
++    B, _ = dbundle(S=60, N=20, seed=9)
++    el = CP.eligible(B)
++    fwd = np.asarray(B.a["FWD"][1], float)
++    i, H, cost = 30, 20, 0.0067
++    t = int(B.sig_pos[i])
++    R, OC = B.a["R"].copy(), B.a["OC"].copy()
++    R[t + 1, 0] = 0.05; OC[t + 1, 0] = 0.0                            # 開盤跳空 +5%：買不到
++    R[t + 1, 1] = 0.01; OC[t + 1, 1] = 0.0                            # 開盤 +1%：成交
++    R[t + H + 1, 1] = -0.10; OC[t + H + 1, 1] = 0.0                   # 出場日開盤跌停
++    B.a["R"], B.a["OC"] = R, OC
++    cr = np.full(20, 1.05)
++    r = CD.batch(B, i, H, [0, 1], el[i], fwd, cr, cost)
++    assert r["fills"] == 1 and r["legs"] == 2
++    exp1 = (1 + fwd[i, 1]) * 0.9 - 1 - cost
++    assert abs(r["net"] - (0 + exp1) / 2) < 1e-12                      # 沒買到的部位＝現金 0，不遞補
++    cr2 = cr.copy(); cr2[1] = 1.005                                    # 開盤 +1% 高於追價上限 +0.5% → 也不成交
++    assert CD.batch(B, i, H, [1], el[i], fwd, cr2, cost)["fills"] == 0
++    assert CD.batch(B, i, H, [], el[i], fwd, cr, cost) == {"empty": True}
++    assert CD.batch(B, len(B.sig_pos) - 1, 80, [1], el[-1], fwd, cr, cost) is None   # 持有期超過資料尾端＝還沒到期
++
++
++def test_non_overlapping_schedule():
++    from kosto import composite as CP, compdecide as CD
++    B, _ = dbundle()
++    cal = CP.Calendar(B)
++    for H in (5, 20, 60):
++        dev, hold = CD.schedule_rows(cal, H)
++        both = np.r_[dev, hold]
++        assert np.all(np.diff(cal.sp[both]) >= H)                      # 持有期互不重疊
++        assert np.all(cal.sp[dev] + H + 1 <= cal.sp[cal.holdout])      # 開發期的持有期結束在保留期之前
++        assert np.all(hold >= cal.holdout)
++
++
++def test_run_threshold_rules_and_today(dec):
++    from kosto import composite as CP, compdecide as CD
++    B, out = dec
++    assert out["policy"] == "comp-decide-348"
++    for h in CP.HZ:
++        o = out[h]
++        assert "error" not in o, o.get("error")
++        assert o["T"] in CP.THRESHOLDS
++        ok = [r for r in o["table"] if r["ok"]]
++        if ok:
++            assert o["calibrated"] and o["T"] == max(ok, key=lambda r: (r["lower"], r["n"]))["T"]
++        else:
++            assert not o["calibrated"] and o["T"] == CD.FALLBACK_T and not o["pass"]
++        for r in o["table"]:
++            assert r["ok"] == CD.passed(r, 8)
++        t = o["today"]
++        assert len(t["picks"]) <= 3
++        rows = {r["ticker"]: r for r in t["rows"]}
++        for tk in t["picks"]:
++            assert rows[tk]["state"] == "入選" and rows[tk]["score"] >= o["T"] - 1e-9
++            assert rows[tk]["price"] <= rows[tk]["ceiling"] + 1e-6 and rows[tk]["price"] >= rows[tk]["ma60"] - 1e-6
++        better = [r for r in t["rows"] if not r["pick"] and r["state"] in ("合格但非前三",)]
++        if len(t["picks"]) < 3:
++            assert not better                                          # 有合格的人卻沒選滿 3 檔＝錯
++        assert len(t["digest"]) == 64
++    assert out["long"]["hold"]["n"] < 12 and out["long"]["long_note"] == "樣本不足，仍待實證"
++    assert out["mid"]["pass"]                                          # 合成資料裡真的有訊號的期間會通過（只驗程式，不代表真實績效）
++
++
++def test_composite_output_unchanged_by_stash():
++    from kosto import composite as CP
++    B, _ = dbundle(seed=21)
++    a = CP.run(B, horizons=("mid",))["mid"]
++    CP.LAST.clear()
++    b = CP.run(B, horizons=("mid",))["mid"]
++    assert a["T"] == b["T"] and a["mode"] == b["mode"]
++    pd.testing.assert_frame_equal(a["latest"], b["latest"])
++
++
++def test_gate_g1_blocks_on_no_wind():
++    from kosto import composite as CP, compdecide as CD
++    B, _ = dbundle(seed=4)
++    cal = CP.Calendar(B)
++    el = CP.eligible(B)
++    L = CD.levels(B)
++    safe, _ = CD.screen(B, L, el)
++    S = np.full(safe.shape, 99.0)
++    fwd = np.asarray(B.a["FWD"][1], float)
++    cr = L["ceil"] / L["I"]
++    dev, _ = CD.schedule_rows(cal, 20)
++    off = CD.evaluate(B, S, safe, el, fwd, cr, dev, 70, 20, 0.0067, gate=["無風"] * cal.S)
++    assert off["n"] == 0 and off["empty"] == len(dev)
++    w = CD.market_wind(B)
++    assert len(w) == cal.S and set(w) <= {"", "強風", "亂流", "陣風", "無風"} and w[-1]
++
++
++def test_forward_log_first_only_and_settlement(dec):
++    from kosto import compdecide as CD
++    B, out = dec
++    o2 = json.loads(json.dumps({h: out[h] for h in ("short", "mid", "long")}, default=float))
++    for h in o2:
++        o2[h]["today"]["date"] = "2026-12-16"
++    lg = CD.log_decisions([], o2)
++    assert len(lg) == 3 and all(x["policy"] == "comp-decide-348" for x in lg)
++    o3 = json.loads(json.dumps(o2))
++    o3["mid"]["today"]["picks"] = ["9999"]
++    assert CD.log_decisions(lg, o3) == lg                              # 同一天、同一期間只收第一次
++    o4 = json.loads(json.dumps(o2))
++    for h in o4:
++        o4[h]["today"]["date"] = "2026-12-01"
++    assert CD.log_decisions([], o4) == []                              # 前瞻起始日之前不記
++    # 用資料包裡已到期的訊號日當作過去的紀錄來結算
++    old = []
++    for i in range(60, 120, 4):
++        d = str(pd.DatetimeIndex(B.sig_dates)[i].date())
++        old.append({"date": d, "h": "mid", "H": 20, "policy": CD.POLICY, "picks": [B.tickers[0], B.tickers[1]],
++                    "ref": {B.tickers[0]: [1.0, 2.0], B.tickers[1]: [1.0, 2.0]}})
++    st = CD.settle_log(B, old)["mid"]
++    assert st["records"] == len(old) and st["n"] >= 10 and np.isfinite(st["mean"])
++
++
++def test_cli_wires_decision_layer():
++    src = (ROOT / "cli.py").read_text(encoding="utf-8")
++    assert "compdecide.run(B" in src and "decide_log" in src and "compdecide.settle_log" in src
++
++
++# ------------------------------------------------------------------ B. 個股現行細節（兩端一致）
++def test_details_cross_end_parity():
++    sys.path.insert(0, str(ROOT / "verification"))
++    import compare_details
++    assert compare_details.main(ROOT / "mobile/src") == 12
++
++
++def test_details_definitions_by_hand():
++    from kosto import details as DT
++    c = [100.0 + 0.5 * k for k in range(121)]                         # 一路上漲：多頭排列、創 20 日新高、強或亂流
++    p = list(c)
++    o = [x - 0.2 for x in c]                                          # 每天收紅
++    a = [1e8] * 120 + [3.5e8]
++    d = DT.stock(c, p, o, a)
++    assert d["align"] == "多頭排列" and "創20日新高" in d["tags"] and d["redk"] == 121 and "連121紅K" in d["tags"]
++    assert abs(d["ma20"] - np.mean(c[-20:])) < 1e-9 and abs(d["volr"] - 3.5) < 1e-12 and d["pos60"] == 1.0
++    assert d["rsi"] == 100.0 and abs(d["hi20"]) < 1e-12 and abs(d["stop7"] - c[-1] * 0.93) < 1e-9
++    flat = DT.stock([50.0] * 121, [50.0] * 121, [50.0] * 121, [1e7] * 121)
++    assert flat["pos60"] == 0.5 and flat["rsi"] == 50.0 and flat["wind"] == "亂流" and flat["redk"] == 0
++    assert DT.stock(c[:100], p[:100], o[:100], a[:100]) is None       # 不足 121 日不給細節
++    assert DT.confirm(d)["ok"] in (True, False) and DT.confirm(None) == {"ok": False, "miss": ["資料不足"]}
++    bad = dict(d, align="空頭排列", wind="無風", tags=["跌破月線"])
++    assert DT.confirm(bad)["miss"] == ["均線空頭排列", "個股無風", "跌破月線"]
++
++
++def test_daily_scores_unchanged_by_details():
++    """details-v1 只顯示：加上細節前後，分數、門檻、名單完全相同（策略識別碼也不變）。"""
++    from kosto import daily_data as dt, daily_model as dm
++    f = dt.demonstration("TW").subset("個股")
++    out = dm.run(f, 20)
++    assert out["policy"] == "daily-345.r1"
++    assert all("detail" in r for r in out["rows"]) and out["wind"]["basis"] == "母池等權代理（非大盤）"
++    leaders = set(out["leaders"])
++    for r in out["rows"]:
++        assert (r["confirm"] is not None) == (r["ticker"] in leaders)
++    json.dumps(out, allow_nan=False, default=str)
+diff --git a/verification/apptest_348.py b/verification/apptest_348.py
+new file mode 100644
+index 0000000..14c9d69
+--- /dev/null
++++ b/verification/apptest_348.py
+@@ -0,0 +1,69 @@
++"""3.48 桌面頁面冒煙測試（Streamlit AppTest，示範資料，不連網）：
++
++* 預設首頁回到 KOSTO 原導覽（不再直接進入每日決策單頁）。
++* 「選股 → 今日選股」頁內切到「每日決策（手機同步）」（不新增頁面）、沒有例外，卡片有個股現行細節（風度、均線、多空力道、RSI、停損參考）。
++* 「選股 → 綜合評分排名」有今日決策（最多 3 檔或空手）、合格原因與驗證表。
++    python verification/apptest_348.py [輸出資料夾]
++"""
++from __future__ import annotations
++
++import os
++import sys
++import time
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parents[1]
++
++
++def render(page: str, demo_desk: bool = False, timeout: int = 900):
++    from streamlit.testing.v1 import AppTest
++    src = (ROOT / "app.py").read_text(encoding="utf-8")
++    src = src.replace('url_path="home", default=True', 'url_path="home"').replace(f'url_path="{page}")', f'url_path="{page}", default=True)')
++    tmp = ROOT / f"_at_{page}.py"
++    tmp.write_text(src, encoding="utf-8")
++    try:
++        at = AppTest.from_file(str(tmp), default_timeout=timeout)
++        at.session_state["demo"] = True
++        if demo_desk:
++            at.session_state["_show_demo"] = True
++            at.session_state["picks_view"] = "每日決策（手機同步）"
++        t = time.time()
++        at.run()
++        return at, time.time() - t
++    finally:
++        tmp.unlink(missing_ok=True)
++
++
++def text_of(at) -> str:
++    parts = [m.value for m in at.markdown] + [c.value for c in at.caption]
++    try:
++        parts += [h.proto.body for h in at.get("html")]
++    except Exception:  # noqa: BLE001
++        pass
++    return "\n".join(str(p) for p in parts)
++
++
++def main(out: Path | None = None) -> dict:
++    os.chdir(ROOT)
++    sys.path.insert(0, str(ROOT))
++    res = {}
++    src = (ROOT / "app.py").read_text(encoding="utf-8")
++    assert 'os.environ.get("KOSTO_DESK_ONLY") == "1"' in src and "歷史研究工具 · 這裡的模型" not in src
++    for page, demo_desk, need in (("picks", True, ("母池風度", "多空力道", "RSI(14)", "60日位置", "停損參考", "研究分", "chip solid")),
++                                  ("score", False, ("今日決策", "最多 3 檔", "高分但這次不選", "開發期：五種門檻", "綜合分"))):
++        at, sec = render(page, demo_desk)
++        errs = [e.message[:400] for e in at.exception]
++        txt = text_of(at)
++        miss = [k for k in need if k not in txt]
++        res[page] = {"seconds": round(sec, 1), "exceptions": errs, "missing": miss}
++        print(page, f"{sec:.0f}s", "exceptions", errs, "missing", miss, flush=True)
++        if out:
++            out.mkdir(parents=True, exist_ok=True)
++            (out / f"apptest_{page}.txt").write_text(txt, encoding="utf-8")
++        assert not errs and not miss, (page, errs, miss)
++    print("AppTest 3.48 PASS")
++    return res
++
++
++if __name__ == "__main__":
++    main(Path(sys.argv[1]) if len(sys.argv) > 1 else None)
+diff --git a/verification/browser_347.py b/verification/browser_347.py
+index e6f93cc..2c69b82 100644
+--- a/verification/browser_347.py
++++ b/verification/browser_347.py
+@@ -19,7 +19,7 @@ from pathlib import Path
+ from playwright.sync_api import sync_playwright
+ 
+ ROOT = Path(__file__).resolve().parents[1]
+-OFFLINE = ROOT / "KOSTO_347_Offline.html"
++OFFLINE = ROOT / "KOSTO_348_Offline.html"
+ SHOTS = Path(sys.argv[sys.argv.index("--shots") + 1]) if "--shots" in sys.argv else None
+ WIDTHS = [(360, 800), (390, 844), (430, 932), (768, 1024), (820, 1180), (1024, 768), (1180, 820), (1400, 960), (844, 390)]
+ 
+diff --git a/verification/browser_offline.py b/verification/browser_offline.py
+index a9e04b7..ebae0e1 100644
+--- a/verification/browser_offline.py
++++ b/verification/browser_offline.py
+@@ -11,7 +11,7 @@ with sync_playwright() as pl:
+         errors=[]
+         tab.set_default_timeout(6500)
+         tab.on("pageerror",lambda e:errors.append(str(e)[:180]))
+-        tab.goto((project/'KOSTO_347_Offline.html').as_uri())
++        tab.goto((project/'KOSTO_348_Offline.html').as_uri())
+         tab.locator("header").wait_for()
+         for name in ['今日','排名','組合','驗效','設定']:
+             tab.locator("nav").get_by_role('button',name=name,exact=True).click()
+diff --git a/verification/compare_details.py b/verification/compare_details.py
+new file mode 100644
+index 0000000..2ca2b7c
+--- /dev/null
++++ b/verification/compare_details.py
+@@ -0,0 +1,128 @@
++"""3.48 details-v1 跨端一致：同一份 CSV 由桌面（kosto/details.py）與手機（engine.js detailsV1／poolWind）各算一次。
++
++情境：四個市場的示範資料，加上 8 組隨機情境（含除權息使還原價≠原始價、爆量長紅／長黑、連續紅 K、穿越月線、價格不動）。
++每個數值差 < 1e-6、文字與標籤完全相同；母池風度、循環、15 日格子相同；入選者的多重確認相同。
++    python verification/compare_details.py
++"""
++import json
++import subprocess
++import sys
++import tempfile
++from pathlib import Path
++
++import numpy as np
++import pandas as pd
++
++root = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(root))
++from kosto.daily_data import LABELS, csv_feed, demonstration  # noqa: E402
++from kosto.daily_model import run  # noqa: E402
++from kosto.sessions import trading  # noqa: E402
++
++NUM = ("ma5", "ma10", "ma20", "ma60", "power", "hist", "rsi", "pos60", "volr", "hi20", "stop20", "stop7")
++TXT = ("align", "wind", "redk", "tags")
++
++
++def demo_frames():
++    for s in LABELS:
++        a = demonstration(s)
++        a = a.subset(next(iter(a.info.values()))["group"])
++        blocks = []
++        for t in a.c.columns[:8]:
++            v = pd.DataFrame({"scope": s, "ticker": t, "sector": a.info[t]["sector"], "group": a.info[t]["group"],
++                              "open": a.o[t] * a.raw[t] / a.c[t], "adj": a.c[t], "close": a.raw[t], "amount": a.amount[t],
++                              "synthetic": 1}).tail(800)
++            v["date"] = v.index.strftime("%Y-%m-%d")
++            blocks.append(v)
++        yield f"demo-{s}", s, pd.concat(blocks).sort_index()
++
++
++def random_frame(seed: int):
++    rng = np.random.default_rng(100 + seed)
++    s = "TW" if seed % 2 == 0 else "US"
++    m = s
++    days = [d for d in pd.bdate_range(end="2026-12-15", periods=420) if d.year < 2026 or trading(m, d)][-320:]
++    blocks = []
++    for j in range(8):
++        r = rng.normal(0.0006 * (j - 3), 0.018, len(days))
++        if j == 0:
++            r[-1] = 0.07                                   # 長紅
++        if j == 1:
++            r[-1] = -0.065                                 # 長黑
++        if j == 6:
++            r[:] = 0.0                                     # 價格不動
++        raw = 40 * np.cumprod(1 + r) + (seed % 3)
++        div = np.ones(len(days))
++        if j in (2, 3):
++            ex = len(days) - 40 - 7 * j                    # 除權息：之前的還原價較低
++            div[:ex] = 1 - 0.02 * (j - 1)
++        adj = raw * div
++        gap = rng.normal(0, 0.006, len(days))
++        prev = np.r_[raw[0], raw[:-1]]
++        opn = prev * (1 + gap)
++        if j == 4:
++            opn[-5:] = raw[-5:] * 0.98                     # 連 5 紅 K
++        if j == 6:
++            opn[:] = raw
++        amt = np.exp(rng.normal(18, 0.3, len(days)))
++        if j in (0, 1):
++            amt[-1] = amt[-6:-1].mean() * 3                # 爆量
++        if j == 5:
++            raw[-1] = raw[-2] * 1.06
++            adj[-1] = raw[-1] * div[-1]
++        blocks.append(pd.DataFrame({"scope": s, "ticker": f"{'' if s == 'TW' else 'Z'}{7100 + j}", "sector": ["甲", "乙"][j % 2],
++                                    "group": "個股", "open": opn, "adj": adj, "close": raw, "amount": amt, "synthetic": 1,
++                                    "date": [x.strftime("%Y-%m-%d") for x in days]}, index=days))
++    return f"random-{seed}", s, pd.concat(blocks).sort_index()
++
++
++def main(mobile: Path) -> int:
++    n = 0
++    with tempfile.TemporaryDirectory() as tmp:
++        out = Path(tmp)
++        runner = out / "details.mjs"
++        runner.write_text((mobile / "constants.js").read_text() + "\n" + (mobile / "engine.js").read_text() + '''
++import {readFileSync} from 'node:fs';
++const s=process.argv[2];
++const f=parseCSV(readFileSync(process.argv[3],"utf8"),s);
++const x=calculate(f,f.items[0].group,terms(s)[1]);
++console.log(JSON.stringify({wind:x.wind,leaders:x.plan.picks,rows:x.rows.map(r=>[r.t,r.detail,r.confirm])}))''')
++        scen = list(demo_frames()) + [random_frame(k) for k in range(8)]
++        for name, s, df in scen:
++            path = out / "d.csv"
++            df.to_csv(path, index=False)
++            js = json.loads(subprocess.check_output(["node", str(runner), s, str(path)]))
++            h = (20, 60, 120)[1] if s.endswith("ETF") else (5, 20, 60)[1]
++            p = run(csv_feed(path, s), h)
++            assert js["leaders"] == p["leaders"], (name, js["leaders"], p["leaders"])
++            py = {r["ticker"]: r for r in p["rows"]}
++            seen_tags = set()
++            for t, d, c in js["rows"]:
++                q = py[t]["detail"]
++                assert (d is None) == (q is None), (name, t, d, q)
++                if d is None:
++                    continue
++                for k in NUM:
++                    a, b = d[k], q[k]
++                    assert (a is None and b is None) or abs(a - b) <= 1e-6 * max(1.0, abs(b)), (name, t, k, a, b)
++                for k in TXT:
++                    assert d[k] == q[k], (name, t, k, d[k], q[k])
++                assert c == py[t]["confirm"], (name, t, c, py[t]["confirm"])
++                seen_tags.update(d["tags"])
++                seen_tags.add(d["wind"])
++                seen_tags.add(d["align"])
++            w, v = js["wind"], p["wind"]
++            assert (w is None) == (v is None), name
++            if w:
++                for k in ("wind", "cycle", "seq", "basis"):
++                    assert w[k] == v[k], (name, k, w[k], v[k])
++                for k in ("above", "index", "ma20", "hist"):
++                    assert abs(w[k] - v[k]) <= 1e-9 * max(1.0, abs(v[k])), (name, k, w[k], v[k])
++            n += 1
++            print(name, s, "OK", "·", "、".join(sorted(seen_tags)), flush=True)
++    print("Matched detail scenarios", n)
++    return n
++
++
++if __name__ == "__main__":
++    main(Path(sys.argv[1]) if len(sys.argv) > 1 else root / "mobile/src")
+diff --git "a/\346\233\264\346\226\260\350\252\252\346\230\216.txt" "b/\346\233\264\346\226\260\350\252\252\346\230\216.txt"
+index 98e3a8e..4e88a45 100644
+--- "a/\346\233\264\346\226\260\350\252\252\346\230\216.txt"
++++ "b/\346\233\264\346\226\260\350\252\252\346\230\216.txt"
+@@ -1,4 +1,14 @@
+-﻿3.47.0　2026-12-16　分支 next/verified-daily（以 3.46.0 為基準，依 KOSTO_346_Claude.md 第 8 節 P0 工項）。
++﻿3.48.0　2026-12-16　評析 ChatGPT 每日決策，截長補短（docs/v348/模型評析.md；規則先寫在 docs/v3.48_protocol.md）。
++* 綜合分「今日決策」（comp-decide-348）：排名不變，加上合格檢查（60 日線、波動 5.5%、追價上限、當日漲跌、股價 10 元）、
++  最多 3 檔或空手、次日開盤跳空或超過追價上限不成交（保留現金不遞補）、不重疊批次、保守估計選門檻、雙倍成本、成交率與回撤條件；
++  前瞻只收每天第一次。候選「風度閘門」（大盤無風就空手）驗證通過才採用。
++* 發現 3.44 綜合分的歷史驗證沒有排除開盤漲停買不到，會偏高；新的決策層已修正，3.44 的數字保留作對照。
++* 個股現行細節 details-v1（手機與電腦同一套公式、跨端 12 組一致）：均線、均線排列、個股風度、多空力道、RSI、60 日位置、量比、距 20 日高、
++  連續紅 K、線型標籤、停損參考；入選者標「多重確認」。只顯示、不進分數，手機與每日決策頁的計分、門檻、帳本完全不變。
++* 呈現回到 KOSTO 原樣式：電腦預設 KOSTO 導覽；每日決策改在「今日選股」頁內切換並套用原主題；手機版改深藍金色、紅漲綠跌、趨勢 K 線、母池風度，可選深色／淺色。
++* 仍待實證：沒有真實資料，只驗證程式照規則運作。
++
++3.47.0　2026-12-16　分支 next/verified-daily（以 3.46.0 為基準，依 KOSTO_346_Claude.md 第 8 節 P0 工項）。
+ * P0-01 乾淨環境重建時發現 scipy 未列在依賴、綜合分在 GitHub Actions 其實一直失敗 → 改用內建等級相關，不需 scipy。
+ * P0-02 行情更新逐檔驗收與失敗原因；任一檔失敗不替換原資料；live_probe.py 供授權環境實測。
+ * P0-03 逐欄可知時點（收盤後公布延到下一次訊號、修訂、晚到、過期）、臨時休市、原始檔 SHA-256；單一 known_at 的多因子不進驗效。

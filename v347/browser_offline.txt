@@ -1,0 +1,6 @@
+Chromium 157.0.8103.78
+360 800 PASS navigation, viewport, CSV, search, demo cannot be sealed
+390 844 PASS navigation, viewport, CSV, search, demo cannot be sealed
+820 1180 PASS navigation, viewport, CSV, search, demo cannot be sealed
+1180 820 PASS navigation, viewport, CSV, search, demo cannot be sealed
+1400 960 PASS navigation, viewport, CSV, search, demo cannot be sealed

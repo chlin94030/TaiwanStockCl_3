@@ -1,0 +1,12 @@
+Chromium 157.0.8103.78
+360 800 PASS viewport, demo banner, pro/con, settings space
+390 844 PASS viewport, demo banner, pro/con, settings space
+430 932 PASS viewport, demo banner, pro/con, settings space
+768 1024 PASS viewport, demo banner, pro/con, settings space
+820 1180 PASS viewport, demo banner, pro/con, settings space
+1024 768 PASS viewport, demo banner, pro/con, settings space
+1180 820 PASS viewport, demo banner, pro/con, settings space
+1400 960 PASS viewport, demo banner, pro/con, settings space
+844 390 PASS viewport, demo banner, pro/con, settings space
+PASS encrypted backup, wrong password refused, re-import adds nothing
+PASS space isolation A/B, reset leaves no account data; whoami status 401

@@ -1,0 +1,34 @@
+PASS TW-5
+PASS TW-20
+PASS TW-60
+PASS US-5
+PASS US-20
+PASS US-60
+PASS TW_ETF-20
+PASS TW_ETF-60
+PASS TW_ETF-120
+PASS US_ETF-20
+PASS US_ETF-60
+PASS US_ETF-120
+PASS calendar
+PASS overlap
+PASS CSV validation
+PASS frozen log and settlement
+PASS manifest and icon
+PASS price service guards
+PASS price response vs malformed adjustment
+PASS P0-02 US DST and early close
+PASS P0-02 holidays and calendar edge
+PASS P0-02 accept bars: stale, short, zero, error reasons
+PASS P0-02 assemble refuses partial, misordered or duplicated batches
+PASS P0-02 service reports rate limit and timeout reasons
+PASS P0-03 flows published after close move to next session
+PASS P0-03 one second after close is next session; revisions and expiry
+PASS P0-03 single known_at cannot enter forward; per-column gets new key
+PASS P0-03 temporary closure (typhoon) blocks the day
+PASS P0-04 whoami gives a stable pseudonymous space, 401 without login
+PASS P0-04 storage keys are separated per space and legacy keys are found
+PASS P0-05 encrypted backup round trip; wrong password and tampering refused
+PASS P0-05 merge preview never overwrites; re-import adds nothing; other space refused
+PASS P0-06 scores quantized to 1e-9 (same as desktop)
+33 mobile checks passed

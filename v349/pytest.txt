@@ -1,0 +1,9 @@
+........................................................................ [ 93%]
+.....................................                                    [100%]
+613 passed in 213.68s (0:03:33)
+36 mobile checks passed
+Matched scenarios 24
+Matched edge scenarios 18 · all phenomena observed: cap, exitzero, missing, nobody, pit, tie
+Matched detail scenarios 12
+AppTest 3.48 PASS（verification/apptest_348.py）
+AppTest 3.49 PASS（verification/apptest_349.py）

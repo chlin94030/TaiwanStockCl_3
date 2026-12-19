@@ -1,0 +1,3 @@
+picks 18s exceptions [] missing []
+score 21s exceptions [] missing []
+AppTest 3.48 PASS

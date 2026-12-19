@@ -1,0 +1,20 @@
+PASS TW-5
+PASS TW-20
+PASS TW-60
+PASS US-5
+PASS US-20
+PASS US-60
+PASS TW_ETF-20
+PASS TW_ETF-60
+PASS TW_ETF-120
+PASS US_ETF-20
+PASS US_ETF-60
+PASS US_ETF-120
+PASS calendar
+PASS overlap
+PASS CSV validation
+PASS frozen log and settlement
+PASS manifest and icon
+PASS price service guards
+PASS price response vs malformed adjustment
+19 mobile checks passed

@@ -1,0 +1,1100 @@
+[
+ {
+  "market": "TW",
+  "group": "個股",
+  "h": 5,
+  "model": "多因子",
+  "demo": true,
+  "key": "8934153c47430705882a",
+  "data_hash": "—",
+  "pit": "synthetic-by-construction",
+  "universe": {
+   "n": 24,
+   "id": "c8d4dc90d665"
+  },
+  "cost_bp": 68.0,
+  "threshold": 65,
+  "calibrated": false,
+  "dev": [
+   [
+    60,
+    95
+   ],
+   [
+    65,
+    50
+   ],
+   [
+    70,
+    14
+   ],
+   [
+    75,
+    0
+   ],
+   [
+    80,
+    0
+   ]
+  ],
+  "test": {
+   "n": 39,
+   "empty": 31,
+   "unknown": 0,
+   "abstain_rate": 0.44285714285714284,
+   "fill": 0.98,
+   "mean": -0.00028971504434821094,
+   "stress": -0.006915356069989238,
+   "lower": -0.01194021188146462,
+   "maxdd": -0.1562771269290244,
+   "worst": -0.05906563720466004
+  },
+  "forward": {
+   "first": null,
+   "eligible": 0,
+   "need": 12,
+   "min_days": 60
+  },
+  "blocked": [
+   "教學模擬"
+  ],
+  "verdict": "示範，非實證"
+ },
+ {
+  "market": "TW",
+  "group": "個股",
+  "h": 20,
+  "model": "多因子",
+  "demo": true,
+  "key": "cdcee8e803ef177e76a0",
+  "data_hash": "—",
+  "pit": "synthetic-by-construction",
+  "universe": {
+   "n": 24,
+   "id": "c8d4dc90d665"
+  },
+  "cost_bp": 68.0,
+  "threshold": 65,
+  "calibrated": false,
+  "dev": [
+   [
+    60,
+    23
+   ],
+   [
+    65,
+    15
+   ],
+   [
+    70,
+    5
+   ],
+   [
+    75,
+    0
+   ],
+   [
+    80,
+    0
+   ]
+  ],
+  "test": {
+   "n": 14,
+   "empty": 3,
+   "unknown": 0,
+   "abstain_rate": 0.17647058823529413,
+   "fill": 0.9473684210526315,
+   "mean": -0.0037217799010900664,
+   "stress": -0.01003606561537578,
+   "lower": -0.03538350446376203,
+   "maxdd": -0.12548225266837065,
+   "worst": -0.04764281519037736
+  },
+  "forward": {
+   "first": null,
+   "eligible": 0,
+   "need": 12,
+   "min_days": 240
+  },
+  "blocked": [
+   "教學模擬"
+  ],
+  "verdict": "示範，非實證"
+ },
+ {
+  "market": "TW",
+  "group": "個股",
+  "h": 60,
+  "model": "多因子",
+  "demo": true,
+  "key": "0c7d8267eadc02f8fe47",
+  "data_hash": "—",
+  "pit": "synthetic-by-construction",
+  "universe": {
+   "n": 24,
+   "id": "c8d4dc90d665"
+  },
+  "cost_bp": 68.0,
+  "threshold": 65,
+  "calibrated": false,
+  "dev": [
+   [
+    60,
+    7
+   ],
+   [
+    65,
+    5
+   ],
+   [
+    70,
+    1
+   ],
+   [
+    75,
+    0
+   ],
+   [
+    80,
+    0
+   ]
+  ],
+  "test": {
+   "n": 3,
+   "empty": 2,
+   "unknown": 0,
+   "abstain_rate": 0.4,
+   "fill": 1.0,
+   "mean": -0.04102302750084517,
+   "stress": -0.04782302750084516,
+   "lower": -0.19816628949532133,
+   "maxdd": -0.15305352128018646,
+   "worst": -0.09263248708052771
+  },
+  "forward": {
+   "first": null,
+   "eligible": 0,
+   "need": 12,
+   "min_days": 720
+  },
+  "blocked": [
+   "教學模擬"
+  ],
+  "verdict": "示範，非實證"
+ },
+ {
+  "market": "US",
+  "group": "個股",
+  "h": 5,
+  "model": "多因子",
+  "demo": true,
+  "key": "4bcf7a58e2e11827f31e",
+  "data_hash": "—",
+  "pit": "synthetic-by-construction",
+  "universe": {
+   "n": 24,
+   "id": "8fe673429e24"
+  },
+  "cost_bp": 25.0,
+  "threshold": 65,
+  "calibrated": false,
+  "dev": [
+   [
+    60,
+    102
+   ],
+   [
+    65,
+    84
+   ],
+   [
+    70,
+    28
+   ],
+   [
+    75,
+    8
+   ],
+   [
+    80,
+    2
+   ]
+  ],
+  "test": {
+   "n": 45,
+   "empty": 26,
+   "unknown": 0,
+   "abstain_rate": 0.36619718309859156,
+   "fill": 0.9705882352941176,
+   "mean": -0.002078443234229612,
+   "stress": -0.004495109900896278,
+   "lower": -0.013315363562554325,
+   "maxdd": -0.14453863249775833,
+   "worst": -0.07587798280445363
+  },
+  "forward": {
+   "first": null,
+   "eligible": 0,
+   "need": 12,
+   "min_days": 60
+  },
+  "blocked": [
+   "教學模擬"
+  ],
+  "verdict": "示範，非實證"
+ },
+ {
+  "market": "US",
+  "group": "個股",
+  "h": 20,
+  "model": "多因子",
+  "demo": true,
+  "key": "2efb5e59868c6c383ce0",
+  "data_hash": "—",
+  "pit": "synthetic-by-construction",
+  "universe": {
+   "n": 24,
+   "id": "8fe673429e24"
+  },
+  "cost_bp": 25.0,
+  "threshold": 65,
+  "calibrated": false,
+  "dev": [
+   [
+    60,
+    27
+   ],
+   [
+    65,
+    19
+   ],
+   [
+    70,
+    10
+   ],
+   [
+    75,
+    2
+   ],
+   [
+    80,
+    0
+   ]
+  ],
+  "test": {
+   "n": 12,
+   "empty": 5,
+   "unknown": 0,
+   "abstain_rate": 0.29411764705882354,
+   "fill": 0.9047619047619048,
+   "mean": -0.002149612176133017,
+   "stress": -0.004476001065021906,
+   "lower": -0.030948935719589645,
+   "maxdd": -0.08663683340097839,
+   "worst": -0.06163092503020168
+  },
+  "forward": {
+   "first": null,
+   "eligible": 0,
+   "need": 12,
+   "min_days": 240
+  },
+  "blocked": [
+   "教學模擬"
+  ],
+  "verdict": "示範，非實證"
+ },
+ {
+  "market": "US",
+  "group": "個股",
+  "h": 60,
+  "model": "多因子",
+  "demo": true,
+  "key": "3b59d3050c260f8e1a15",
+  "data_hash": "—",
+  "pit": "synthetic-by-construction",
+  "universe": {
+   "n": 24,
+   "id": "8fe673429e24"
+  },
+  "cost_bp": 25.0,
+  "threshold": 65,
+  "calibrated": false,
+  "dev": [
+   [
+    60,
+    9
+   ],
+   [
+    65,
+    6
+   ],
+   [
+    70,
+    2
+   ],
+   [
+    75,
+    1
+   ],
+   [
+    80,
+    1
+   ]
+  ],
+  "test": {
+   "n": 4,
+   "empty": 1,
+   "unknown": 0,
+   "abstain_rate": 0.2,
+   "fill": 1.0,
+   "mean": 0.10085011073769481,
+   "stress": 0.09835011073769481,
+   "lower": -0.08910455618278745,
+   "maxdd": -0.08775087423486072,
+   "worst": -0.08775087423486078
+  },
+  "forward": {
+   "first": null,
+   "eligible": 0,
+   "need": 12,
+   "min_days": 720
+  },
+  "blocked": [
+   "教學模擬"
+  ],
+  "verdict": "示範，非實證"
+ },
+ {
+  "market": "TW_ETF",
+  "group": "成長型",
+  "h": 20,
+  "model": "多因子",
+  "demo": true,
+  "key": "e8f54d0313fc5bf2f015",
+  "data_hash": "—",
+  "pit": "synthetic-by-construction",
+  "universe": {
+   "n": 12,
+   "id": "9d9f0945123c"
+  },
+  "cost_bp": 48.0,
+  "threshold": 65,
+  "calibrated": false,
+  "dev": [
+   [
+    60,
+    22
+   ],
+   [
+    65,
+    12
+   ],
+   [
+    70,
+    5
+   ],
+   [
+    75,
+    3
+   ],
+   [
+    80,
+    1
+   ]
+  ],
+  "test": {
+   "n": 4,
+   "empty": 13,
+   "unknown": 0,
+   "abstain_rate": 0.7647058823529411,
+   "fill": 1.0,
+   "mean": -0.008928996832763571,
+   "stress": -0.01372899683276357,
+   "lower": -0.10059091111682243,
+   "maxdd": -0.05274674658910894,
+   "worst": -0.03545344945451076
+  },
+  "forward": {
+   "first": null,
+   "eligible": 0,
+   "need": 12,
+   "min_days": 240
+  },
+  "blocked": [
+   "教學模擬"
+  ],
+  "verdict": "示範，非實證"
+ },
+ {
+  "market": "TW_ETF",
+  "group": "成長型",
+  "h": 60,
+  "model": "多因子",
+  "demo": true,
+  "key": "b00daafc09fb041e6dae",
+  "data_hash": "—",
+  "pit": "synthetic-by-construction",
+  "universe": {
+   "n": 12,
+   "id": "9d9f0945123c"
+  },
+  "cost_bp": 48.0,
+  "threshold": 65,
+  "calibrated": false,
+  "dev": [
+   [
+    60,
+    6
+   ],
+   [
+    65,
+    3
+   ],
+   [
+    70,
+    2
+   ],
+   [
+    75,
+    1
+   ],
+   [
+    80,
+    0
+   ]
+  ],
+  "test": {
+   "n": 1,
+   "empty": 4,
+   "unknown": 0,
+   "abstain_rate": 0.8,
+   "fill": 1.0,
+   "mean": 0.021455795335954757,
+   "stress": 0.016655795335954758,
+   "lower": null,
+   "maxdd": 0.0,
+   "worst": 0.07237045477628615
+  },
+  "forward": {
+   "first": null,
+   "eligible": 0,
+   "need": 12,
+   "min_days": 720
+  },
+  "blocked": [
+   "教學模擬"
+  ],
+  "verdict": "示範，非實證"
+ },
+ {
+  "market": "TW_ETF",
+  "group": "成長型",
+  "h": 120,
+  "model": "多因子",
+  "demo": true,
+  "key": "b0f1cbbf2e320e7de556",
+  "data_hash": "—",
+  "pit": "synthetic-by-construction",
+  "universe": {
+   "n": 12,
+   "id": "9d9f0945123c"
+  },
+  "cost_bp": 48.0,
+  "threshold": 65,
+  "calibrated": false,
+  "dev": [
+   [
+    60,
+    4
+   ],
+   [
+    65,
+    2
+   ],
+   [
+    70,
+    1
+   ],
+   [
+    75,
+    0
+   ],
+   [
+    80,
+    0
+   ]
+  ],
+  "test": {
+   "n": 0,
+   "empty": 2,
+   "unknown": 0,
+   "abstain_rate": 1.0,
+   "fill": null,
+   "mean": null,
+   "stress": null,
+   "lower": null,
+   "maxdd": null,
+   "worst": null
+  },
+  "forward": {
+   "first": null,
+   "eligible": 0,
+   "need": 12,
+   "min_days": 1440
+  },
+  "blocked": [
+   "教學模擬"
+  ],
+  "verdict": "示範，非實證"
+ },
+ {
+  "market": "TW_ETF",
+  "group": "收益型",
+  "h": 20,
+  "model": "多因子",
+  "demo": true,
+  "key": "e759113c20ae2f7396a3",
+  "data_hash": "—",
+  "pit": "synthetic-by-construction",
+  "universe": {
+   "n": 12,
+   "id": "79a4f33ffd39"
+  },
+  "cost_bp": 48.0,
+  "threshold": 65,
+  "calibrated": false,
+  "dev": [
+   [
+    60,
+    23
+   ],
+   [
+    65,
+    15
+   ],
+   [
+    70,
+    7
+   ],
+   [
+    75,
+    3
+   ],
+   [
+    80,
+    0
+   ]
+  ],
+  "test": {
+   "n": 8,
+   "empty": 9,
+   "unknown": 0,
+   "abstain_rate": 0.5294117647058824,
+   "fill": 0.9090909090909091,
+   "mean": 0.006844382245816348,
+   "stress": 0.002644382245816348,
+   "lower": -0.04142197379705804,
+   "maxdd": -0.09622462944772803,
+   "worst": -0.08466367302991337
+  },
+  "forward": {
+   "first": null,
+   "eligible": 0,
+   "need": 12,
+   "min_days": 240
+  },
+  "blocked": [
+   "教學模擬"
+  ],
+  "verdict": "示範，非實證"
+ },
+ {
+  "market": "TW_ETF",
+  "group": "收益型",
+  "h": 60,
+  "model": "多因子",
+  "demo": true,
+  "key": "c2a06e3931a0503c6c42",
+  "data_hash": "—",
+  "pit": "synthetic-by-construction",
+  "universe": {
+   "n": 12,
+   "id": "79a4f33ffd39"
+  },
+  "cost_bp": 48.0,
+  "threshold": 65,
+  "calibrated": false,
+  "dev": [
+   [
+    60,
+    8
+   ],
+   [
+    65,
+    5
+   ],
+   [
+    70,
+    3
+   ],
+   [
+    75,
+    3
+   ],
+   [
+    80,
+    0
+   ]
+  ],
+  "test": {
+   "n": 1,
+   "empty": 4,
+   "unknown": 0,
+   "abstain_rate": 0.8,
+   "fill": 1.0,
+   "mean": -0.08901040004859981,
+   "stress": -0.0938104000485998,
+   "lower": null,
+   "maxdd": -0.14176410173948495,
+   "worst": -0.14176410173948492
+  },
+  "forward": {
+   "first": null,
+   "eligible": 0,
+   "need": 12,
+   "min_days": 720
+  },
+  "blocked": [
+   "教學模擬"
+  ],
+  "verdict": "示範，非實證"
+ },
+ {
+  "market": "TW_ETF",
+  "group": "收益型",
+  "h": 120,
+  "model": "多因子",
+  "demo": true,
+  "key": "1f7e0e14e2e47ebc9340",
+  "data_hash": "—",
+  "pit": "synthetic-by-construction",
+  "universe": {
+   "n": 12,
+   "id": "79a4f33ffd39"
+  },
+  "cost_bp": 48.0,
+  "threshold": 65,
+  "calibrated": false,
+  "dev": [
+   [
+    60,
+    4
+   ],
+   [
+    65,
+    3
+   ],
+   [
+    70,
+    3
+   ],
+   [
+    75,
+    1
+   ],
+   [
+    80,
+    1
+   ]
+  ],
+  "test": {
+   "n": 0,
+   "empty": 2,
+   "unknown": 0,
+   "abstain_rate": 1.0,
+   "fill": null,
+   "mean": null,
+   "stress": null,
+   "lower": null,
+   "maxdd": null,
+   "worst": null
+  },
+  "forward": {
+   "first": null,
+   "eligible": 0,
+   "need": 12,
+   "min_days": 1440
+  },
+  "blocked": [
+   "教學模擬"
+  ],
+  "verdict": "示範，非實證"
+ },
+ {
+  "market": "US_ETF",
+  "group": "成長型",
+  "h": 20,
+  "model": "多因子",
+  "demo": true,
+  "key": "2688ee5007f653cba67b",
+  "data_hash": "—",
+  "pit": "synthetic-by-construction",
+  "universe": {
+   "n": 12,
+   "id": "a6df09236533"
+  },
+  "cost_bp": 20.0,
+  "threshold": 65,
+  "calibrated": false,
+  "dev": [
+   [
+    60,
+    22
+   ],
+   [
+    65,
+    12
+   ],
+   [
+    70,
+    2
+   ],
+   [
+    75,
+    2
+   ],
+   [
+    80,
+    0
+   ]
+  ],
+  "test": {
+   "n": 6,
+   "empty": 11,
+   "unknown": 0,
+   "abstain_rate": 0.6470588235294118,
+   "fill": 0.875,
+   "mean": -0.0022489626333271288,
+   "stress": -0.003915629299993797,
+   "lower": -0.06005064162035668,
+   "maxdd": -0.012843230293687835,
+   "worst": -0.011431856150598383
+  },
+  "forward": {
+   "first": null,
+   "eligible": 0,
+   "need": 12,
+   "min_days": 240
+  },
+  "blocked": [
+   "教學模擬"
+  ],
+  "verdict": "示範，非實證"
+ },
+ {
+  "market": "US_ETF",
+  "group": "成長型",
+  "h": 60,
+  "model": "多因子",
+  "demo": true,
+  "key": "3279082edb70371d9791",
+  "data_hash": "—",
+  "pit": "synthetic-by-construction",
+  "universe": {
+   "n": 12,
+   "id": "a6df09236533"
+  },
+  "cost_bp": 20.0,
+  "threshold": 65,
+  "calibrated": false,
+  "dev": [
+   [
+    60,
+    6
+   ],
+   [
+    65,
+    5
+   ],
+   [
+    70,
+    2
+   ],
+   [
+    75,
+    1
+   ],
+   [
+    80,
+    1
+   ]
+  ],
+  "test": {
+   "n": 3,
+   "empty": 2,
+   "unknown": 0,
+   "abstain_rate": 0.4,
+   "fill": 1.0,
+   "mean": 0.010982141817546032,
+   "stress": 0.00898214181754603,
+   "lower": -0.07697012014312621,
+   "maxdd": 0.0,
+   "worst": 0.016463753125500302
+  },
+  "forward": {
+   "first": null,
+   "eligible": 0,
+   "need": 12,
+   "min_days": 720
+  },
+  "blocked": [
+   "教學模擬"
+  ],
+  "verdict": "示範，非實證"
+ },
+ {
+  "market": "US_ETF",
+  "group": "成長型",
+  "h": 120,
+  "model": "多因子",
+  "demo": true,
+  "key": "b799fc00e133700c95fb",
+  "data_hash": "—",
+  "pit": "synthetic-by-construction",
+  "universe": {
+   "n": 12,
+   "id": "a6df09236533"
+  },
+  "cost_bp": 20.0,
+  "threshold": 65,
+  "calibrated": false,
+  "dev": [
+   [
+    60,
+    4
+   ],
+   [
+    65,
+    2
+   ],
+   [
+    70,
+    2
+   ],
+   [
+    75,
+    1
+   ],
+   [
+    80,
+    1
+   ]
+  ],
+  "test": {
+   "n": 1,
+   "empty": 1,
+   "unknown": 0,
+   "abstain_rate": 0.5,
+   "fill": 1.0,
+   "mean": 0.05285435975288136,
+   "stress": 0.050854359752881356,
+   "lower": null,
+   "maxdd": 0.0,
+   "worst": 0.22681705562277799
+  },
+  "forward": {
+   "first": null,
+   "eligible": 0,
+   "need": 12,
+   "min_days": 1440
+  },
+  "blocked": [
+   "教學模擬"
+  ],
+  "verdict": "示範，非實證"
+ },
+ {
+  "market": "US_ETF",
+  "group": "收益型",
+  "h": 20,
+  "model": "多因子",
+  "demo": true,
+  "key": "1137a516c6af7deb3c2d",
+  "data_hash": "—",
+  "pit": "synthetic-by-construction",
+  "universe": {
+   "n": 12,
+   "id": "06511c282548"
+  },
+  "cost_bp": 20.0,
+  "threshold": 65,
+  "calibrated": false,
+  "dev": [
+   [
+    60,
+    23
+   ],
+   [
+    65,
+    16
+   ],
+   [
+    70,
+    9
+   ],
+   [
+    75,
+    1
+   ],
+   [
+    80,
+    1
+   ]
+  ],
+  "test": {
+   "n": 14,
+   "empty": 3,
+   "unknown": 0,
+   "abstain_rate": 0.17647058823529413,
+   "fill": 1.0,
+   "mean": -0.001670528739703225,
+   "stress": -0.0036705287397032276,
+   "lower": -0.031182374874292755,
+   "maxdd": -0.22475073558519765,
+   "worst": -0.10030867510230779
+  },
+  "forward": {
+   "first": null,
+   "eligible": 0,
+   "need": 12,
+   "min_days": 240
+  },
+  "blocked": [
+   "教學模擬"
+  ],
+  "verdict": "示範，非實證"
+ },
+ {
+  "market": "US_ETF",
+  "group": "收益型",
+  "h": 60,
+  "model": "多因子",
+  "demo": true,
+  "key": "3504a90af9cbc70170e9",
+  "data_hash": "—",
+  "pit": "synthetic-by-construction",
+  "universe": {
+   "n": 12,
+   "id": "06511c282548"
+  },
+  "cost_bp": 20.0,
+  "threshold": 65,
+  "calibrated": false,
+  "dev": [
+   [
+    60,
+    7
+   ],
+   [
+    65,
+    6
+   ],
+   [
+    70,
+    3
+   ],
+   [
+    75,
+    0
+   ],
+   [
+    80,
+    0
+   ]
+  ],
+  "test": {
+   "n": 4,
+   "empty": 1,
+   "unknown": 0,
+   "abstain_rate": 0.2,
+   "fill": 1.0,
+   "mean": 0.032579262971152684,
+   "stress": 0.030579262971152685,
+   "lower": -0.049650501932497676,
+   "maxdd": -0.06671973600974967,
+   "worst": -0.06671973600974951
+  },
+  "forward": {
+   "first": null,
+   "eligible": 0,
+   "need": 12,
+   "min_days": 720
+  },
+  "blocked": [
+   "教學模擬"
+  ],
+  "verdict": "示範，非實證"
+ },
+ {
+  "market": "US_ETF",
+  "group": "收益型",
+  "h": 120,
+  "model": "多因子",
+  "demo": true,
+  "key": "d89da26b5a218a021e2b",
+  "data_hash": "—",
+  "pit": "synthetic-by-construction",
+  "universe": {
+   "n": 12,
+   "id": "06511c282548"
+  },
+  "cost_bp": 20.0,
+  "threshold": 65,
+  "calibrated": false,
+  "dev": [
+   [
+    60,
+    3
+   ],
+   [
+    65,
+    3
+   ],
+   [
+    70,
+    1
+   ],
+   [
+    75,
+    0
+   ],
+   [
+    80,
+    0
+   ]
+  ],
+  "test": {
+   "n": 0,
+   "empty": 2,
+   "unknown": 0,
+   "abstain_rate": 1.0,
+   "fill": null,
+   "mean": null,
+   "stress": null,
+   "lower": null,
+   "maxdd": null,
+   "worst": null
+  },
+  "forward": {
+   "first": null,
+   "eligible": 0,
+   "need": 12,
+   "min_days": 1440
+  },
+  "blocked": [
+   "教學模擬"
+  ],
+  "verdict": "示範，非實證"
+ }
+]

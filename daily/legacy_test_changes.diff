@@ -1,0 +1,158 @@
+--- v3.44.0/tests/test_build.py
++++ v3.45.0/tests/test_build.py
+@@ -63,4 +63,11 @@
+ 
+ def test_auto_build_two_threads_and_progress(tmp_path, monkeypatch):
++    # Network-independent integration test. Block any providers not covered by the fixtures.
++    import requests,time
++    from types import SimpleNamespace
++    def offline(*args,**kwargs):
++        raise requests.ConnectionError("offline integration")
++    monkeypatch.setattr(requests.sessions.Session,"send",offline)
++    monkeypatch.setattr(O,"time",SimpleNamespace(time=time.time,sleep=lambda n:None))
+     from kosto.build import auto_build, progress
+     from kosto.sources.finmind import FinMind
+--- v3.44.0/tests/test_ui_v16.py
++++ v3.45.0/tests/test_ui_v16.py
+@@ -156,6 +156,7 @@
+     assert channel("6488", "TPEX") == "otc_6488.tw" and channel("2330", "TWSE") == "tse_2330.tw"
+     assert market_phase(pd.Timestamp("2026-10-24 10:00", tz="Asia/Taipei")) == "休市"
+-    assert market_phase(pd.Timestamp("2026-10-26 10:00", tz="Asia/Taipei")) == "盤中"
+-    assert market_phase(pd.Timestamp("2026-10-26 15:00", tz="Asia/Taipei")) == "盤後"
++    assert market_phase(pd.Timestamp("2026-10-26 10:00", tz="Asia/Taipei")) == "休市"
++    assert market_phase(pd.Timestamp("2026-10-27 10:00", tz="Asia/Taipei")) == "盤中"
++    assert market_phase(pd.Timestamp("2026-10-27 15:00", tz="Asia/Taipei")) == "盤後"
+ 
+ 
+@@ -205,5 +206,5 @@
+     for p in lt["picks"]:
+         j = small.B.tickers.index(p["ticker"])
+-        pl = trade_plan(ta.indicators(ta.stock_frame(small.B, j)), "mid")
++        pl = trade_plan(ta.indicators(ta.stock_frame(small.B, j).loc[:small.B.sig_dates[-1]]), "mid")
+         assert p["stop_price"] == pytest.approx(pl.alert)
+         assert p["close"] == pytest.approx(pl.close)
+--- v3.44.0/tests/test_v17.py
++++ v3.45.0/tests/test_v17.py
+@@ -195,5 +195,7 @@
+     old_rule = {**cfg, "research": {**cfg["research"], "auto_forward_days": 0}}
+     st_old = T.update(st, rows(0.03), res, old_rule, T.apply(cfg, st.get("champions")))
+-    assert T.key(st_old["champions"]["mid"]) == T.key(better) and st_old["log"][-1]["h"] == "mid"   # 舊規則：第 10 天換上
++    assert T.key(st_old["champions"]["mid"]) == T.key(champ) and not st_old["log"]  # 停用時不得晉級
++    assert cfg["research"]["auto_promote"] is False
++    cfg["research"]["auto_promote"]=True
+     st = T.update(st, rows(0.03), res, cfg, T.apply(cfg, st.get("champions")))
+     assert T.key(st["champions"]["mid"]) == T.key(champ) and st["observe"]["mid"]["key"] == T.key(better)   # v3.15：先前瞻觀察
+@@ -207,5 +209,5 @@
+     B = world.B
+     log = [{"date": str(B.sig_dates[-30].date()), "h": "mid", "days": 20, "picks": B.tickers[:5]},
+-           {"date": str(B.sig_dates[-1].date()), "h": "mid", "days": 20, "picks": B.tickers[:5]}]
++           {"date": str(B.days[-1].date()), "h": "mid", "days": 20, "picks": B.tickers[:5]}]
+     t = forward.entry_returns(B, log)
+     assert len(t) == 2 and bool(t.iloc[0]["matured"]) and not bool(t.iloc[1]["matured"])
+--- v3.44.0/tests/test_v23.py
++++ v3.45.0/tests/test_v23.py
+@@ -117,8 +117,8 @@
+     bq = I.best_quote({"price": 132.5, "prev": 120.5, "src": "limit_up", "lock": "up", "open": 125, "high": 132.5, "low": 124,
+                        "volume": 80000}, d, 120.5, -0.0549, rd)
+-    assert bq["live"] and bq["src"] == "limit_up" and bq["lock"] == "up" and bq["chg"] == pytest.approx(0.0996, abs=1e-3)
++    assert not bq["live"] and bq["newer_than_close"] and bq["src"] == "limit_up" and bq["lock"] == "up" and bq["chg"] == pytest.approx(0.0996, abs=1e-3)
+     # 2. 證交所沒有價格 → 今天的分時（不可退回 11/06 的 120.5 ▼5.49%）
+     bq = I.best_quote({"price": np.nan, "prev": 120.5}, d, 120.5, -0.0549, rd)
+-    assert bq["live"] and bq["src"] == "yahoo" and bq["px"] == 132.5 and bq["chg"] > 0.09 and bq["lock"] == "up"
++    assert not bq["live"] and bq["newer_than_close"] and bq["src"] == "yahoo" and bq["px"] == 132.5 and bq["chg"] > 0.09 and bq["lock"] == "up"
+     assert bq["volume"] == pytest.approx(3500)
+     # 3. 都沒有 → 研究資料收盤並標日期
+@@ -149,5 +149,5 @@
+     assert not bq["live"] and bq["label"] == "11/09 收盤" and bq["chg"] == pytest.approx(0.0996)
+     bq = I.best_quote(dict(q, date="20261110", prev=132.5, price=135.0), None, 132.5, 0.0996, rd)
+-    assert bq["live"] and bq["chg"] == pytest.approx(135 / 132.5 - 1)
++    assert not bq["live"] and bq["newer_than_close"] and bq["chg"] == pytest.approx(135 / 132.5 - 1)
+ 
+ 
+--- v3.44.0/tests/test_v315.py
++++ v3.45.0/tests/test_v315.py
+@@ -41,5 +41,5 @@
+ def _rows(champ_fwd, chal_fwd, days, champ, chal, d_ex=0.03):
+     out = []
+-    for ph in range(3):
++    for ph in range(5):
+         out.append({"phase": ph, "h": "mid", "key": T.key(champ), "params": champ, "champion": True, "dev_excess": 0.30, "dev_ir": 0.9,
+                     "dev_mdd": -0.40, "hold_cagr": 0.5, "fwd_ret": champ_fwd, "fwd_days": days})
+@@ -51,4 +51,6 @@
+ def test_three_tier_promotion():
+     cfg = load_config()
++    assert cfg["research"]["auto_promote"] is False
++    cfg["research"]["auto_promote"]=True
+     assert cfg["research"]["auto_forward_days"] == 60 and cfg["research"]["auto_reset"] is False
+     champ = T.base_params(cfg, "mid")
+@@ -70,5 +72,6 @@
+     nav = pd.Series([1.0, 1.1, 1.2, 1.32], index=pd.bdate_range("2026-12-01", periods=4))
+     r, d = T.forward_since(nav, "2026-12-02")
+-    assert abs(r - 0.2) < 1e-9 and d == 3 and T.forward_since(nav, "2027-01-01") == (np.nan, 0) or np.isnan(T.forward_since(nav, "2027-01-01")[0])
++    assert abs(r - 0.2) < 1e-9 and d == 2
++    assert np.isnan(T.forward_since(nav, "2027-01-01")[0])
+     cli = (ROOT / "cli.py").read_text(encoding="utf-8")
+     assert 'observe=prev.get("observe")' in cli and 'cfg["research"].get("auto_reset")' in cli
+--- v3.44.0/tests/test_v329.py
++++ v3.45.0/tests/test_v329.py
+@@ -162,6 +162,8 @@
+     f = Q.fugle_quotes(["2330"], "k", session=S())
+     assert f["src"].iloc[0] == "fugle" and abs(f["chg"].iloc[0] - (1500 / 1490 - 1)) < 1e-12 and len(f["time"].iloc[0]) == 8
+-    bq = IDY.best_quote(f.iloc[0].to_dict(), None, 1490.0, 0.0, "2026-12-03", today="2026-12-04")
+-    assert bq["src_zh"] == "富果即時" and bq["live"]
++    bq = IDY.best_quote(f.iloc[0].to_dict(), None, 1490.0, 0.0, "2026-12-03", today="2026-12-04 "+f.iloc[0]["time"])
++    assert bq["src_zh"] == "富果即時" and bq["newer_than_close"] and not bq["live"]  # 13:51 已收盤
++    q2 = dict(f.iloc[0], time="10:31:05")
++    assert IDY.best_quote(q2, None, 1490., 0., "2026-12-03", today="2026-12-04 10:31:30")["live"]
+ 
+ 
+--- v3.44.0/tests/test_v335.py
++++ v3.45.0/tests/test_v335.py
+@@ -174,5 +174,5 @@
+     wins = {"中線模型": {"1y": {"ret": 0.3}, "1m": {"ret": 0.01}, "3m": {"ret": 0.05}}, "0050": {"1y": {"ret": 0.2}, "1m": {"ret": 0.0}, "3m": {"ret": 0.02}}}
+     ok = VS.status("2026-12-07", "2026-12-07", fwd, wins, {"樣本外年化_平均": 0.2, "0050樣本外": 0.15}, "2026-10-23", 32)
+-    assert ok["lamp"] == "green" and any("前瞻紀錄" in x for x in ok["lines"]) and any("滿 120 天" in x for x in ok["lines"])
++    assert ok["lamp"] == "amber" and ok["model_evidence"]=="insufficient" and any("前瞻紀錄" in x for x in ok["lines"]) and any("滿 120 天" in x for x in ok["lines"])
+     late = VS.status("2026-12-03", "2026-12-07", fwd, wins)
+     assert late["lamp"] == "amber" and late["research"]["behind"] == 2
+@@ -181,4 +181,6 @@
+     lose = VS.status("2026-12-07", "2026-12-07", fwd.assign(平均超額=[-0.02]), wins)
+     assert lose["lamp"] == "amber"
++    settled=VS.status("2026-12-07","2026-12-07",fwd.assign(已到期平均超額=[.01]),wins,fwd_days=120)
++    assert settled["lamp"]=="green"
+ 
+ 
+--- v3.44.0/tests/test_v339.py
++++ v3.45.0/tests/test_v339.py
+@@ -105,5 +105,5 @@
+     src = (ROOT / "app.py").read_text(encoding="utf-8")
+     assert "def entry_section" in src and 'safe_block("進場方式檢驗", entry_section, h)' in src and "def entry_compute" in src
+-    assert "價位都比追價上限高（不是沒推薦）" in src
++    assert "價位都比追價上限高（不是沒推薦）" not in src and "取得新價" in src
+     cli = (ROOT / "cli.py").read_text(encoding="utf-8")
+     assert 'res["entry"] = entry.summary(R, setups)' in cli and '"entry"' in cli
+--- v3.44.0/tests/test_v344.py
++++ v3.45.0/tests/test_v344.py
+@@ -232,5 +232,6 @@
+     assert L["rank"].iloc[0] == 1 and L["score"].is_monotonic_decreasing and set(o["fams"]) <= set(L.columns)
+     lg = CP.log_lists([], out)
+-    assert lg and lg[0]["h"] == "mid" and 3 <= len(lg[0]["picks"]) <= 15
++    assert lg and lg[0]["h"] == "mid" and len(lg[0]["picks"]) <= 15
++    assert lg[0]["picks"] == (L.loc[L["pass"],"ticker"].head(15).tolist() if o["valid"]["pass"] else [])
+     q = CP.quick_latest(B, "mid", o["weights"], o["T"])
+     assert abs(q["score"].iloc[0] - L["score"].iloc[0]) < 0.2
+@@ -261,5 +262,6 @@
+     t = B["tickers"][0]
+     lv0, lv1 = UC.live(B, {}, "mid"), UC.live(B, {t: float(B["RAW"][t].iloc[-1]) * 1.25}, "mid")
+-    assert lv1.loc[t, "live_chg"] > 0.2 and lv1.loc[t, "score"] != lv0.loc[t, "score"]
++    assert lv1.loc[t, "live_chg"] > 0.2 and lv1.loc[t, "score"] == lv0.loc[t, "score"]
++    assert not lv1["pass"].any() and lv1["live_chg"].notna().sum()==1
+ 
+ 
+@@ -303,5 +305,5 @@
+ def test_version():
+     from kosto import __version__
+-    assert __version__ == "3.44.0"
++    assert __version__ == "3.45.0"
+ 
+ 

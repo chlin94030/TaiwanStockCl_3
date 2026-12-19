@@ -1,0 +1,63 @@
+ .github/workflows/ci.yml                           |   1 +
+ ...26\213\345\247\213\344\275\277\347\224\250.txt" |  24 +-
+ KOSTO_348_Claude.md                                |  36 +++
+ KOSTO_347_Offline.html => KOSTO_348_Offline.html   | 176 +++++++++-
+ README.md                                          |   2 +
+ SHA256SUMS.txt                                     |  77 +++--
+ app.py                                             | 194 ++++++++++-
+ cli.py                                             |   7 +
+ docs/v3.48_protocol.md                             |  73 +++++
+ docs/v348/README.md                                |  80 +++++
+ docs/v348/apptest.txt                              |   3 +
+ docs/v348/browser.txt                              |  12 +
+ docs/v348/browser_offline.txt                      |   6 +
+ docs/v348/comparison.txt                           |  25 ++
+ docs/v348/details.txt                              |  13 +
+ docs/v348/edges.txt                                |  19 ++
+ docs/v348/mobile.txt                               |  37 +++
+ docs/v348/pytest.txt                               |  10 +
+ docs/v348/rollback.txt                             |   3 +
+ .../shots/1024x768_\344\273\212\346\227\245.png"   | Bin 0 -> 278201 bytes
+ .../shots/1024x768_\350\250\255\345\256\232.png"   | Bin 0 -> 242463 bytes
+ .../shots/390x844_\344\273\212\346\227\245.png"    | Bin 0 -> 134942 bytes
+ .../shots/390x844_\350\250\255\345\256\232.png"    | Bin 0 -> 109368 bytes
+ docs/v348/shots/restore_preview.png                | Bin 0 -> 76092 bytes
+ ...7\261\350\211\262_\344\273\212\346\227\245.png" | Bin 0 -> 723897 bytes
+ ...7\261\350\211\262_\344\273\212\346\227\245.png" | Bin 0 -> 317663 bytes
+ ...57\215\346\261\240\351\242\250\345\272\246.png" | Bin 0 -> 256292 bytes
+ ...7\272\350\211\262_\344\273\212\346\227\245.png" | Bin 0 -> 335742 bytes
+ ...57\217\346\227\245\346\261\272\347\255\226.png" | Bin 0 -> 496323 bytes
+ ...73\212\346\227\245\346\261\272\347\255\226.png" | Bin 0 -> 883661 bytes
+ ...33\240\350\210\207\346\216\222\345\220\215.png" | Bin 0 -> 765614 bytes
+ ...275\277\347\224\250\346\214\207\345\215\227.md" |  32 ++
+ ...250\241\345\236\213\350\251\225\346\236\220.md" |  78 +++++
+ kosto/__init__.py                                  |   2 +-
+ kosto/compdecide.py                                | 356 +++++++++++++++++++++
+ kosto/composite.py                                 |   7 +
+ kosto/daily_model.py                               |   5 +-
+ kosto/desk.py                                      | 229 +++++++------
+ kosto/details.py                                   | 158 +++++++++
+ kosto/ui.py                                        |   5 +
+ mobile/README.md                                   |   4 +-
+ mobile/scripts/compose.mjs                         |   2 +-
+ mobile/scripts/tests.mjs                           |   2 +
+ mobile/scripts/tests347.mjs                        |   2 +-
+ mobile/scripts/tests348.mjs                        |  26 ++
+ mobile/src/engine.js                               |  69 +++-
+ mobile/src/icon.svg                                |   7 +-
+ mobile/src/icon.txt                                |   2 +-
+ mobile/src/index.html                              |   2 +-
+ mobile/src/service.js                              |   2 +-
+ mobile/src/style.css                               |  45 +++
+ mobile/src/ui.js                                   |  58 +++-
+ mobile/worker/index.js                             |   8 +-
+ tests/_v348_fixture.py                             |  46 +++
+ tests/test_release347.py                           |   8 +-
+ tests/test_v344.py                                 |   2 +-
+ tests/test_v348.py                                 | 225 +++++++++++++
+ verification/apptest_348.py                        |  69 ++++
+ verification/browser_347.py                        |   2 +-
+ verification/browser_offline.py                    |   2 +-
+ verification/compare_details.py                    | 128 ++++++++
+ ...33\264\346\226\260\350\252\252\346\230\216.txt" |  12 +-
+ 62 files changed, 2209 insertions(+), 184 deletions(-)
