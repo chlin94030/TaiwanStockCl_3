@@ -229,13 +229,36 @@ def update(prev: dict | None, rows: list[dict], res: dict, cfg: dict, cfg_eff: d
     return st
 
 
-def log_picks(st: dict, res: dict, keep: int = 400) -> dict:
-    """前瞻紀錄：保存每天實際公布的名單（日期、期間、名單）；同一天多次執行以最後一次（完整資料）為準。"""
+def log_picks(st: dict, res: dict, keep: int = 400, now=None) -> dict:
+    """前瞻紀錄：保存每天實際公布的名單（日期、期間、名單）；同一天多次執行以最後一次（完整資料）為準。
+    v3.49.2（真實驗證報告發現）：
+      * 名單日期比紀錄裡最新的日期還早（換股日倒退，例如 12-18 之後又跑出 12-15）→ 不寫入、不覆蓋，只記一筆事件；
+        3.49.1 以前會把 12-15 當天公布過的名單換成事後重算的版本。
+      * 台北 23:00 之後、資料已定版的那一次記為 sealed；之後同一天重跑不再覆蓋（與實績閉環的正式封存同一規則）。"""
     d = res["protocol"]["last_date"]
     hs = set(res["horizons"])
-    log = [x for x in st.get("picks_log", []) if not (x["date"] == d and x["h"] in hs)]   # 同一天重跑（初版→完整版）以最後一次為準
+    old = list(st.get("picks_log", []))
+    newest = max((x["date"] for x in old), default=None)
+    now = pd.Timestamp(now) if now is not None else pd.Timestamp.now(tz="Asia/Taipei")
+    if now.tzinfo is None:
+        now = now.tz_localize("Asia/Taipei")
+    if newest and str(d) < str(newest):
+        ev = list(st.get("signal_events", []))
+        ev.append({"type": "regress", "run_signal_date": str(d), "newest_logged": str(newest), "at": now.isoformat(timespec="seconds")})
+        st["signal_events"] = ev[-50:]
+        st.setdefault("live_since", old[0]["date"] if old else d)
+        return st
+    sealed = {(x["date"], x["h"]) for x in old if x.get("sealed")}
+    ds = res.get("data_status") or {}
+    seal_now = bool(ds.get("final")) and now >= pd.Timestamp(f"{d} 23:00", tz="Asia/Taipei")
+    log = [x for x in old if not (x["date"] == d and x["h"] in hs and (x["date"], x["h"]) not in sealed)]   # 同一天重跑（初版→完整版）以最後一次為準
     for h, hb in res["horizons"].items():
-        log.append({"date": d, "h": h, "days": int(hb["days"]), "picks": [p["ticker"] for p in hb["latest"]["picks"]]})
+        if (d, h) in sealed:
+            continue
+        e = {"date": d, "h": h, "days": int(hb["days"]), "picks": [p["ticker"] for p in hb["latest"]["picks"]]}
+        if seal_now:
+            e["sealed"] = True
+        log.append(e)
     st["picks_log"] = log[-keep * 3:]
     st.setdefault("live_since", log[0]["date"] if log else d)
     return st

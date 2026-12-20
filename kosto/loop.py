@@ -117,7 +117,8 @@ def make_seal(res: dict, meta: dict, cfg: dict, version: str, now=None, commit: 
     now = pd.Timestamp(now) if now is not None else pd.Timestamp.now(tz=TZ)
     if now.tzinfo is None:
         now = now.tz_localize(TZ)
-    asof = str((res.get("protocol") or {}).get("last_date") or (meta.get("sig_dates") or [""])[-1])
+    signal = str((res.get("protocol") or {}).get("last_date") or (meta.get("sig_dates") or [""])[-1])
+    asof = str((meta.get("days") or [signal])[-1])           # v3.49.2：封存以資料日為準（換股日每 5 日一次，可能比資料日早）
     ds = res.get("data_status") or {}
     r2 = res.get("r349") or {}
     bad = [c["name"] for c in (r2.get("contract") or []) if not c.get("ok")]
@@ -126,8 +127,10 @@ def make_seal(res: dict, meta: dict, cfg: dict, version: str, now=None, commit: 
             "config_hash": config_hash(cfg or {}), "commit": (commit if commit is not None else os.getenv("GITHUB_SHA", ""))[:12],
             "ts": {"period": asof, "effective": next_trading(asof), "sources": dict(meta.get("data_dates") or {}),
                    "fetched": meta.get("built"), "sealed": now.isoformat(timespec="seconds")},
-            "contract": {"ok": bool(ds.get("final", ds.get("complete", False))), "text": str(ds.get("text", ""))[:200],
-                         "late": dict(ds.get("late") or {}), "r349_failed": bad},
+            "signal_date": signal,
+            "contract": {"ok": bool(ds.get("final", ds.get("complete", False))) and not ds.get("signal_regress"),
+                         "text": str(ds.get("text", ""))[:200], "late": dict(ds.get("late") or {}), "r349_failed": bad,
+                         "signal_regress": ds.get("signal_regress")},
             "regime": [r["date"] for r in regime_at(asof)] if asof else [],
             "lines": lines_of(res)}
     body["lines_sha256"] = _h(body["lines"])
@@ -383,6 +386,12 @@ def heartbeat(chain: list | None, res: dict, board: dict | None, now=None, kappa
     off = official_map(chain)
     if stl["last_official"] and off[stl["last_official"]]["role"] == "official_partial":
         items.append(("資料完整度", "yellow", "最新封存是「不完整」身分：" + off[stl["last_official"]]["payload"]["contract"]["text"]))
+    sr = (res.get("data_status") or {}).get("signal_regress")
+    if sr:
+        items.append(("換股日倒退", "red", f"這次的名單日 {sr.get('run_signal_date')} 早於已公布的 {sr.get('newest_logged')}：未寫入前瞻紀錄；請檢查資料日期與訊號排程"))
+    sch = (res.get("data_status") or {}).get("schedule") or {}
+    if sch and not sr:
+        items.append(("換股排程", "green", f"資料日 {sch.get('data')}、名單（換股）日 {sch.get('signal')}；每 5 個交易日換股一次"))
     r2 = res.get("r349") or {}
     if r2.get("halt"):
         items.append(("R2′ 資料契約", "yellow", "今天停發：" + str(r2["halt"])[:120]))
@@ -410,7 +419,7 @@ def proposals(res: dict, hb: dict, signoff: list | None = None) -> list:
     out = []
     asof = str((res.get("protocol") or {}).get("last_date", ""))
     for it in hb.get("items") or []:
-        if it["name"] in ("資料停滯", "封存鏈") and it["level"] == "red":
+        if it["name"] in ("資料停滯", "封存鏈", "換股日倒退") and it["level"] == "red":
             out.append({"id": f"A-{asof}-{it['name']}", "level": "A", "text": it["name"] + "：" + it["text"], "action": "停發新增研究名單、顯示提示"})
         if it["name"] == "R2′ 月度 IC（快軌）" and it["level"] == "yellow":
             out.append({"id": f"C-{asof}-ic", "level": "C", "text": it["text"], "action": "列入 3.50 挑戰槽檢視（因子失效？），不改 R2′"})

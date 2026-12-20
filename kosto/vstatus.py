@@ -24,10 +24,14 @@ def _f(x):
 
 
 def status(last_date, expected, fwd: pd.DataFrame | None = None, wins: dict | None = None, phase: dict | None = None,
-           live_since: str | None = None, fwd_days: int | None = None) -> dict:
+           live_since: str | None = None, fwd_days: int | None = None, signal_date=None) -> dict:
     """回傳 {lamp, title, lines[], research{}, forward{}, recent{}}。wins＝{"中線模型": {...}, "0050": {...}}（checkup.window_stats）。"""
     last, exp = pd.Timestamp(last_date), pd.Timestamp(expected)
-    behind = len(pd.bdate_range(last + pd.Timedelta(days=1), exp)) if last < exp else 0
+    try:                                                     # v3.49.2：用台股交易日曆（含國定假日）算落後天數
+        from .loop import trading_days
+        behind = len(trading_days(str((last + pd.Timedelta(days=1)).date()), str(exp.date()))) if last < exp else 0
+    except Exception:  # noqa: BLE001
+        behind = len(pd.bdate_range(last + pd.Timedelta(days=1), exp)) if last < exp else 0
     res = {"last": f"{last:%Y-%m-%d}", "expected": f"{exp:%Y-%m-%d}", "behind": behind,
            "state": "ok" if behind == 0 else "late" if behind <= 2 else "stopped"}
     fw = {"n": 0}
@@ -48,8 +52,11 @@ def status(last_date, expected, fwd: pd.DataFrame | None = None, wins: dict | No
     if phase:
         rc["oos"] = {"model": _f(phase.get("樣本外年化_平均")), "bench": _f(phase.get("0050樣本外"))}
     lines = []
+    sg = pd.Timestamp(signal_date) if signal_date is not None else None
+    res["signal"] = f"{sg:%Y-%m-%d}" if sg is not None else res["last"]
     if res["state"] == "ok":
-        lines.append(f"✅ 每日研究正常：資料到 {res['last']}（已是最新）")
+        lines.append(f"✅ 每日研究正常：資料到 {res['last']}（已是最新）"
+                     + (f"；名單是 {sg:%m/%d} 換股日算的（每 5 個交易日換一次）" if sg is not None and sg < last else ""))
     elif res["state"] == "late":
         lines.append(f"⚠️ 每日研究落後 {behind} 個交易日：資料到 {res['last']}，應到 {res['expected']}")
     else:

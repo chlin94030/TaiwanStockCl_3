@@ -63,7 +63,21 @@ ITEMS = [
     {"key": "W17", "since": "2026-12-21", "wait_since": True, "hz": ("short", "mid", "long"), "kind": "balanced", "name": "不讓資料決定正負號：移除 4 個方向未定的因子",
      "why": "v3.49.1 同儕審查 Q2：B0 的精簡模型讓 t_vol_surge、c_dealer5、c_short_ratio、f_size 依 |t|>1 由資料定號；"
             "3.36 發現其中 3 個權重方向與近一年 IC 相反。同母池重估權重、只把這 4 個排除在可選因子外"},
+    # v3.49.2（2026-12-20，看過 2026-12-18 真實驗證報告後、2026-12-21 之前預先登錄；docs/v3.49.2_protocol.md）
+    {"key": "W18", "since": "2026-12-21", "wait_since": True, "hz": ("short", "mid", "long"), "kind": "return",
+     "name": "不用固定假說：只用資料估計的精簡因子（營收相對同業 15% 照舊）",
+     "why": "v3.49.2：修正權重顯示後，正式模型約七成是固定假說；其中權重最大的 t_rs120 全期 IC 近 0（短線 −0.002、中線 0.003、"
+            "長線 0.032），長線動能三因子約占六成。同母池、同精簡估權，只把成長假說、V24 假說、趨勢錨拿掉"},
+    {"key": "W19", "since": "2026-12-21", "wait_since": True, "hz": ("long",), "kind": "return",
+     "name": "長線：接近一年新高（t_high252）權重減半",
+     "why": "v3.49.2：驗證報告「連續兩季近一年 IC 與權重方向相反」（近一年 −0.038、一季前 −0.026；全期 +0.097）；"
+            "依 v3.36.1 協定的建議做法登錄影子線，前瞻初篩"},
+    {"key": "W20", "since": "2026-12-21", "wait_since": True, "hz": ("mid",), "kind": "return",
+     "name": "中線：低特異波動（t_lowidio）權重減半",
+     "why": "v3.49.2：修正權重顯示後才看到中線固定假說裡有 t_lowidio 約 7.2%；近一年 IC −0.014、一季前 −0.029（全期 +0.049），"
+            "符合「連續兩季反向」；同 W19 做法"},
 ]
+HALVE = {"W19": "t_high252", "W20": "t_lowidio"}                       # v3.49.2：權重減半的影子線（其餘等比例放大）
 DIR0_ACTIVE = ("t_vol_surge", "c_dealer5", "c_short_ratio", "f_size")   # v3.49.1：B0 可挑選、方向未定（由資料定號）的因子
 STAGE_ZH = "第一階段初篩"                                              # v3.49.1 R-03：W 線只能初篩，不能單獨換模
 CROWD = "c_trust60"                                                    # v3.24 擁擠度：投信 60 日累計買超（占股本）
@@ -202,6 +216,24 @@ def variant(R, key: str, h: str, rule: str, size: int, v, W: list, spec):
     if key in ("W15", "W16"):                                           # v3.44 全因子綜合評分（kosto/composite.py）
         from .composite import pool_weights
         return pool_weights(R, h, "C1" if key == "W15" else "C2"), spec
+    if key == "W18":                                                    # v3.49.2：拿掉固定假說（成長、V24、趨勢錨），只留精簡估權＋疊加
+        if v.mode != "sparse" or not (v.hyp_blend or v.growth_blend or v.anchor):
+            return None
+        v2 = dataclasses.replace(v, hyp_blend=0.0, growth_blend=0.0, anchor=0.0)
+        W2, _ = R.schedule(rule, size, h, v2)
+        return W2, spec
+    if key in HALVE:                                                    # v3.49.2：W19 長線 t_high252、W20 中線 t_lowidio 權重減半
+        if HALVE[key] not in F:
+            return None
+        j = F.index(HALVE[key])
+
+        def f19(w):
+            if w is None:
+                return None
+            w2 = np.asarray(w, dtype=float).copy()
+            w2[j] *= 0.5
+            return _norm(w2).astype(np.float32)
+        return [f19(w) for w in W], spec
     if key == "W17":                                                    # v3.49.1：方向未定的因子不准由資料定號
         drop = tuple(f for f in DIR0_ACTIVE if f in F)
         if not drop:

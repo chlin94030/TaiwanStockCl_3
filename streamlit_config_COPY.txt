@@ -1,9 +1,10 @@
 [theme]
-base = "dark"
-primaryColor = "#78dec9"
-backgroundColor = "#0a141e"
-secondaryBackgroundColor = "#142635"
-textColor = "#e6f0f4"
+# v3.49.3 明亮雜誌風：紙感米白底、墨色文字、墨藍主色。想用深色：base 改 "dark"、刪掉下面四行顏色（版面會自動換成深色色盤）
+base = "light"
+primaryColor = "#1f4e79"
+backgroundColor = "#f6f2ea"
+secondaryBackgroundColor = "#efe8db"
+textColor = "#1d2430"
 
 [server]
 maxUploadSize = 50

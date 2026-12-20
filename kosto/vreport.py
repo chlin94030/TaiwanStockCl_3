@@ -243,6 +243,16 @@ def diagnostics(inp: dict) -> list[dict]:
         out.append({"level": "high" if res.get("state") == "stopped" else "mid", "area": "資料管線",
                     "finding": f"每日研究資料停在 {res.get('last')}（落後 {res.get('behind')} 個交易日）",
                     "action": "先修資料：看系統狀態頁與 GitHub Actions 的錯誤訊息；資料沒有更新時，所有驗證數字都會停住，不要據此修改模型。"})
+    sc = inp.get("schedule") or {}
+    if sc.get("regress_now") or any(e.get("type") == "regress" for e in sc.get("events") or []):
+        e = sc.get("regress_now") or [x for x in sc["events"] if x.get("type") == "regress"][-1]
+        out.append({"level": "high", "area": "換股排程",
+                    "finding": f"換股日倒退：{e.get('at', '')} 那次的名單日 {e.get('run_signal_date')} 早於已公布的 {e.get('newest_logged')}",
+                    "action": "3.49.2 起不再覆蓋已公布的名單；請到 GitHub Actions 該次執行的紀錄看「資料日／名單日」，"
+                              "確認是否有資料日期回退或研究起點改變。前瞻紀錄中被覆蓋過的那一份（3.49.1 以前）請以當時下載的檔案為準。"})
+    elif sc and not sc.get("ok", True):
+        out.append({"level": "mid", "area": "換股排程", "finding": f"名單日 {sc.get('signal')} 落後資料日 {sc.get('data')} 共 {sc.get('lag')} 個交易日（正常 0～4）",
+                    "action": "檢查每日研究是否有跳過換股日。"})
     for c in inp.get("checks") or []:
         if c.get("status") == "fail":
             out.append({"level": "high", "area": "資料檢查", "finding": f"沒通過「{c.get('item')}」：{c.get('detail')}", "action": "資料有問題時先修資料，再看績效。"})
@@ -293,7 +303,8 @@ def diagnostics(inp: dict) -> list[dict]:
     for r in ((inp.get("watch") or {}).get("rows") or []):
         if r.get("status") in ("lead", "pass", "promote"):
             out.append({"level": "info", "area": "影子模型", "finding": f"{r.get('key')} {r.get('name')}（{HZ.get(r.get('h'), r.get('h'))}）：{r.get('status_zh')}，前瞻 {r.get('days')} 個交易日",
-                        "action": "滿 120 個交易日並通過預先寫好的門檻才考慮進主模型。"})
+                        "action": "W 線只是初篩（3.49.1 驗算：所有線都沒有 alpha 時，16 條裡平均約 5 條會「領先」）；"
+                                  "滿 120 個交易日只代表可以進第二階段，要進主模型須另走預先宣告的確認檢驗（R3491）。"})
     cs = crash_summary(inp.get("crashes"))
     if cs and cs.get("n_last3") and cs["worse_last3"] >= 2:
         out.append({"level": "mid", "area": "股災表現",
@@ -381,7 +392,9 @@ def readme(inp: dict) -> str:
 
 檔案：
 * validation_report.html：給人看的完整報告（用瀏覽器打開，可列印成 PDF）。
-* validation_report.xlsx：每一張表一個工作表（摘要、修正參考、前瞻摘要、前瞻明細、上線以來（v3.42）、上線以來明細、因子可參考性、各期間報酬、組合候選、滾動超額、股災表現、策略vs基準、因子健康、影子模型、回測摘要、驗收閘門、資料檢查、稽核摘要、反彈檢驗）。
+* validation_report.xlsx：每一張表一個工作表（摘要、修正參考、前瞻摘要、前瞻明細、上線以來（v3.42）、上線以來明細、因子可參考性、各期間報酬、組合候選、滾動超額、股災表現、策略vs基準、因子健康、影子模型、回測摘要、驗收閘門、資料檢查、稽核摘要、反彈檢驗；3.49.2 起另有換股排程、R2′影子線、實績閉環）。
+* 3.49.2 起「因子健康」的權重是正式模型真正用的權重（含成長假說、V24 假說與營收相對同業疊加）；3.49.1 以前的報告這一張表的權重有誤。
+* 成本口徑：個股來回 0.671%（含單邊滑價 0.1%）；0050 來回約 0.371%（ETF 稅 0.1%、單邊滑價 0.05%）。兩者滑價假設不同，比較時請留意。
 * validation_summary.json：機器可讀的摘要；想請 AI 協助看模型怎麼修正時，可以直接附上這個檔案。
 * csv/：同 Excel 的每一張表。
 
@@ -410,6 +423,29 @@ def sheets_of(inp: dict, dx: list[dict]) -> dict:
         S["前瞻明細"] = fe
     else:
         S["前瞻明細"] = pd.DataFrame()
+    sc = inp.get("schedule") or {}
+    if sc:                                                               # v3.49.2
+        S["換股排程"] = pd.DataFrame([{"項目": "資料日", "內容": sc.get("data")}, {"項目": "名單（換股）日", "內容": sc.get("signal")},
+                                      {"項目": "落後交易日", "內容": sc.get("lag")}, {"項目": "研究起點後第一個換股日", "內容": sc.get("first_signal")},
+                                      {"項目": "換股日數", "內容": sc.get("n_signals")}]
+                                     + [{"項目": f"事件 {e.get('type')}", "內容": f"{e.get('at', '')}：名單日 {e.get('run_signal_date')}，已公布最新 {e.get('newest_logged')}"}
+                                        for e in sc.get("events") or []])
+    r3 = inp.get("r349") or {}
+    if r3:
+        S["R2′影子線"] = pd.DataFrame([{"項目": "名單日", "內容": r3.get("asof")}, {"項目": "停發", "內容": r3.get("halt") or "否"},
+                                     {"項目": "族權重狀態", "內容": f"{r3.get('weights_state')}（{r3.get('weights_why') or ''}）"}]
+                                    + [{"項目": f"權重 {k}", "內容": v} for k, v in (r3.get("weights") or {}).items()]
+                                    + [{"項目": f"契約 {c['item']}", "內容": ("通過 " if c["ok"] else "未過 ") + c["text"]} for c in r3.get("contract") or []]
+                                    + [{"項目": "前瞻筆數／平均淨報酬", "內容": f"{(r3.get('forward') or {}).get('n')}／{(r3.get('forward') or {}).get('mean_net')}"}])
+    lb = inp.get("loop") or {}
+    if lb:
+        S["實績閉環"] = pd.DataFrame([{"項目": "燈號", "內容": lb.get("light") or "尚未開始"}, {"項目": "封存鏈筆數", "內容": lb.get("chain_n")},
+                                    {"項目": "封存身分", "內容": lb.get("role")}]
+                                   + [{"項目": i.get("name"), "內容": f"{i.get('level')}：{i.get('text')}"} for i in lb.get("items") or []]
+                                   + [{"項目": f"成績榜 {r.get('line')}", "內容": f"{r.get('role')}；紀錄 {r.get('records')}、獨立 {r.get('independent')}、平均超額 {r.get('mean_excess')}"}
+                                      for r in (lb.get("board") or {}).get("rows") or []]
+                                   + [{"項目": f"提案 {p.get('id')}", "內容": f"{p.get('kind')} {p.get('title')}（{'已簽核' if p.get('signed') else '待處理'}）"}
+                                      for p in lb.get("proposals") or []])
     rows = []
     for nm, w in (inp.get("wins") or {}).items():
         r = {"組合": nm}
@@ -556,7 +592,7 @@ def html_of(inp: dict, dx: list[dict]) -> str:
                    ("⚠️⚠️" if r.get("reverse2") else "⚠️" if r["reverse"] else "") + ("⤵" if r["fading"] else "") + ("＋" if r["unused_strong"] else "")]
                   for _, r in d.iterrows()]))
     w = inp.get("watch") or {}
-    p.append(f"<h2>5. 影子模型（觀察名單）前瞻追蹤（{esc(w.get('since', ''))} 起，滿 {esc(w.get('need', 120))} 個交易日判定）</h2>")
+    p.append(f"<h2>5. 影子模型（觀察名單）前瞻追蹤（{esc(w.get('since', ''))} 起，滿 {esc(w.get('need', 120))} 個交易日只算「初篩」）</h2>")
     if w.get("rows"):
         p.append(table_html(["候選", "期間", "前瞻天數", "候選報酬", "現行模型", "差", "回撤差", "狀態"],
                             [[f"{r.get('key')} {r.get('name')}", HZ.get(r.get("h"), r.get("h")), r.get("days"), pct(r.get("ret_var")), pct(r.get("ret_base")),
@@ -606,6 +642,27 @@ def html_of(inp: dict, dx: list[dict]) -> str:
                             [[r["期間"], r["中文"], pct(r["weight"], 0), f"{r['pool']:.0%}" if _f(r["pool"]) is not None else "–",
                               f"{r['上市']:.0%}" if _f(r.get("上市")) is not None else "–", f"{r['上櫃']:.0%}" if _f(r.get("上櫃")) is not None else "–",
                               f"{r['all']:.0%}" if _f(r.get("all")) is not None else "–"] for _, r in pc.iterrows()], left=(0, 1)))
+    sc = inp.get("schedule") or {}
+    if sc:                                                               # v3.49.2
+        p.append("<h2>11. 資料日與換股日（3.49.2）</h2>")
+        p.append(f"<p>資料到 {esc(sc.get('data'))}；名單是 {esc(sc.get('signal'))} 換股日算的（落後 {sc.get('lag')} 個交易日；"
+                 "每 5 個交易日換股一次，落後 0～4 天屬正常，不代表研究停了）。</p>")
+        if sc.get("events"):
+            p.append(table_html(["事件", "時間", "這次名單日", "已公布最新"],
+                                [[esc(e.get("type")), esc(e.get("at", "")), esc(e.get("run_signal_date")), esc(e.get("newest_logged"))] for e in sc["events"]]))
+    r3 = inp.get("r349") or {}
+    lb = inp.get("loop") or {}
+    if r3 or lb:
+        p.append("<h2>12. R2′ 影子線與實績閉環（3.49.x）</h2>")
+        if r3:
+            p.append(f"<p>R2′ 名單日 {esc(r3.get('asof'))}；{'停發：' + esc(r3.get('halt')) if r3.get('halt') else '資料契約通過'}；"
+                     f"族權重 {esc(r3.get('weights_state'))}。</p>")
+            if r3.get("weights"):
+                p.append(table_html(["族", "權重"], [[esc(k), pct(v, 1) if _f(v) is not None else esc(v)] for k, v in r3["weights"].items()], left=(0,)))
+        if lb:
+            p.append(f"<p>閉環燈號：{esc(lb.get('light') or '尚未開始')}；封存鏈 {lb.get('chain_n')} 筆。</p>")
+            if lb.get("items"):
+                p.append(table_html(["項目", "燈", "說明"], [[esc(i.get("name")), esc(i.get("level")), esc(i.get("text"))] for i in lb["items"]], left=(0, 2)))
     p.append("<hr><div class='mut'>僅供研究參考，非投資建議。報告內容全部來自 App 已計算的結果；改動模型前請依 README 的原則進行。</div></body></html>")
     return "".join(p)
 
@@ -638,7 +695,50 @@ def json_of(inp: dict, dx: list[dict]) -> dict:
                                     "ci": d["ci"].to_dict("records") if isinstance(d.get("ci"), pd.DataFrame) else [],
                                     "forward_lists": (d.get("forward") or {}).get("n_lists")}
                                 for h, d in (inp.get("entry") or {}).items() if isinstance(d, dict) and isinstance(d.get("table"), pd.DataFrame)},
+                      "schedule": inp.get("schedule") or {}, "r349": inp.get("r349") or {}, "loop": inp.get("loop") or {},
                       "diagnostics": dx, "rules": "改動模型前：預先宣告規則 → 未用過期間檢驗 → 影子模型前瞻 ≥120 個交易日 → 通過門檻"})
+
+
+# ------------------------------------------------------------------------------------------ v3.49.2 換股排程與 3.49.x 摘要
+def schedule_info(B, ds: dict | None = None, events: list | None = None) -> dict:
+    """資料日與換股（訊號）日分開列：換股日每 5 個交易日一次，落後資料日 0～4 天屬正常；超過 4 天或倒退才是問題。"""
+    from .loop import trading_days
+    data = str(pd.Timestamp(B.days[-1]).date())
+    sig = str(pd.Timestamp(B.sig_dates[-1]).date())
+    try:
+        lag = max(0, len(trading_days(sig, data)) - 1)
+    except Exception:  # noqa: BLE001
+        lag = int(np.busday_count(sig, data))
+    ev = [dict(e) for e in (events or [])][-10:]
+    return {"data": data, "signal": sig, "lag": int(lag), "ok": bool(lag <= 4), "events": ev,
+            "regress_now": (ds or {}).get("signal_regress"), "first_signal": str(pd.Timestamp(B.sig_dates[0]).date()),
+            "n_signals": int(len(B.sig_dates))}
+
+
+def r349_brief(r: dict) -> dict:
+    """R2′ 影子線（3.49.x）：資料契約、族權重、月度 IC、前瞻成績。只摘要，不重算。"""
+    if not r:
+        return {}
+    con = [{"item": c.get("name", c.get("item", "")), "ok": bool(c.get("ok")), "text": str(c.get("text", ""))[:160]} for c in r.get("contract") or []]
+    wt = r.get("weights") or {}
+    fs = r.get("forward_stats") or {}
+    return {"asof": r.get("asof"), "halt": r.get("halt"), "contract": con, "weights_state": wt.get("state"),
+            "weights": wt.get("weights") or {}, "weights_why": wt.get("why"), "ic_monthly": list(r.get("ic_monthly") or [])[-12:],
+            "picks": [x.get("ticker") for x in r.get("picks") or []],
+            "forward": {"n": fs.get("n"), "mean_net": fs.get("mean_net")}}
+
+
+def loop_brief(lp: dict, chain: list | None = None) -> dict:
+    """實績閉環（3.49.1 起）：燈號、封存鏈、成績榜、提案。"""
+    if not lp:
+        return {"chain_n": len(chain or [])}
+    hb = lp.get("heartbeat") or {}
+    bd = lp.get("board") or {}
+    return {"light": hb.get("light"), "items": hb.get("items") or [], "stale": {k: v for k, v in (hb.get("stale") or {}).items() if k != "first"},
+            "chain_n": len(chain or []), "role": lp.get("role"), "seal": lp.get("seal") or {},
+            "board": {"rows": bd.get("rows") or [], "r2_nav": bd.get("r2_nav"), "b0_nav": bd.get("b0_nav"), "diff_days": len(bd.get("diff") or [])},
+            "proposals": [{k: x.get(k) for k in ("id", "kind", "title", "why", "signed")} for x in lp.get("proposals") or []],
+            "registry": lp.get("registry") or {}}
 
 
 # ------------------------------------------------------------------------------------------ v3.41 母池內的因子覆蓋率

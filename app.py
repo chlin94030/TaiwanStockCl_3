@@ -228,6 +228,16 @@ def setup_page():
     st.stop()
 
 
+def data_day(b=None) -> pd.Timestamp:
+    """v3.49.2：研究資料包的最後交易日（資料日）。換股（訊號）日每 5 個交易日一次，最多比資料日早 4 天，
+    3.49.1 以前用換股日判斷「每日研究停了」，資料其實是新的也會亮紅燈並自動補跑 GitHub。"""
+    b = b if b is not None else B
+    try:
+        return pd.Timestamp(b.days[-1])
+    except Exception:  # noqa: BLE001
+        return pd.Timestamp(b.sig_dates[-1])
+
+
 def get_source():
     demo = st.session_state.get("demo", False)
     B = res = None
@@ -251,7 +261,7 @@ def get_source():
         src = "示範（合成資料）"
     st.sidebar.markdown(f"**KOSTO 量化選股** v{__version__}")
     st.sidebar.write(f"資料來源：{src}")
-    st.sidebar.write(f"資料至 **{B.sig_dates[-1].date()}**｜{len(B.tickers)} 檔")
+    st.sidebar.write(f"資料至 **{data_day(B).date()}**｜{len(B.tickers)} 檔")
     st.sidebar.caption(f"研究更新：{B.meta.get('built')}")
     if demo:
         if st.sidebar.button("回到正式資料"):
@@ -338,7 +348,11 @@ def cached_factor_table(bid, h, rule, size, vkey):
 
 
 def vkey(v):
-    return (v.name, v.mode, v.lam, v.exposure, v.gates)
+    """v3.49.2：快取鍵＝Variant 的全部欄位。3.49.1 以前只放前 5 個欄位（名稱、模式、λ、水位、閘門），
+    cached_latest 用 Variant(*vkey) 重建時把 k、tmin、趨勢錨、成長假說、V24 假說、標籤期間都還原成預設值——
+    因子頁與驗證報告「因子健康」顯示的權重是另一個模型（只有精簡因子＋15% 疊加），不是正式模型。"""
+    import dataclasses as _dc
+    return tuple(getattr(v, f.name) for f in _dc.fields(v))
 
 
 def default_choice(h):
@@ -525,7 +539,7 @@ def is_live_time():
     return market_phase() in ("盤中", "盤前試撮")
 
 
-RDAY = pd.Timestamp(B.meta["q_days"][-1]) if HAS_Q else pd.Timestamp(B.sig_dates[-1])     # 研究資料（收盤價）的日期
+RDAY = pd.Timestamp(B.meta["q_days"][-1]) if HAS_Q else data_day(B)     # 研究資料（收盤價）的日期；v3.49.3：沒有行情檔時用資料日（不是換股日）
 
 
 def now_quote(t, d=None, q=None) -> dict:
@@ -789,7 +803,7 @@ def data_status() -> tuple[str, str, str, str]:
     try:
         return _data_status()
     except Exception:  # noqa: BLE001
-        return "amber", f"資料到 {pd.Timestamp(B.sig_dates[-1]):%m/%d}（更新狀態暫時無法判斷）", "", ""
+        return "amber", f"資料到 {data_day(B):%m/%d}（更新狀態暫時無法判斷）", "", ""
 
 
 def _data_status() -> tuple[str, str, str, str]:
@@ -797,7 +811,7 @@ def _data_status() -> tuple[str, str, str, str]:
     runs = actions_runs(REPO, TOKEN) if REPO else []
     run = freshness.pick_run(runs)
     now = pd.Timestamp.now(tz="Asia/Taipei")
-    lvl, txt, url = freshness.status(now, pd.Timestamp(B.sig_dates[-1]), run, runs)
+    lvl, txt, url = freshness.status(now, data_day(B), run, runs)        # v3.49.2：用資料日，不用每 5 日一次的換股日
     dd = B.meta.get("data_dates") or {}
     if lvl == "green" and dd.get("margin") and dd.get("price"):          # v3.26：依時間說明融資券什麼時候補上、為什麼還沒有
         txt += freshness.margin_note(now, dd["price"], dd["margin"], bool(run and run.get("status") in freshness.RUNNING))
@@ -828,7 +842,7 @@ def auto_dispatch(lvl: str, txt: str):
     now = pd.Timestamp.now(tz="Asia/Taipei")
     dd = B.meta.get("data_dates") or {}
     margin_late = bool(dd.get("margin") and dd.get("price") and dd["margin"] < dd["price"])
-    ok, why = freshness.should_dispatch(now, pd.Timestamp(B.sig_dates[-1]), actions_runs(REPO, TOKEN), margin_late)
+    ok, why = freshness.should_dispatch(now, data_day(B), actions_runs(REPO, TOKEN), margin_late)   # v3.49.2：換股日落後不是資料落後
     box = _dispatch_box()
     if not ok or (box["t"] is not None and (now - box["t"]).total_seconds() < 45 * 60):
         return
@@ -1056,6 +1070,24 @@ def header(world: bool = True):
                            "連續「失敗」：點「看細節」→ 紅色 ✗ 的步驟看錯誤訊息；「成功」但資料日沒前進：多半是資料源（證交所）當天沒有給資料。")
 
 
+def seal_badge(res: dict | None = None) -> str:
+    """v3.49.3 時點來源徽章（同儕審查建議）：這份結果是 23:00 後的正式封存，還是收盤後的試算（不進驗效）。"""
+    res = RES if res is None else res
+    try:
+        lp = (res or {}).get("loop") or {}
+        sl = lp.get("seal") or {}
+        day = str(sl.get("data_asof") or "")[5:].replace("-", "/")
+        if lp.get("role") in ("official", "official_partial") and sl.get("kind") == "sealed_2300":
+            tip = "台北 23:00 後資料定版的那一次每日研究，已寫入封存鏈" + ("（資料不完整）" if lp.get("role") == "official_partial" else "")
+            return f"<span class='kq-src ok' title='{tip}'>● 正式封存 {ui.esc(day)}</span>"
+        if sl:
+            return ("<span class='kq-src prev' title='收盤後、23:00 前的結果；之後可能再更新，不列入前瞻驗效'>"
+                    f"◐ 收盤試算 {ui.esc(day)}・不進驗效</span>")
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
+
+
 def header_html(world: bool = True) -> str:
     ph = market_phase()
     now = pd.Timestamp.now(tz="Asia/Taipei")
@@ -1070,7 +1102,10 @@ def header_html(world: bool = True) -> str:
     if url:
         st_html = (f"<a href='{url}' target='_blank' rel='noopener' title='{ui.esc(tip)}' style='text-decoration:none'>"
                    f"{st_html}</a>")
-    html.append(f"<span class='kq-item'>研究資料日<b>{B.sig_dates[-1]:%m/%d}</b></span><span class='kq-small'>{st_html}</span>")
+    _sg = pd.Timestamp(B.sig_dates[-1])
+    html.append(f"<span class='kq-item'>研究資料日<b>{data_day(B):%m/%d}</b>"
+                + (f"<span class='kq-sub'>（名單 {_sg:%m/%d}）</span>" if _sg < data_day(B) else "")
+                + f"</span><span class='kq-small'>{st_html}</span>" + seal_badge())
     try:                                                                  # v3.49.1：正式封存停滯 → 頂端提示（點進實績閉環）
         _chain = ((RES or {}).get("auto") or {}).get("seals") or []
         if _chain:
@@ -3289,7 +3324,7 @@ DD_LABEL = {"price": "收盤", "institutional": "法人", "margin": "融資券",
 
 def data_strip(keys=("price", "institutional", "margin", "valuation", "revenue", "world")):
     """「分析依據」：各資料集最新日期；比收盤日舊的標黃。研究資料日落後應有交易日 → 紅色提醒。"""
-    dd = B.meta.get("data_dates") or {"price": str(B.sig_dates[-1].date())}
+    dd = B.meta.get("data_dates") or {"price": str(data_day(B).date())}
     base = dd.get("price")
     chips = []
     for k in keys:
@@ -4407,7 +4442,7 @@ def dash_kpis(b: dict, us: dict) -> str:
     from kosto import market as mklib
     _, _, sto = insight_frame(BID)
     sto = sto or {}
-    tone = {"green": "#16a35f", "amber": "#e9a23b", "red": "#f0464b"}.get(sto.get("tone"), "#94a3b8")
+    tone = ui.status_color(sto.get("tone"))                            # v3.49.3 環境燈號用藍／琥珀／紫紅（紅綠只表示漲跌）
     score = sto.get("score")
     g1 = ui.gauge((score or 0) / 8, f"{score}/8" if score is not None else "–", "止穩訊號", tone)
     view = (sto.get("view") or "資料不足").split("：")[0]
@@ -8305,7 +8340,7 @@ def _heatmap_body(key: str, height: int | None = None, default_top: int = 300):
     st.caption((f"今日漲跌：{live_n} 檔用證交所即時報價（15 秒更新），其餘為 {RDAY:%m/%d} 收盤。" if live_n else "")
                + f"成交金額前 {int(top)} 名（{'電子' if scope == 'elec' else '全市場'}）；{cm.PERIODS[per][0]}上漲的成交額占 {up:.0%}。"
                f"最強族群：{'、'.join(f'{k} {v * 100:+.1f}%' for k, v in g.tail(3)[::-1].items())}；"
-               f"最弱：{'、'.join(f'{k} {v * 100:+.1f}%' for k, v in g.head(3).items())}。點方塊可放大、點上方路徑可返回。資料到 {B.sig_dates[-1]:%m/%d}。")
+               f"最弱：{'、'.join(f'{k} {v * 100:+.1f}%' for k, v in g.head(3).items())}。點方塊可放大、點上方路徑可返回。資料到 {data_day(B):%m/%d}。")
 
 
 def picks_all() -> set:
@@ -8451,7 +8486,7 @@ def page_chain():
             st.query_params["g"] = g
         st.markdown(ui.panel(f"拆解：{S.SUBGROUPS[g]['name']}", cm.group_detail(g, met, rmid, picks, cell)), unsafe_allow_html=True)
         st.caption("代表個股依主要營收來源人工整理，同一家公司可能出現在多個族群（例：台達電＝電源＋散熱）；名單不是推薦，也不代表與某客戶有公開供應關係。"
-                   f"資料到 {B.sig_dates[-1]:%m/%d}；「相對大盤」＝減成交金額前 800 名平均。")
+                   f"資料到 {data_day(B):%m/%d}；「相對大盤」＝減成交金額前 800 名平均。")
     with t_all[0]:                                                       # v3.22 盤中即時
         chain_live_section()
     with tabs[1]:
@@ -8503,7 +8538,7 @@ def page_chain():
                                      left=(0, 1, 3, 6)), "".join(mrows)), unsafe_allow_html=True)
         st.caption(("歷史同類事件：" + "、".join(evs) + "。" if evs else "")
                    + ("「事件後至今」：資料庫還沒有事件日之後的資料（下一次每日更新後自動出現）。" if not len(since) else
-                      f"「事件後至今」：{sc['date']} 前一日收盤到 {B.sig_dates[-1]:%m/%d}。") + " " + ui.esc(sc.get("note", "")))
+                      f"「事件後至今」：{sc['date']} 前一日收盤到 {data_day(B):%m/%d}。") + " " + ui.esc(sc.get("note", "")))
         if sc.get("camps"):
             camp_section(sc["camps"], f"cmsc_{sc['id']}")
         if sc["id"] == "rates":
@@ -10153,12 +10188,25 @@ def vstatus_data(bid: str, day: str) -> dict:
     since = au.get("live_since")
     days = len(pd.bdate_range(pd.Timestamp(since), pd.Timestamp(B.days[-1]))) if since else None
     exp = freshness.expected_data_day(now_tpe().tz_localize(None))
-    return VS.status(B.sig_dates[-1], exp, sm, wins, ph, since, days)
+    v = VS.status(data_day(B), exp, sm, wins, ph, since, days, signal_date=B.sig_dates[-1])   # v3.49.2：資料日與換股日分開
+    def _recent(e):                                                      # 只提示 14 天內的事件（歷史事件留在驗證報告）
+        try:
+            return now_tpe() - pd.Timestamp(e.get("at")).tz_convert(now_tpe().tz) <= pd.Timedelta(days=14)
+        except Exception:  # noqa: BLE001
+            return False
+    ev = [e for e in (au.get("signal_events") or []) if e.get("type") == "regress" and _recent(e)]
+    if ev:                                                               # v3.49.2：換股日倒退（名單未寫入前瞻紀錄）
+        e = ev[-1]
+        v["lines"] = [f"⚠ 換股日倒退：{str(e.get('at', ''))[:16]} 那次的名單日 {e.get('run_signal_date')} 早於已公布的 {e.get('newest_logged')}，"
+                      "沒有寫入前瞻紀錄；請看 GitHub Actions 紀錄的資料日／名單日"] + list(v.get("lines") or [])
+        if v.get("lamp") == "green":
+            v["lamp"] = "amber"
+    return v
 
 
 def vstatus_card(compact: bool = False) -> str:
     v = vstatus_data(BID, f"{now_tpe():%Y%m%d%H}")
-    col = {"green": "#16a35f", "amber": "#e9a23b", "red": "#f0464b"}[v["lamp"]]
+    col = ui.status_color(v["lamp"])
     lines = v["lines"] if not compact else v["lines"][:3]
     return (f"<div class='kq-vcard' style='--kc:{col}'><div class='t'>{ui.light(v['lamp'], v['title'])}</div><ul>"
             + "".join(f"<li>{ui.esc(x)}</li>" for x in lines) + "</ul>"
@@ -10195,7 +10243,7 @@ def cockpit():
         pass
     try:
         v = vstatus_data(BID, f"{now_tpe():%Y%m%d%H}")
-        col = {"green": "#16a35f", "amber": "#e9a23b", "red": "#f0464b"}[v["lamp"]]
+        col = ui.status_color(v["lamp"])
         fw = v["forward"]
         big = ("前瞻 " + ui.pct(fw["excess"], 1)) if fw.get("n") and ui.ok(fw.get("excess")) else {"ok": "研究正常", "late": "研究落後", "stopped": "研究停了"}[v["research"]["state"]]
         tiles.append(("./validate", "模型驗證", {"green": "持續中", "amber": "留意", "red": "停了"}[v["lamp"]], big,
@@ -11524,6 +11572,9 @@ def validation_report_inputs() -> dict:
     put("horizons", horizons)
     put("audit", lambda: AU.summary(audit_matrix(BID, 3.0, f"{now_tpe():%Y%m%d}")))
     put("rebound", lambda: {k: v for k, v in rebound_data(BID, True)["bt"].items() if k != "per_date"})
+    put("schedule", lambda: VR.schedule_info(B, (RES or {}).get("data_status") or {}, au.get("signal_events") or []))   # v3.49.2
+    put("r349", lambda: VR.r349_brief((RES or {}).get("r349") or {}))                                   # v3.49.2 R2′ 影子線摘要
+    put("loop", lambda: VR.loop_brief((RES or {}).get("loop") or {}, au.get("seals") or []))           # v3.49.2 實績閉環摘要
     return inp
 
 
@@ -11631,7 +11682,7 @@ def page_home():
     _, _, sto = insight_frame(BID)
     al = mklib.allocation(prof, sto or {})
     # ① 市場
-    tone = {"green": "#16a35f", "amber": "#e9a23b", "red": "#f0464b"}.get((sto or {}).get("tone"), "#94a3b8")
+    tone = ui.status_color((sto or {}).get("tone"))
     lvl, rtxt, risks = risk_light()
     b1 = (f"<b style='color:{tone};font-size:15px'>台股：{ui.esc((sto or {}).get('view', '資料不足'))}</b>"
           + (f"<br><span class='kq-muted'>加權距半年高點 {ui.pct(sto.get('dd'), 1)}｜止穩訊號 {sto.get('score', '–')}/8｜"

@@ -10,7 +10,7 @@ import streamlit as st
 from . import loop as LP
 from . import ui
 
-LIGHT = {"red": ("紅燈", "#be185d"), "yellow": ("黃燈", "#d97706"), "green": ("綠燈", "#16a34a"), "gray": ("未開始", "#8a94a6")}
+LIGHT = {"red": ("警示", "var(--bad)"), "yellow": ("留意", "var(--warn)"), "green": ("正常", "var(--ok)"), "gray": ("未開始", "var(--off)")}   # v3.49.3 燈號色與漲跌色分開
 TEMPLATE = "日期,代號,買賣,股數,價格,手續費,交易稅,委託股數\n2026-12-22,2330,買,100,1050,63,0,100\n2026-12-22,0050,買,1000,195.5,116,0,1000\n"
 
 
@@ -31,7 +31,7 @@ def render(res: dict | None, B=None) -> None:
     hb = lp.get("heartbeat") or {}
     name, col = LIGHT.get(hb.get("light", "gray"), LIGHT["gray"])
     stl = hb.get("stale") or {}
-    st.markdown(ui.cards([("燈號", f"<span style='color:{col}'>●</span> {name}", "紅＝停滯、鏈斷、落後警戒；黃＝停發、IC 轉負、不完整"),
+    st.markdown(ui.cards([("燈號", f"<span style='color:{col}'>●</span> {name}", "警示（紫紅）＝停滯、鏈斷、落後警戒；留意（琥珀）＝停發、IC 轉負、不完整；正常＝藍"),
                           ("最新正式封存", ui.esc(stl.get("last_official") or "–"), f"應有 {ui.esc(stl.get('expected') or '–')}"),
                           ("封存鏈", f"{len(chain)} 筆", "完整" if (hb.get("verify") or {}).get("ok", True) else "⚠ 驗證不過"),
                           ("待處理提案", f"{sum(1 for x in lp.get('proposals') or [] if not x.get('signed'))} 件", "A 自動、B／C／D 需簽核")]),

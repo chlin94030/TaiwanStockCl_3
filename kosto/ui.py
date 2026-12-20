@@ -20,14 +20,16 @@ PALETTE = {
            "gbg": "#10281d", "gtx": "#78d3a6", "gline": "#1d4632", "ybg": "#29200d", "ytx": "#f2c35a", "yline": "#4b3b16",
            "shadow": "none",
            "zone_buy": "rgba(90,169,255,.30)", "zone_chase": "rgba(233,185,73,.28)", "zone_alert": "rgba(240,70,75,.22)",
-           "track": "#1a253b"},
-    False: {"bg": "#f4f1ea", "bg2": "#ece6da", "panel": "#ffffff", "panel2": "#fffdf8", "line": "#e5ddcf", "line2": "#efe9de",
-            "hover": "#faf6ee", "text": "#1f2a3c", "strong": "#121a2a", "muted": "#66707f", "faint": "#9aa1ad",
-            "accent": "#b07612", "accent2": "#1f6fe5", "tagbg": "#eef2f8", "tagline": "#d7dfea", "tagtx": "#334155",
-            "gbg": "#e7f6ee", "gtx": "#12704a", "gline": "#bde5cf", "ybg": "#fcf2dd", "ytx": "#87590a", "yline": "#efd7a3",
-            "shadow": "0 1px 1px rgba(16,24,40,.04)",
-            "zone_buy": "rgba(31,111,229,.18)", "zone_chase": "rgba(176,118,18,.18)", "zone_alert": "rgba(220,38,38,.14)",
-            "track": "#e9eef5"},
+           "track": "#1a253b",
+           "ink": "#e9eef6", "ok": "#5aa9ff", "warn": "#e9a23b", "bad": "#d0559c", "off": "#7d889c"},
+    False: {"bg": "#f6f2ea", "bg2": "#efe9de", "panel": "#fffcf6", "panel2": "#faf6ee", "line": "#e2d9c8", "line2": "#ece5d8",
+            "hover": "#f4ede1", "text": "#2b3340", "strong": "#121822", "muted": "#6d6a63", "faint": "#a29d93",
+            "accent": "#a2711a", "accent2": "#1f4e79", "tagbg": "#f1ebdf", "tagline": "#dfd4c0", "tagtx": "#4a4438",
+            "gbg": "#eaf3ee", "gtx": "#1d6b4a", "gline": "#c6dfd1", "ybg": "#f8efdc", "ytx": "#7d5410", "yline": "#e9d3a6",
+            "shadow": "none",
+            "zone_buy": "rgba(31,78,121,.16)", "zone_chase": "rgba(162,113,26,.18)", "zone_alert": "rgba(196,48,54,.13)",
+            "track": "#ebe4d7",
+            "ink": "#141b26", "ok": "#1f6fb2", "warn": "#b7791f", "bad": "#9d2f73", "off": "#9aa0a8"},
 }
 
 
@@ -698,6 +700,106 @@ table.kq td { padding:10px 11px; }
 .kq-vp b { color:var(--strong); font-variant-numeric:tabular-nums; }
 .kq-bs { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:8px; margin:4px 0 8px; }
 .kq-bs .kq-kpi .v { font-size:22px; } .kq-bs .kq-kpi .v small { font-size:12px; font-weight:500; color:var(--muted); }
+
+/* ================= v3.49.3 明亮雜誌風（覆蓋以上各層；顏色全走變數，深色模式同一套版面） =================
+   紙感底、襯線大標＋粗墨線欄目、髮絲線分隔、方正卡片、編輯式表格、底線分頁；燈號用藍／琥珀／紫紅，紅綠只表示漲跌。 */
+:root { --r-lg:6px; --r-md:5px; --r-sm:4px; --elev:none; --ease:cubic-bezier(.2,.7,.2,1);
+  --serif:'Noto Serif TC','Songti TC','PMingLiU',serif; --sans:'Inter','Noto Sans TC','PingFang TC','Microsoft JhengHei',sans-serif; }
+[data-testid="stAppViewContainer"] { background-color:var(--bg) !important; background-image:none !important; }
+[data-testid="stHeader"] { background:color-mix(in srgb, var(--bg) 94%, transparent) !important; border-bottom:1px solid var(--line) !important; }
+.block-container { max-width:1380px; padding-left:3rem; padding-right:3rem; }
+.stMarkdown p, .stMarkdown li { line-height:1.8; }
+[data-testid="stMarkdownContainer"] h1, [data-testid="stMarkdownContainer"] h2, [data-testid="stMarkdownContainer"] h3,
+[data-testid="stHeading"] h1, [data-testid="stHeading"] h2, [data-testid="stHeading"] h3 {
+  font-family:var(--serif) !important; font-weight:900 !important; color:var(--ink) !important; letter-spacing:.03em; }
+::selection { background:color-mix(in srgb, var(--accent) 28%, transparent); }
+a { text-underline-offset:3px; }
+/* 欄目標題：上方粗墨線、襯線大標、副標並列（雜誌欄目） */
+.kq-h { margin:42px 0 18px !important; padding:13px 0 0 !important; border-top:2px solid var(--ink) !important; border-bottom:0 !important;
+  gap:4px 18px !important; align-items:baseline !important; }
+.kq-h .t { font-family:var(--serif) !important; font-size:27px !important; font-weight:900 !important; letter-spacing:.035em !important;
+  line-height:1.25 !important; padding:0 !important; color:var(--ink) !important; }
+.kq-h .t::before { display:none !important; }
+.kq-h .s { font-size:13px; color:var(--muted); letter-spacing:.02em; line-height:1.6; }
+/* 刊頭：報頭字、上粗下細雙線，坐在紙上（不再是深色膠囊） */
+.kq-top { background:transparent !important; border:0 !important; border-top:3px solid var(--ink) !important; border-bottom:1px solid var(--ink) !important;
+  border-radius:0 !important; box-shadow:none !important; padding:12px 2px 11px !important; margin-bottom:14px !important; gap:6px 22px !important; }
+.kq-top .kq-brand { font-family:var(--serif) !important; color:var(--ink) !important; letter-spacing:.3em !important; font-size:23px !important; font-weight:900 !important; }
+.kq-top .kq-brand small { font-family:var(--sans); letter-spacing:.18em !important; color:var(--accent) !important; font-size:11.5px !important; font-weight:600; }
+.kq-top .kq-item { color:var(--muted) !important; } .kq-top .kq-item b { color:var(--strong) !important; }
+.kq-top .kq-sub { color:var(--faint) !important; } .kq-top .kq-sep { background:var(--line) !important; }
+.kq-top .kq-light { color:inherit; }
+.kq-bar:not(.kq-top) { background:var(--panel2); border:1px solid var(--line); border-radius:var(--r-md); box-shadow:none; }
+.kq-src { display:inline-flex; align-items:center; gap:6px; padding:2px 10px; border-radius:999px; font-size:11.5px; font-weight:600; letter-spacing:.04em;
+  border:1px solid currentColor; white-space:nowrap; }
+.kq-src.ok { color:var(--ok); } .kq-src.prev { color:var(--warn); } .kq-src.off { color:var(--off); }
+/* 卡片：方正、髮絲框、無陰影；滑過只加深框線 */
+.kq-panel, .kq-box, .kq-card, .kq-kpi, .kq-tile, .kq-step, .kq-hero, .kq-rcard, .kq-pcard, .kq-mcard, .kq-vcard, .kq-dcard, .kq-hcard, .kq-xtile, .kq-tc, .kq-ftile, .kq-chk {
+  border-radius:var(--r-md) !important; box-shadow:none !important; border:1px solid var(--line) !important; }
+.kq-panel, .kq-box, .kq-card, .kq-kpi, .kq-tile, .kq-step, .kq-hero, .kq-pcard, .kq-mcard, .kq-vcard, .kq-dcard, .kq-hcard, .kq-xtile, .kq-tc { background:var(--panel) !important; }
+.kq-rcard { background:var(--panel) !important; transition:border-color .15s var(--ease) !important; }
+.kq-rcard:hover, .kq-pcard:hover, .kq-card:hover, .kq-hcard:hover { transform:none !important; box-shadow:none !important; border-color:color-mix(in srgb, var(--ink) 45%, var(--line)) !important; }
+.kq-rcard::before, .kq-kpi::before { height:2px !important; opacity:1 !important; }
+.kq-panel { padding:16px 18px !important; }
+.kq-panel h4, .kq-box h5 { font-family:var(--serif) !important; color:var(--ink) !important; font-weight:900 !important; letter-spacing:.04em !important; font-size:16px !important; }
+.kq-panel h4::before { display:none !important; }
+.kq-hero .ttl b { font-family:var(--serif); font-weight:900; color:var(--ink); }
+/* 數字：等寬、大而沉穩；標籤：小字、字距加寬（雜誌數據頁） */
+.kq-card .l, .kq-kpi .l, .kq-tile .l, .kq-vcard .l { font-size:11.5px !important; letter-spacing:.14em !important; color:var(--muted) !important; font-weight:600 !important; }
+.kq-card .v, .kq-kpi .v { font-family:var(--sans) !important; font-weight:700 !important; letter-spacing:-.02em !important; color:var(--ink); }
+.kq-card .s, .kq-kpi .s, .kq-tile .s { color:var(--muted) !important; }
+/* 結論句：像引言（左側金線、襯線） */
+.kq-verdict { background:transparent !important; border:0 !important; border-left:3px solid var(--accent) !important; border-radius:0 !important; box-shadow:none !important;
+  font-family:var(--serif); font-size:16px !important; line-height:1.85 !important; color:var(--ink); padding:4px 0 4px 18px !important; margin:10px 0 18px !important; }
+/* 表格：上粗墨線、表頭細墨線、髮絲列線（編輯式） */
+.kq-wrap { border:0 !important; border-top:2px solid var(--ink) !important; border-bottom:1px solid var(--ink) !important; border-radius:0 !important;
+  background:transparent !important; box-shadow:none !important; }
+table.kq th { background:var(--bg) !important; color:var(--muted) !important; font-size:11.5px !important; letter-spacing:.12em !important; font-weight:700 !important;
+  border-bottom:1px solid var(--ink) !important; padding:10px 12px !important; }
+table.kq td { padding:11px 12px !important; border-bottom:1px solid var(--line2) !important; background:transparent; }
+table.kq tbody tr:nth-child(even) td { background:color-mix(in srgb, var(--ink) 2.4%, transparent) !important; }
+table.kq tr:hover td { background:var(--hover) !important; }
+table.kq td .cd, .kq-cd { color:var(--accent2) !important; }
+/* 分頁：底線式（選中＝墨色粗底線），分段按鈕與彈出選單方正 */
+[data-testid="stTabs"] [data-baseweb="tab-list"] { gap:4px !important; border-bottom:1px solid var(--line) !important; padding-bottom:0 !important; }
+[data-testid="stTabs"] button[role="tab"] { border:0 !important; border-bottom:2px solid transparent !important; border-radius:0 !important; background:transparent !important;
+  box-shadow:none !important; padding:9px 14px !important; margin-bottom:-1px; }
+[data-testid="stTabs"] button[role="tab"] p { color:var(--muted) !important; font-weight:600 !important; letter-spacing:.03em; }
+[data-testid="stTabs"] button[aria-selected="true"] { border-bottom-color:var(--ink) !important; background:transparent !important; }
+[data-testid="stTabs"] button[aria-selected="true"] p { color:var(--ink) !important; font-weight:800 !important; }
+[data-testid="stTabs"] [data-baseweb="tab-highlight"], [data-testid="stTabs"] [data-baseweb="tab-border"] { display:none !important; }
+[data-testid="stPopover"] button { border-radius:var(--r-md) !important; }
+[data-testid="stExpander"] details { border-radius:var(--r-md) !important; box-shadow:none !important; background:var(--panel) !important; border-color:var(--line) !important; }
+[data-testid="stExpander"] summary p { font-weight:700; letter-spacing:.02em; }
+[data-testid="stAlert"] { border-radius:var(--r-md) !important; }
+.stButton button, [data-testid="stBaseButton-secondary"], [data-testid="stBaseButton-primary"] { border-radius:var(--r-md) !important; }
+/* 圖表：坐在紙上，只留髮絲框 */
+[data-testid="stPlotlyChart"] { border:1px solid var(--line) !important; border-radius:var(--r-md) !important; background:var(--panel) !important; box-shadow:none !important; padding:10px 8px 4px !important; }
+/* 燈號（與漲跌色分開） */
+.kq-dot { background:var(--off) !important; box-shadow:none !important; }
+.kq-dot.green { background:var(--ok) !important; box-shadow:0 0 0 3px color-mix(in srgb, var(--ok) 18%, transparent) !important; }
+.kq-dot.amber { background:var(--warn) !important; box-shadow:0 0 0 3px color-mix(in srgb, var(--warn) 18%, transparent) !important; }
+.kq-dot.red { background:var(--bad) !important; box-shadow:0 0 0 3px color-mix(in srgb, var(--bad) 18%, transparent) !important; }
+.kq-light i { box-shadow:0 0 0 3px color-mix(in srgb, currentColor 18%, transparent) !important; }
+/* 駕駛艙卡、快訊列、開盤報封面與報紙：同一套方正圓角、不浮起 */
+.kq-ck { border-radius:var(--r-md) !important; } .kq-ck:hover { transform:none !important; border-color:color-mix(in srgb, var(--ink) 45%, var(--line)) !important; }
+.kq-ck .v { font-family:var(--sans); letter-spacing:-.02em; color:var(--ink) !important; }
+.kq-flash { border-radius:var(--r-md) !important; } .kq-flash:hover { transform:none !important; box-shadow:none !important; }
+.kp-teaser, .kp { border-radius:6px !important; box-shadow:none !important; }
+.kp-teaser:hover { transform:none !important; box-shadow:none !important; border-color:#1b2433 !important; }
+.kq-warn, .kq-alert, .kq-act .col, .kq-box, .kq-fgrid > div, .kq-band { border-radius:var(--r-md) !important; }
+.kq-act .col { box-shadow:none !important; }
+/* Streamlit 對 markdown 表格預設加直線：編輯式表格只留橫線 */
+table.kq th, table.kq td { border-left:0 !important; border-right:0 !important; border-top:0 !important; }
+table.kq { border:0 !important; }
+a.kq-schip { white-space:nowrap; border-radius:var(--r-sm) !important; }
+/* 標籤與徽章：細框、低彩度 */
+.kq-tag { border-radius:3px !important; letter-spacing:.03em; }
+.kq-chip { border-radius:3px; }
+hr { border-color:var(--line) !important; }
+[data-testid="stCaptionContainer"], [data-testid="stCaptionContainer"] p { color:var(--muted) !important; letter-spacing:.01em; }
+@media (max-width: 760px) { .block-container { padding-left:1rem; padding-right:1rem; }
+  .kq-h { margin:30px 0 12px !important; } .kq-h .t { font-size:21px !important; } .kq-top .kq-brand { font-size:19px !important; } }
 </style>
 """
 
@@ -1057,9 +1159,23 @@ def tile(label: str, value: str, change=None, sub: str = "", sparkline: str = ""
             f"<div class='s'>{sub}</div>{sparkline}{note}</div>")
 
 
+STATUS = {"green": "var(--ok)", "amber": "var(--warn)", "yellow": "var(--warn)", "red": "var(--bad)"}   # v3.49.3 燈號色（與紅漲綠跌分開）
+
+
+def status_color(level: str) -> str:
+    """燈號顏色：正常＝藍、留意＝琥珀、停止／錯誤＝紫紅、未開始＝灰。紅綠只留給漲跌（同儕審查建議）。"""
+    return STATUS.get(level, "var(--off)")
+
+
+def status_hex(level: str, dark: bool = False) -> str:
+    """同 status_color，但回傳實際色碼（給 SVG 屬性、Plotly 用）。"""
+    v = PALETTE[bool(dark)]
+    return {"green": v["ok"], "amber": v["warn"], "yellow": v["warn"], "red": v["bad"]}.get(level, v["off"])
+
+
 def light(level: str, text: str) -> str:
-    c = {"green": "#16a35f", "amber": "#e9a23b", "red": "#f0464b"}.get(level, "#94a3b8")
-    return f"<span class='kq-light' style='color:{c}'><i style='background:{c}'></i>{esc(text)}</span>"
+    c = status_color(level)
+    return f"<span class='kq-light kq-lv-{esc(level)}' style='color:{c}'><i style='background:{c}'></i>{esc(text)}</span>"
 
 
 def schip(code: str, name: str, extra: str = "", href: str | None = None) -> str:
@@ -1092,7 +1208,7 @@ def gauge(frac: float, big: str, label: str = "", color: str = "#4e9cf5", w: int
     arc = f"M {cx - r} {cy} A {r} {r} 0 {large} 1 {x:.2f} {y:.2f}" if f > 0.001 else ""
     return (f"<div class='kq-gauge'><svg width='{w}' height='{int(w * 0.6)}' viewBox='0 0 150 86'>"
             f"<path d='M {cx - r} {cy} A {r} {r} 0 0 1 {cx + r} {cy}' fill='none' stroke='var(--track)' stroke-width='12' stroke-linecap='round'/>"
-            + (f"<path d='{arc}' fill='none' stroke='{color}' stroke-width='12' stroke-linecap='round'/>" if arc else "")
+            + (f"<path d='{arc}' fill='none' style='stroke:{color}' stroke-width='12' stroke-linecap='round'/>" if arc else "")   # v3.49.3 用 style 才吃得到 CSS 變數
             + f"<text x='{cx}' y='{cy - 8}' text-anchor='middle' font-size='22' font-weight='800' fill='currentColor'>{esc(big)}</text>"
             f"<text x='{cx}' y='{cy + 12}' text-anchor='middle' font-size='11' fill='currentColor' opacity='.65'>{esc(label)}</text></svg></div>")
 

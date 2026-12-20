@@ -193,9 +193,15 @@ def cmd_research(a, cfg):
     hz = a.horizons.split(",") if a.horizons else list(HORIZON_KEYS)
     res = R.run_all(hz, quick=a.quick, progress=log, prev_pools=prev.get("pools"))
     # ---------------------------------------------------------------- ① 核心：名單、前瞻紀錄、快照、診斷
+    res["data_status"] = data_status(B, res)                          # v3.49.2：先判斷資料是否定版，前瞻紀錄才知道能不能封存
+    n_ev = len(prev.get("signal_events") or [])
     res["auto"] = T.log_picks(dict(prev), res)
+    ev = res["auto"].get("signal_events") or []
+    if len(ev) > n_ev:                                                # v3.49.2：換股日倒退（例如 12-18 之後又算出 12-15）→ 不覆蓋已公布的名單
+        res["data_status"]["signal_regress"] = ev[-1]
+        log(f"⚠ 換股日倒退：這次的名單日 {ev[-1]['run_signal_date']} 早於紀錄中最新的 {ev[-1]['newest_logged']}，"
+            f"不寫入前瞻紀錄（請檢查資料日期與訊號排程）")
     res["auto"]["pools"] = T.pool_state(prev.get("pools"), res)        # v2.4 母池沿用狀態（隔天讀回）
-    res["data_status"] = data_status(B, res)
     try:                                                              # v3.14 每日快照＋雜湊鏈（只新增、不覆寫）
         from kosto import __version__, snapshot
         res["snapshot"] = snapshot.make(res, B.meta, cfg_eff, __version__)
@@ -469,6 +475,12 @@ def data_status(B, res) -> dict:
             used[h] = m
     complete = not late
     final = complete or (set(late) == {"margin"} and not used)
+    try:                                                              # v3.49.2：資料日與換股（訊號）日分開記錄，方便追查排程漂移
+        import pandas as pd
+        sig = {"signal": str(pd.Timestamp(B.sig_dates[-1]).date()), "data": str(pd.Timestamp(B.days[-1]).date()),
+               "first_signal": str(pd.Timestamp(B.sig_dates[0]).date()), "n_signals": int(len(B.sig_dates)), "n_days": int(len(B.days))}
+    except Exception:  # noqa: BLE001
+        sig = {}
     if complete:
         text = "資料完整（收盤、法人、融資券、本益比都是同一天），名單已定版"
     elif final:
@@ -476,7 +488,7 @@ def data_status(B, res) -> dict:
     else:
         miss = "、".join({"institutional": "三大法人", "margin": "融資券", "valuation": "本益比"}[k] + f"（到 {v}）" for k, v in late.items())
         text = f"初版：{miss} 還沒更新，到齊後（法人約 16:30 前、融資券約 21:30；每 20～30 分鐘自動檢查）名單可能微調"
-    return {"price": price, "late": late, "margin_factors": used, "complete": complete, "final": final, "text": text}
+    return {"price": price, "late": late, "margin_factors": used, "complete": complete, "final": final, "text": text, "schedule": sig}
 
 
 LINK_FACTORS = ["g_us_beta", "g_us_lead", "g_asia_lead", "t_ind_mom", "g_seg_mom20", "g_seg_lag5", "g_seg_breadth5"]

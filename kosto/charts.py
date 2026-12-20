@@ -13,14 +13,15 @@ try:   # v3.32 全部圖表統一字型與色盤（各圖仍各自設定背景�
     pio.templates["kosto"] = go.layout.Template(layout=dict(
         font=dict(family="Inter, 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif", size=12),
         hoverlabel=dict(font=dict(family="Inter, 'Noto Sans TC', sans-serif", size=12), bordercolor="rgba(0,0,0,0)"),
-        colorway=["#4e9cf5", "#e9b949", "#16a35f", "#f0464b", "#a78bfa", "#22c1c3", "#f472b6", "#94a3b8"],
-        title=dict(font=dict(size=13))))
+        colorway=["#1f4e79", "#c08a2b", "#2f7f79", "#7c4a8b", "#5b8db8", "#8a6d3b", "#b5654a", "#7d8590"],   # v3.49.3 雜誌色盤（紅綠留給漲跌）
+        title=dict(font=dict(size=14, family="'Noto Serif TC', 'Songti TC', serif")),
+        legend=dict(font=dict(size=11.5)), xaxis=dict(showline=False, zeroline=False), yaxis=dict(zeroline=False)))
     pio.templates.default = "plotly+kosto"
 except Exception:  # noqa: BLE001
     pass
 
 UP, DOWN = "#f0464b", "#16a35f"
-THEME = {True: ("#0f1726", "#1e2a3f", "#d6deeb", "#8a97ad"), False: ("#ffffff", "#e5eaf1", "#1e293b", "#64748b")}
+THEME = {True: ("#0f1726", "#1e2a3f", "#d6deeb", "#8a97ad"), False: ("#fffcf6", "#ece5d8", "#2b3340", "#6d6a63")}   # v3.49.3 淺色＝紙感
 MA_COLOR = {5: "#f5b942", 10: "#e879f9", 20: "#38bdf8", 40: "#2dd4bf", 50: "#a3e635", 60: "#a3e635", 120: "#fb923c", 200: "#c084fc", 240: "#c084fc"}
 PANELS = {"volume": "成交量", "kd": "KD", "macd": "MACD", "inst": "三大法人", "margin": "融資券", "holders": "大戶持股", "power": "多空力道"}
 PANEL_H = {"volume": 0.13, "kd": 0.12, "macd": 0.12, "inst": 0.14, "margin": 0.12, "holders": 0.11, "power": 0.13}
