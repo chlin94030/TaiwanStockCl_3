@@ -1,0 +1,228 @@
+name: Kosto Lab 全自動流程
+
+# 不需要任何設定：
+#  * 上傳程式到 GitHub 的那一刻就會自動開始（push 觸發）
+#  * 第一次建資料庫（約 4~5 小時）若一輪跑不完，會「自己再啟動下一輪」直到完成，最多 8 輪
+#  * 資料完整後自動做研究、產生報告、更新 App
+#  * v3.28 每個交易日台北 15:13 起每 30 分鐘「檢查」一次（21:07 起每 20 分鐘）：有新資料（收盤 → 三大法人 → 融資融券）才真正更新，
+#    沒有就 1 分鐘內結束；另一次更新正在跑時也直接結束（不排隊、不互相取消）。
+#    原因：GitHub 的排程常延遲、甚至被略過；只靠 17:23、21:40 兩個時間，常常到 23:00 還沒有初版。
+#    名單算完就先發布到 App（v3.26），換股日平移、贏 0050 等選用研究之後再補（同一天已算過就沿用）。
+#  * App 設定了 GITHUB_TOKEN 時，打開 App 發現該更新卻沒在跑，會自動請 GitHub 開始（v3.28）。
+#  * 想要準時到分鐘：可用外部排程（如 cron-job.org）呼叫 workflow_dispatch 並帶 check=true（docs/v3.28_notes.md）。
+
+on:
+  push:
+    branches: [main, master]
+    paths: ["config/**", "kosto/**", "cli.py", "compare/**", ".github/workflows/pipeline.yml"]
+  schedule:
+    - cron: "13,43 7-11 * * 1-5"      # 台北 15:13～19:43 每 30 分鐘（收盤行情 14:30 後、三大法人約 15:00～16:30）
+    - cron: "13,43 12 * * 1-5"        # 台北 20:13、20:43
+    - cron: "7,27,47 13-14 * * 1-5"   # 台北 21:07～22:47 每 20 分鐘（融資融券約 21:00～21:30 公布）
+    - cron: "17,47 15-16 * * 1-5"     # 台北 23:17～00:47
+    - cron: "23 22 * * 1-5"           # 台北隔天 06:23 最後一次
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "auto=自動判斷 / full=強制完整研究 / quick=快速研究 / data-only=只更新資料"
+        type: choice
+        options: [auto, full, quick, data-only]
+        default: auto
+      round:
+        description: "自動續跑輪次（請勿修改）"
+        default: "0"
+      check:
+        description: "true＝先檢查有沒有新資料、有沒有別的更新在跑（App 自動補跑與外部排程用）"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: write
+
+# v3.28：不再用整個流程的 concurrency（排隊中的會被下一個取消，排程密集時歷史全是「已取消」）；
+# 改由 init 檢查「有沒有別的更新在跑」，資料與研究工作各自再用 job concurrency 保護。
+
+env:
+  PYTHONUNBUFFERED: "1"
+  DATA_TAG: kosto-data
+  RESEARCH_TAG: kosto-research
+  MODE: ${{ inputs.mode || 'auto' }}
+  ROUND: ${{ inputs.round || '0' }}
+
+jobs:
+  init:
+    runs-on: ubuntu-24.04
+    outputs:
+      skip: ${{ steps.fresh.outputs.skip }}
+      started: ${{ steps.fresh.outputs.started }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: 有沒有新資料、有沒有別的更新在跑（排程檢查用）
+        id: fresh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
+          # 先抓最新的狀態檔再判斷（checkout 的是觸發當時的版本）
+          git fetch --depth=1 origin "${{ github.ref_name }}" >/dev/null 2>&1 && git checkout FETCH_HEAD -- status/status.json >/dev/null 2>&1 || true
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ inputs.check }}" = "true" ]; then
+            BUSY=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow pipeline.yml --limit 20 --json databaseId,status \
+              --jq '[.[] | select(.databaseId != ${{ github.run_id }}) | select(.status == "in_progress" or .status == "queued" or .status == "waiting" or .status == "pending" or .status == "requested")] | length' 2>/dev/null || echo 0)
+            python3 scripts/fresh_check.py status/status.json "${BUSY:-0}"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: 建立資料存放區（第一次）
+        if: ${{ steps.fresh.outputs.skip != 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$DATA_TAG" >/dev/null 2>&1 || gh release create "$DATA_TAG" --title "Kosto data store" \
+            --notes "原始資料庫（自動維護，請勿刪除）" --latest=false || true
+          gh release view "$RESEARCH_TAG" >/dev/null 2>&1 || gh release create "$RESEARCH_TAG" --title "Kosto research" \
+            --notes "最新研究結果與完整報告（每日自動更新）" --latest=false || true
+
+  data:
+    needs: init
+    if: ${{ needs.init.outputs.skip != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    concurrency:
+      group: kosto-data-${{ matrix.group }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [price, institutional, margin, valuation, misc]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-pipeline.txt
+      - run: pip install -r requirements-pipeline.txt
+      - name: 下載既有資料
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # v3.49.9：先問清楚「有沒有這個檔」。讀不到清單或下載失敗就停（下一次排程再試），不可以當成第一次執行、從頭重抓再蓋掉既有資料
+          set -euo pipefail
+          f="data-${{ matrix.group }}.tar.gz"
+          gh release view "$DATA_TAG" --json assets --jq '.assets[].name' > have.txt
+          if grep -Fxq "$f" have.txt; then
+            gh release download "$DATA_TAG" -p "$f" -D . --clobber || { sleep 20; gh release download "$DATA_TAG" -p "$f" -D . --clobber; }
+            python cli.py unpack "$f"
+          else
+            echo "第一次執行：尚無資料"
+          fi
+      - name: 更新 ${{ matrix.group }}（可續傳）
+        env:
+          FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
+        run: python cli.py update --group ${{ matrix.group }} --budget 330
+      - name: 存回資料
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -d data/raw ] || ls data/state_*.json >/dev/null 2>&1; then
+            python cli.py pack --group ${{ matrix.group }} --out "data-${{ matrix.group }}.tar.gz"
+            gh release upload "$DATA_TAG" "data-${{ matrix.group }}.tar.gz" --clobber
+          fi
+
+  finish:
+    needs: [init, data]
+    if: ${{ always() && needs.init.outputs.skip != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    concurrency:
+      group: kosto-finish
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-pipeline.txt
+      - run: pip install -r requirements-pipeline.txt
+      - name: 取回全部資料
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$DATA_TAG" -p "data-*.tar.gz" -D . --clobber || true
+          ls data-*.tar.gz >/dev/null 2>&1 && python cli.py unpack data-*.tar.gz || true
+      - name: 檢查資料完成度
+        id: prog
+        run: python cli.py progress --github-output
+      - name: 研究＋完整報告（v3.26：名單算完先發布，選用研究後補）
+        id: research
+        if: ${{ env.MODE != 'data-only' && (steps.prog.outputs.complete == 'true' || env.MODE == 'full' || env.MODE == 'quick') }}
+        timeout-minutes: 155
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KOSTO_DEFER_EXTRAS: ${{ (github.event_name == 'schedule' || inputs.check == true) && '1' || '0' }}
+        run: |
+          ARGS=""
+          if [ "$MODE" = "quick" ]; then ARGS="--quick"; fi
+          CMP=$(ls compare/*.csv compare/*.zip 2>/dev/null | tr '\n' ' ')
+          if [ -n "$CMP" ]; then
+            python cli.py bundle --compare-panel
+            ARGS="$ARGS --compare $CMP"
+          else
+            python cli.py bundle
+          fi
+          python cli.py research $ARGS --publish "gh release upload $RESEARCH_TAG artifacts/bundle.npz artifacts/results.pkl artifacts/report.zip --clobber"
+          python cli.py summary >> "$GITHUB_STEP_SUMMARY"
+      - name: 逐日封存排名並結算已到期名單
+        if: ${{ steps.research.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          asset=daily-TW.json.gz
+          mkdir -p artifacts
+          gh release view "$RESEARCH_TAG" --json assets --jq '.assets[].name' > available.txt
+          if grep -Fxq "$asset" available.txt; then
+            gh release download "$RESEARCH_TAG" -p "$asset" -D artifacts --clobber
+          fi
+          python daily.py TW
+          gh release upload "$RESEARCH_TAG" "artifacts/$asset" --clobber
+      - name: 發布到 App（含選用研究的完整版）
+        if: ${{ steps.research.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$RESEARCH_TAG" artifacts/bundle.npz artifacts/results.pkl artifacts/report.zip --clobber
+      - name: 資料還沒抓完 → 自動啟動下一輪
+        if: ${{ steps.prog.outputs.complete != 'true' && env.MODE != 'data-only' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$ROUND" -lt 8 ]; then
+            gh workflow run pipeline.yml --ref "${{ github.ref_name }}" -f mode=auto -f round=$((ROUND + 1))
+            echo "已自動排入第 $((ROUND + 1)) 輪" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "已連續 8 輪仍未完成，請看 App 首頁的說明" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: 更新狀態檔（App 讀取）＋保持排程有效
+        if: ${{ always() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_STARTED: ${{ needs.init.outputs.started }}
+          RUN_EVENT: ${{ github.event_name }}
+          RUN_SCHEDULE: ${{ github.event.schedule }}
+          KOSTO_JOBS_JSON: jobs.json
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=30" > jobs.json 2>/dev/null || echo '{}' > jobs.json
+          STAGE=downloading
+          if [ "${{ steps.research.outcome }}" = "success" ]; then STAGE=done; fi
+          if [ "${{ steps.prog.outputs.complete }}" != "true" ] && [ "$ROUND" -ge 8 ]; then STAGE=stuck; fi
+          git config user.name "kosto-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git pull --rebase --autostash || true
+          python cli.py progress --write status/status.json --stage "$STAGE" || true
+          git add status/status.json
+          git commit -m "自動更新狀態：$STAGE" || true
+          git push || true
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/pipeline.yml/enable" || true
