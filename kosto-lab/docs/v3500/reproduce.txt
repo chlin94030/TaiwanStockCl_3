@@ -1,0 +1,19 @@
+Python 3.12.3｜（解開審查包的資料夾）
+通過  檔案雜湊 SHA256SUMS（0 秒）｜788 個檔案，0 個不符
+通過  不依賴本專案的重算 verify_standalone（0 秒）｜23/23 項通過
+通過  RC15 反例與 3.49.8 新測試（27 秒）｜90 passed in 25.96s
+通過  真實前瞻名單逐席重算（0 秒）｜42 份到期名單，最大差 6.8e-07
+通過  完整因子總表（0 秒）｜427 項，代號不重複；315 個登錄版本全部對得到
+通過  3.49.9 新測試（損益帳、時點、統計、故障、美股、版面與短評）（29 秒）｜130 passed in 28.76s
+通過  3.50.0 新測試（審查反例、四個自查錯誤、單一上限、跨頁一致、版面、照片）（14 秒）｜105 passed in 13.91s
+通過  真實資料重算：整體排序推估與實際影響力（0 秒）｜composite_ic.csv、influence_est.csv 重算相同
+通過  各條線的影響力（合成資料，只驗流程）（0 秒）｜{"errors": [], "lines": 27, "worst": 9.999999999998899e-05}
+通過  交付檔案索引（0 秒）｜26 個檔都在
+通過  RC14 反例與 3.49.7 測試（12 秒）｜125 passed in 11.15s
+通過  帳本恆等式與報價規則（3.49.6）（28 秒）｜68 passed in 27.62s
+通過  當時決策檔（0 秒）｜1 份決策檔：分數、名次、順序、比重、合格池分差
+通過  研究證據與 B1b（合成資料，只驗流程）（0 秒）｜{"errors": {}, "blocks": ["mhead", "simple", "deciles", "decay", "pools", "attribution"], "b1b": ["short", "mid", "long"], "today": {"pool": 100, "liquid": 89, "after_mhead": 63, "only_mhead": 26, "only_liquidity": 8, "both": 3}}
+通過  B1c、增量、停用線、多重試驗、開盤後（合成資料，只驗流程）（0 秒）｜{"errors": {}, "blocks": ["tilts", "caps", "increments", "chips", "matched", "horizons"], "waterfall": 9, "cap": [0.0, 0.0, 0.0], "multi": ["long", "mid", "short"], "openday": 6, "lines": 7}
+通過  全部測試，任何警告都算失敗（361 秒）｜1219 passed in 360.23s (0:06:00)
+
+全部通過
