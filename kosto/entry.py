@@ -10,8 +10,13 @@
   D 一半開盤買、一半等拉回買點
   E 追價上限放寬一倍：開盤不超過「收盤＋兩倍追價幅度」就買，否則同 B
   F 名單裡等拉回的名額改買候補（模型第 9～16 名中、開盤不超過追價上限的），候補也不行才等（同 B）
-沒買到的錢：主要算法＝放現金（觀望）；另列「放 0050」。價位：交易計畫用訊號日收盤計算（和 App 一樣）。
-判定（看結果之前寫好）：某一方式的「每個名額平均報酬（沒買到放 0050）」比現行 B 多 0.1 個百分點以上，
+沒買到的錢（v3.49.8 重訂，RC15 第 13 頁）：以前「放 0050」直接給整段持有期的 0050 報酬——等到第五天才知道買不到，卻從第一天開盤就算 0050，實際做不到。
+  · 現金：沒買到就是 0。
+  · 逾期改買 0050（主要算法）：等待期滿的下一個開盤才買 0050，到換股日賣，扣 0050 自己的來回成本。
+  · 先買 0050、成交時換回：第一天開盤就買 0050，股票成交當天收盤賣掉 0050；兩腿都扣成本。
+  · 整段 0050：舊算法，只當情境上限列出，不參與判定。
+所有算法都扣個股來回成本 0.671%。價位：交易計畫用訊號日收盤計算（和 App 一樣）。
+判定（看結果之前寫好）：某一方式的「每個名額平均費後報酬（沒買到就逾期改買 0050）」比現行 B 多 0.1 個百分點以上，
 而且前後兩半期間都比 B 好 → App 改建議那個方式；否則維持現行，但把「等拉回」說清楚。
 """
 from __future__ import annotations
@@ -21,6 +26,8 @@ import warnings
 import numpy as np
 import pandas as pd
 
+from .benchwin import window
+from .seatbook import COST_ETF, COST_STOCK
 from . import plan as planlib
 from . import ta
 
@@ -43,7 +50,20 @@ def _arrays(B):
     with np.errstate(invalid="ignore", divide="ignore"):
         K = np.where((C > 0) & (pos[:, None] >= 0), P[np.clip(pos, 0, len(P) - 1)] / C, np.nan)
     bench = np.asarray(B.a["BENCH"], float) if "BENCH" in B.a else np.zeros(len(days))
-    return {"qd": qd, "pos": pos, "O": O, "H": H, "L": L, "C": C, "K": K, "bench": np.nan_to_num(bench)}
+    return {"qd": qd, "pos": pos, "O": O, "H": H, "L": L, "C": C, "K": K, "bench": np.nan_to_num(bench),
+            "win": (lambda a, b: window(B, a, b)[0]) if "BENCH" in B.a else (lambda a, b: 0.0),
+            "to_close": (lambda a, b: window(B, a, last=b)[0]) if "BENCH" in B.a else (lambda a, b: 0.0)}
+
+
+def _outcome(A, f, r: float, e: int, x: int, wait_end: int, bx: float) -> dict:
+    """一個名額的四種帳。f＝成交 (日, 價) 或 None；r＝成交後到換股日的毛報酬；wait_end＝最後一個等待日。"""
+    p = A["pos"]
+    if f is not None and np.isfinite(r):
+        n = r - COST_STOCK
+        swap = n + (float(A["to_close"](int(p[e]), int(p[f[0]]))) - COST_ETF if f[0] > e else 0.0)             # 等待期間先放 0050，股票成交當天收盤才賣掉
+        return {"ret_cash": n, "ret_0050": n, "ret_swap": swap, "ret_bound": n}
+    late = float(A["win"](int(p[wait_end + 1]), int(p[x]))) - COST_ETF if wait_end + 1 < x else 0.0              # 期滿才知道買不到 → 下一個開盤買 0050
+    return {"ret_cash": 0.0, "ret_0050": late, "ret_swap": bx - COST_ETF, "ret_bound": bx}
 
 
 def _locked(A, j, d) -> bool:
@@ -86,8 +106,8 @@ def _ret(A, j, d, px, x):
 
 def _bench(A, e, x):
     p = A["pos"]
-    a, b = p[e], p[x]
-    return float(np.prod(1 + A["bench"][a:b]) - 1) if a >= 0 and b > a else np.nan
+    a, b = int(p[e]), int(p[x])
+    return float(A["win"](a, b)) if a >= 0 and b > a else np.nan
 
 
 def plans_at(B, j: int, h: str, s_rows: list[int], ind_cache: dict) -> dict:
@@ -165,17 +185,16 @@ def simulate(B, tranches: pd.DataFrame, h: str, H: int, alts: dict | None = None
                 f = res[k]                                                    # A 也可能一路鎖漲停到換股日都買不到
                 r = _ret(A, j, f[0], f[1], x) if f else np.nan
                 rows.append({**base, "rule": k, "filled": f is not None, "day": (f[0] - e) if f else np.nan, "ret": r,
-                             "ret_cash": r if f else 0.0, "ret_0050": r if f else bx, "ret_A": ra})
+                             **_outcome(A, f, r, e, x, x - 1 if k == "A" else w1, bx), "ret_A": ra})
             rc = _ret(A, j, res["C"][0], res["C"][1], x) if res["C"] else np.nan          # C 的結果
-            ha_c, ha_b = (ra, ra) if np.isfinite(ra) else (0.0, bx)
-            d_cash = 0.5 * ha_c + 0.5 * (rc if np.isfinite(rc) else 0.0)
-            d_0050 = 0.5 * ha_b + 0.5 * (rc if np.isfinite(rc) else bx)
+            oa, oc_ = _outcome(A, res["A"], ra, e, x, x - 1, bx), _outcome(A, res["C"], rc, e, x, w1, bx)
             legs = [res[k][0] for k in ("A","C") if res[k] is not None]
+            gross = 0.5 * np.nan_to_num(ra) + 0.5 * np.nan_to_num(rc)
             rows.append({**base, "rule": "D", "filled": bool(legs), "fraction": len(legs)/2,
-                         "day": min(legs)-e if legs else np.nan, "ret": d_cash if legs else np.nan, "ret_cash": d_cash, "ret_0050": d_0050, "ret_A": ra})
+                         "day": min(legs)-e if legs else np.nan, "ret": gross if legs else np.nan, **{k: 0.5 * oa[k] + 0.5 * oc_[k] for k in oa}, "ret_A": ra})
             # F：等拉回的名額改買候補
             if o0 <= pl.chase and not lk:
-                rows.append({**base, "rule": "F", "filled": True, "day": 0, "ret": ra, "ret_cash": ra, "ret_0050": ra, "ret_A": ra, "alt": ""})
+                rows.append({**base, "rule": "F", "filled": True, "day": 0, "ret": ra, **_outcome(A, (e, o0), ra, e, x, w1, bx), "ret_A": ra, "alt": ""})
                 continue
             got = None
             for a in (alts or {}).get(i, []):
@@ -188,13 +207,13 @@ def simulate(B, tranches: pd.DataFrame, h: str, H: int, alts: dict | None = None
                     used_alt.add(a)
                     break
             if got and np.isfinite(got[1]):
-                rows.append({**base, "rule": "F", "filled": True, "day": 0, "ret": got[1], "ret_cash": got[1], "ret_0050": got[1], "ret_A": ra,
+                rows.append({**base, "rule": "F", "filled": True, "day": 0, "ret": got[1], **_outcome(A, (e, np.nan), got[1], e, x, w1, bx), "ret_A": ra,
                              "alt": got[0]})
             else:
                 fb = res["B"]
                 r = _ret(A, j, fb[0], fb[1], x) if fb else np.nan
                 rows.append({**base, "rule": "F", "filled": fb is not None, "day": (fb[0] - e) if fb else np.nan, "ret": r,
-                             "ret_cash": r if fb else 0.0, "ret_0050": r if fb else bx, "ret_A": ra, "alt": ""})
+                             **_outcome(A, fb, r, e, x, w1, bx), "ret_A": ra, "alt": ""})
     return pd.DataFrame(rows)
 
 
@@ -212,6 +231,7 @@ def summarize(sim: pd.DataFrame) -> pd.DataFrame:
                 continue
             out.append({"rule": k, "zh": zh, "n": int(len(g)), "fill": float(g["filled"].mean()),
                         "avg_cash": float(g["ret_cash"].mean()), "avg_0050": float(g["ret_0050"].mean()),
+                        "avg_swap": float(g["ret_swap"].mean()), "avg_bound": float(g["ret_bound"].mean()),
                         "avg_filled": float(g.loc[g["filled"], "ret"].mean()) if g["filled"].any() else np.nan,
                         "h1": float(g.loc[g["i"] <= mid, "ret_0050"].mean()), "h2": float(g.loc[g["i"] > mid, "ret_0050"].mean())})
     return pd.DataFrame(out)
@@ -241,9 +261,11 @@ def no_buy_days(sim: pd.DataFrame, thr: float = 0.75) -> dict:
             "avg_B": float(b["ret_cash"].mean()) if len(b) else np.nan, "avg_0050": float(g["bench"].mean())}
 
 
-def paired_ci(sim: pd.DataFrame, base: str = "B", n_boot: int = 2000, seed: int = 0) -> pd.DataFrame:
+def paired_ci(sim: pd.DataFrame, base: str = "B", n_boot: int = 2000, seed: int = 0, overlap: int = 1) -> pd.DataFrame:
     """v3.41 統計可信度：每一份名單裡「某方式 − 現行」的平均差（沒買到放 0050），以名單為單位重抽 2,000 次 → 90% 區間、
-    以及有幾成的名單比現行好。同一份名單的股票一起抽（名單內互相相關）。"""
+    以及有幾成的名單比現行好。同一份名單的股票一起抽（名單內互相相關）。
+    v3.49.9：overlap＝相鄰幾份名單的持有期重疊；大於 1 時用重疊區塊自助法（以前每份名單當獨立樣本，中線、長線的區間太窄）。"""
+    from .evidence import block_ci
     if sim is None or not len(sim):
         return pd.DataFrame()
     piv = sim.pivot_table(index=["i", "ticker"], columns="rule", values="ret_0050", aggfunc="first")
@@ -258,8 +280,12 @@ def paired_ci(sim: pd.DataFrame, base: str = "B", n_boot: int = 2000, seed: int 
         if len(d) < 5:
             continue
         v = d.to_numpy()
-        bs = rng.choice(v, (n_boot, len(v)), replace=True).mean(axis=1)
-        out.append({"rule": k, "zh": zh, "diff": float(v.mean()), "lo": float(np.percentile(bs, 5)), "hi": float(np.percentile(bs, 95)),
+        if overlap > 1:
+            lo, hi = block_ci(v, overlap, boot=n_boot, overlap=True)
+        else:
+            bs = rng.choice(v, (n_boot, len(v)), replace=True).mean(axis=1)
+            lo, hi = float(np.percentile(bs, 5)), float(np.percentile(bs, 95))
+        out.append({"rule": k, "zh": zh, "diff": float(v.mean()), "lo": lo, "hi": hi,
                     "win_lists": float((v > 0).mean()), "n_lists": int(len(v))})
     return pd.DataFrame(out)
 
@@ -324,7 +350,7 @@ def variant_from(c: dict):
 
 def summary(R, setups: dict, with_alts: bool = True) -> dict:
     """setups＝{h: (tranches, rule, size, variant, 持有天數)} → {h: {table, missed, no_buy, decision, n_lists, since}}。"""
-    out = {"version": 2, "rules": RULES, "wait": WAIT, "gain": MIN_GAIN}
+    out = {"version": 3, "rules": RULES, "wait": WAIT, "gain": MIN_GAIN}
     B = R.B
     if "Q_O" not in B.a or "q_days" not in B.meta:
         return {**out, "error": "資料包沒有看盤資料（開高低收）"}
@@ -339,7 +365,7 @@ def summary(R, setups: dict, with_alts: bool = True) -> dict:
             fwd_ids = [i for i in sim["i"].unique() if i < len(sd) and sd[i] >= pd.Timestamp(FORWARD_FROM)] if len(sim) else []
             fw = sim[sim["i"].isin(fwd_ids)]
             out[h] = {"table": sm, "missed": missed(sim), "no_buy": no_buy_days(sim), "decision": decide(sm),
-                      "ci": paired_ci(sim), "sens": sensitivity(B, tr, h, int(H)),
+                      "ci": paired_ci(sim, overlap=max(1, int(H) // max(1, int(np.median(np.diff(np.asarray(B.sig_pos))))))), "sens": sensitivity(B, tr, h, int(H)),
                       "forward": {"n_lists": int(len(fwd_ids)), "table": summarize(fw) if len(fw) else pd.DataFrame(), "from": FORWARD_FROM},
                       "locked": float(sim.loc[sim["rule"] == "A", "locked"].mean()) if len(sim) and "locked" in sim else np.nan,
                       "n_lists": int(sim["i"].nunique()) if len(sim) else 0,

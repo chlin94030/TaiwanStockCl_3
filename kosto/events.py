@@ -110,18 +110,19 @@ def daily_route(day, now=None) -> list[dict]:
     [{t, label, kind（tw／us／event／kosto）, imp, state（past／now／next）}]，依時間排序。"""
     d = pd.Timestamp(day).normalize()
     loc = lambda hh, mm: (d + pd.Timedelta(hours=hh, minutes=mm)).tz_localize(TZ)   # noqa: E731
-    wk = d.weekday() < 5
+    from . import sessions as SS
     st = []
-    if wk:
+    if SS.is_open(d):                                                     # v3.50.0 國定假日不列台股時刻（以前 12/25 休市仍寫「09:00 台股開盤」）
         st += [{"t": loc(5, 43), "label": "開盤報出刊", "kind": "kosto", "imp": 2},
                {"t": loc(8, 30), "label": "試撮開始", "kind": "tw", "imp": 1},
                {"t": loc(9, 0), "label": "台股開盤", "kind": "tw", "imp": 3},
                {"t": loc(13, 30), "label": "台股收盤", "kind": "tw", "imp": 3},
                {"t": loc(15, 0), "label": "台指期夜盤", "kind": "tw", "imp": 1},
                {"t": loc(15, 13), "label": "選股名單更新", "kind": "kosto", "imp": 2}]
+    if SS.is_open(d, "US"):                                               # 美股自己的行事曆：台股休市、美股照開的日子要看得到
         us = us_session(d)
         on = us["overnight"]
-        if on.date() == d.date() and d.weekday() < 5:
+        if on.date() == d.date():
             st.append({"t": on, "label": "美股夜盤開始", "kind": "us", "imp": 2})
         st += [{"t": us["pre"], "label": "美股盤前", "kind": "us", "imp": 1},
                {"t": us["open"], "label": "美股開盤", "kind": "us", "imp": 3}]

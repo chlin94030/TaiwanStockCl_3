@@ -9,8 +9,8 @@ import itertools
 
 import numpy as np
 
-INK, PAPER = "#1b2433", "#f6f1e6"
-RED, GREEN, SAFFRON, SKY, TEAL, LILAC = "#e2483d", "#12a06a", "#f2a516", "#6fa8dc", "#2a9d8f", "#9b8fd6"
+INK, PAPER = "#16171b", "#ffffff"
+RED, GREEN, SAFFRON, SKY, TEAL, LILAC = "#d3262f", "#12804a", "#ffd21f", "#8fa2ff", "#2743d3", "#7f8fe8"      # v3.49.9 兩色套印
 _ids = itertools.count(1)
 
 
@@ -79,10 +79,9 @@ def weather_icon(code: str, size: int = 44, title: str = "") -> str:
 
 
 # ---------------------------------------------------------------------------------------------- 封面
-MOOD = {"sunny": ("#ffd27a", "#fff3d6", 0.28), "partly": ("#a9d1f2", "#f3efe2", 0.34), "cloudy": ("#c8d2de", "#eef0f2", 0.42),
-        "rain": ("#93a5bb", "#dde3ea", 0.5), "storm": ("#4b5875", "#a8b2c4", 0.56), "rainbow": ("#b9dcf0", "#fbf1dc", 0.36)}
-MOOD_NIGHT = {"sunny": ("#1c2b55", "#3b3f6b", 0.3), "partly": ("#16244a", "#2c3560", 0.34), "cloudy": ("#141c33", "#262f48", 0.4),
-              "rain": ("#101729", "#1d2539", 0.48), "storm": ("#0b1020", "#1a1f33", 0.54), "rainbow": ("#172a52", "#2e3b66", 0.36)}
+MOOD = {"sunny": ("#ffd21f", "#ffd21f", 0.28), "partly": ("#ffd21f", "#ffd21f", 0.34), "cloudy": ("#d3dbff", "#d3dbff", 0.36),
+        "rain": ("#2743d3", "#2743d3", 0.5), "storm": ("#1b31a6", "#1b31a6", 0.56), "rainbow": ("#ffd21f", "#ffd21f", 0.36)}
+MOOD_NIGHT = {k: ("#2743d3" if k in ("sunny", "partly", "rainbow") else "#1b31a6", "#2743d3" if k in ("sunny", "partly", "rainbow") else "#1b31a6", v[2]) for k, v in MOOD.items()}
 
 
 def _smooth(y: np.ndarray, k: int = 5) -> np.ndarray:
@@ -92,6 +91,60 @@ def _smooth(y: np.ndarray, k: int = 5) -> np.ndarray:
     return np.convolve(pad, np.ones(k) / k, mode="valid")
 
 
+SKY3 = {"sunny": ("#ffd65c", "#f7b52c"), "partly": ("#ffdf80", "#f9c14a"), "cloudy": ("#d5dfff", "#b4c4fb"), "rain": ("#4a63e6", "#2743d3"), "storm": ("#2a3a9e", "#131d5c"), "rainbow": ("#ffe7a3", "#fbcd62")}
+
+
+def _props(w: float, h: float, mood: str, night: bool) -> list[tuple]:
+    """封面天空裡的木頭道具：(檔名, 中心 x, 中心 y, 寬)，由遠到近。"""
+    up = ("moon" if night else "sun")
+    return {
+        "sunny": [(up, .74, .30, .2), ("cloud", .47, .24, .13)],
+        "partly": [(up, .78, .27, .17), ("cloud", .69, .36, .2), ("cloud", .37, .22, .13)],
+        "cloudy": [(up, .84, .22, .1), ("cloud", .78, .33, .22), ("cloud", .52, .2, .15), ("cloud", .3, .34, .11)],
+        "rain": [("drop", .63, .53, .024), ("drop", .69, .6, .028), ("drop", .75, .52, .024), ("drop", .81, .6, .028), ("cloud", .72, .29, .26), ("drop", .4, .42, .02), ("drop", .44, .49, .022), ("cloud", .42, .22, .15)],
+        "storm": [("bolt", .76, .53, .085), ("drop", .63, .53, .024), ("drop", .67, .61, .024), ("dark", .73, .28, .28), ("dark", .42, .22, .17), ("drop", .4, .42, .02), ("drop", .45, .48, .022)],
+        "rainbow": [("bow", .6, .4, .34), ("cloud", .3, .24, .12)],
+    }.get(mood, [])
+
+
+def _cover3(y: np.ndarray, mood: str, w: int, h: int, night: bool, label: str, chg) -> str:
+    """v3.50.0 開盤報封面：攝影棚裡的天氣道具，下面的藍色地形是真的加權指數近 60 日，狗站在最近這幾天。"""
+    from . import photo as F
+    g1, g2, bl = _uid("sky"), _uid("lnd"), _uid("bl")
+    a, b = SKY3.get(mood, SKY3["partly"])
+    if night and mood in ("sunny", "partly", "rainbow", "cloudy"):
+        a, b = "#26348f", "#1a2570"
+    y = _smooth(y, 3)
+    lo, hi = float(y.min()), float(y.max())
+    xs = np.linspace(-4, w + 4, len(y))
+    rg = h * .87 - (y - lo) / (hi - lo + 1e-9) * h * .2
+    line = "M" + " L".join(f"{x:.1f} {r:.1f}" for x, r in zip(xs, rg))
+    land = f"{line} L{w + 4} {h + 4} L-4 {h + 4}Z"
+    x0 = w * .9
+    y0 = max(float(np.interp(x0 + d, xs, rg)) for d in (-h * .1, 0, h * .1)) + h * .012
+
+    def im(k, cx, cy, sw, foot=False):
+        q = F.index()[f"x_{k}"]
+        s = sw / q["w"] if not foot else sw / (q["body"][3] - q["body"][1])
+        x, yy = (cx - q["w"] * s / 2, cy - q["h"] * s / 2) if not foot else (cx - (q["body"][0] + q["body"][2]) / 2 * s, cy - q["body"][3] * s)
+        return f"<image href='{F.URL}x_{k}.webp' x='{x:.1f}' y='{yy:.1f}' width='{q['w'] * s:.1f}' height='{q['h'] * s:.1f}'/>"
+    sky = "".join(im(k, x * w, v * h, z * w) for k, x, v, z in _props(w, h, mood, night))
+    dark = mood in ("rain", "storm") or night
+    l1, l2 = ("#0f1a5e", "#070c30") if dark else ("#3450e0", "#1a2a96")
+    up = chg is not None and np.isfinite(chg) and chg >= 0
+    tag = ""
+    if label:
+        tw_ = 26 + 14 * len(label)
+        tc = RED if up else GREEN if chg is not None and np.isfinite(chg) else INK
+        tag = (f"<g transform='translate(18 18)'><rect width='{tw_}' height='32' fill='#fff'/><text x='{tw_ / 2:.0f}' y='21.5' text-anchor='middle' font-size='14.5' font-weight='700' fill='{tc}' font-family='Archivo,Noto Sans TC,sans-serif'>{esc(label)}</text></g>")
+    return (f"<svg class='kp-cover-svg' viewBox='0 0 {w} {h}' preserveAspectRatio='xMidYMid slice' role='img' aria-label='盤勢天氣：{WEATHER_ZH.get(mood, '')}'>"
+            f"<defs><linearGradient id='{g1}' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='{a}'/><stop offset='1' stop-color='{b}'/></linearGradient>"
+            f"<linearGradient id='{g2}' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='{l1}'/><stop offset='1' stop-color='{l2}'/></linearGradient>"
+            f"<filter id='{bl}' x='-20%' y='-60%' width='140%' height='220%'><feGaussianBlur stdDeviation='9'/></filter></defs>"
+            f"<rect width='{w}' height='{h}' fill='url(#{g1})'/>{sky}<path d='{land}' transform='translate(0 -7)' fill='#0b1238' opacity='.2' filter='url(#{bl})'/><path d='{land}' fill='url(#{g2})'/>"
+            f"<path d='{line}' fill='none' stroke='#9fb0ff' stroke-width='2'/>{im('dog', x0, y0, h * .27, True)}{tag}</svg>")
+
+
 def cover(series, mood: str = "partly", w: int = 720, h: int = 300, night: bool = False, label: str = "", chg: float | None = None) -> str:
     """開盤報封面：天空（依盤勢天氣）＋太陽或月亮＋由加權指數近 60 日畫成的山脊＋前景丘陵＋城市剪影＋走勢白線與今日標記。"""
     gid, pid = _uid("sky"), _uid("dots")
@@ -99,6 +152,9 @@ def cover(series, mood: str = "partly", w: int = 720, h: int = 300, night: bool 
     y = np.asarray([v for v in (series or []) if v is not None and np.isfinite(v)], float)
     if len(y) < 5:
         y = np.sin(np.linspace(0, 3 * np.pi, 40)) * 0.5 + np.linspace(0, 1, 40)
+    from . import photo as F
+    if all(F.has(f"x_{k}") for k in ("sun", "moon", "cloud", "dark", "drop", "bolt", "bow", "dog")):       # v3.50.0 有照片素材就用木頭道具
+        return _cover3(y, mood, w, h, night, label, chg)
     y = _smooth(y, 3)
     lo, hi = float(y.min()), float(y.max())
     yn = (y - lo) / (hi - lo + 1e-9)
@@ -115,13 +171,13 @@ def cover(series, mood: str = "partly", w: int = 720, h: int = 300, night: bool 
         bh = rng.uniform(14, 46) * (1.5 if rng.random() < 0.1 else 1)
         city += f"<rect x='{x:.1f}' y='{h * 0.86 - bh:.1f}' width='{bw:.1f}' height='{bh + 20:.1f}' rx='1.5'/>"
         if bh > 30 and rng.random() < 0.6:
-            city += "".join(f"<rect x='{x + 3:.1f}' y='{h * 0.86 - bh + 6 + k * 9:.1f}' width='{bw - 6:.1f}' height='3' fill='{'#ffe08a' if night else '#f6f1e6'}' opacity='.55'/>"
+            city += "".join(f"<rect x='{x + 3:.1f}' y='{h * 0.86 - bh + 6 + k * 9:.1f}' width='{bw - 6:.1f}' height='3' fill='#ffd21f' opacity='.9'/>"
                             for k in range(int(bh // 12)))
         x += bw + rng.uniform(2, 7)
     sky_fg = "#f6f1e6" if night else INK
     sun = (_sun(w * 0.8, h * sun_y, 26, "#f7e6a8", rays=False) + f"<circle cx='{w * 0.8 + 10:.1f}' cy='{h * sun_y - 6:.1f}' r='24' fill='{top}'/>"
            if night else "" if mood in ("rain", "storm") else
-           _sun(w * 0.8, h * sun_y, 26 if mood in ("sunny", "rainbow", "partly") else 20, SAFFRON if mood != "cloudy" else "#f3d27c",
+           _sun(w * 0.8, h * sun_y, 26 if mood in ("sunny", "rainbow", "partly") else 20, "#ffffff" if mood != "cloudy" else SAFFRON,
                 rays=mood in ("sunny", "rainbow")))
     clouds = ""
     if mood in ("partly", "cloudy", "rain", "storm"):
@@ -145,7 +201,7 @@ def cover(series, mood: str = "partly", w: int = 720, h: int = 300, night: bool 
         tw_ = 22 + 14 * len(label)
         tag = (f"<g transform='translate(16 14)'><rect width='{tw_}' height='34' rx='17' fill='{PAPER}' stroke='{INK}' stroke-width='1.5'/>"
                f"<text x='{tw_ / 2:.0f}' y='22' text-anchor='middle' font-size='14' font-weight='700' fill='{tc}' font-family='Inter,Noto Sans TC,sans-serif'>{esc(label)}</text></g>")
-    land1, land2, land3 = ("#24345a", "#1b2847", "#121b31") if night else ("#9fc7a4", "#6fae86", "#3f7f68")
+    land1, land2, land3 = ("#1b31a6", "#0d1440", "#05081c") if night else ("#8fa2ff" if mood in ("rain", "storm") else "#2743d3", "#16171b", "#16171b")
     return (f"<svg class='kp-cover-svg' viewBox='0 0 {w} {h}' preserveAspectRatio='xMidYMid slice' role='img' aria-label='盤勢封面插圖'>"
             f"<defs><linearGradient id='{gid}' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='{top}'/><stop offset='1' stop-color='{bot}'/></linearGradient>"
             f"<pattern id='{pid}' width='6' height='6' patternUnits='userSpaceOnUse'><circle cx='1.5' cy='1.5' r='0.9' fill='{INK}' opacity='.10'/></pattern></defs>"
@@ -154,7 +210,7 @@ def cover(series, mood: str = "partly", w: int = 720, h: int = 300, night: bool 
             f"<path d='{path}' fill='{land2}'/>"
             f"<path d='{line}' fill='none' stroke='{PAPER}' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' opacity='.95'/>"
             f"<circle cx='{end_x:.1f}' cy='{end_y:.1f}' r='6' fill='{RED if up else GREEN}' stroke='{PAPER}' stroke-width='2.5'/>"
-            f"<g fill='{INK if not night else '#0a0f1c'}' opacity='.82'>{city}</g>"
+            f"<g fill='{'#8fa2ff' if night or mood in ('rain', 'storm') else '#4c66f0'}'>{city}</g>"
             f"<path d='M0 {h} L0 {h * 0.9:.1f} {front} L{w} {h} Z' fill='{land3}'/>"
             f"<rect width='{w}' height='{h}' fill='url(#{pid})'/>{tag}</svg>")
 
@@ -165,7 +221,7 @@ def stamp(text: str, color: str = RED, sub: str = "今日態度", size: int = 13
     fs = 23 if len(text) <= 4 else 21 if len(text) <= 6 else 17
     lines = [text] if len(text) <= 4 else [text[: (len(text) + 1) // 2], text[(len(text) + 1) // 2:]]
     tx = "".join(f"<text x='70' y='{74 + (k - (len(lines) - 1) / 2) * (fs + 4):.0f}' text-anchor='middle' dominant-baseline='middle' "
-                 f"font-size='{fs}' font-weight='900' fill='{color}' font-family='Noto Serif TC,Noto Sans TC,serif'>{esc(t)}</text>"
+                 f"font-size='{fs}' font-weight='900' fill='{color}' font-family='Noto Sans TC,sans-serif'>{esc(t)}</text>"
                  for k, t in enumerate(lines))
     return (f"<svg class='kp-stamp' width='{size}' height='{size}' viewBox='0 0 140 140' role='img' aria-label='{esc(sub)}：{esc(text)}'>"
             f"<g transform='rotate(-9 70 70)' opacity='.92'><circle cx='70' cy='70' r='62' fill='none' stroke='{color}' stroke-width='5'/>"
@@ -200,15 +256,10 @@ def icon(name: str, size: int = 20, color: str = "currentColor", stroke: float =
 
 
 def mark(size: int = 40) -> str:
-    """開盤報刊頭標誌：地平線上的日出＋三根 K 棒（原創）。"""
-    return (f"<svg class='kp-mark' width='{size}' height='{size}' viewBox='0 0 48 48' aria-hidden='true'>"
-            f"<clipPath id='mk{size}'><rect x='0' y='0' width='48' height='28'/></clipPath>"
-            f"<circle cx='24' cy='28' r='13' fill='{SAFFRON}' clip-path='url(#mk{size})'/>"
-            f"<line x1='4' y1='28' x2='44' y2='28' stroke='currentColor' stroke-width='2.4'/>"
-            f"<rect x='13' y='17' width='5' height='14' fill='{RED}' stroke='{INK}' stroke-width='1.2'/><line x1='15.5' y1='13' x2='15.5' y2='35' stroke='{INK}' stroke-width='1.2'/>"
-            f"<rect x='22' y='21' width='5' height='10' fill='{GREEN}' stroke='{INK}' stroke-width='1.2'/><line x1='24.5' y1='18' x2='24.5' y2='34' stroke='{INK}' stroke-width='1.2'/>"
-            f"<rect x='31' y='12' width='5' height='18' fill='{RED}' stroke='{INK}' stroke-width='1.2'/><line x1='33.5' y1='8' x2='33.5' y2='33' stroke='{INK}' stroke-width='1.2'/>"
-            "</svg>")
+    """開盤報刊頭標誌。v3.50.0 換成「牽繩」：立柱＝主人、底線＝240 日均線、圓圈＝狗；和手機圖示、每檔股票的小圖同一個圖形。"""
+    return (f"<svg class='kp-mark' width='{size}' height='{size}' viewBox='0 0 512 512' aria-hidden='true'><rect width='512' height='512' fill='#ffd21f'/>"
+            "<path d='M150 214Q214 330 300 226' fill='none' stroke='#16171b' stroke-width='17' stroke-linecap='round'/><rect x='128' y='190' width='42' height='180' fill='#16171b'/>"
+            "<rect x='72' y='352' width='368' height='44' fill='#16171b'/><circle cx='352' cy='188' r='62' fill='none' stroke='#2743d3' stroke-width='46'/></svg>")
 
 
 def bars(values, w: int = 120, h: int = 28) -> str:

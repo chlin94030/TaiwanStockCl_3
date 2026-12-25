@@ -847,3 +847,20 @@ def tick_size(price: float, day=None) -> float:
     if p < 1000:
         return 1.0
     return 1.0 if s >= "2027-07-05" else 5.0
+
+
+
+def weight_diag(history: list | None) -> dict:
+    """v3.49.5（RC12 p.7「正式驗證還差三件事」之一）：每次重估的 g、上限後權重、最大族、與上一次相比最大族是否改變（翻轉）。
+    真實的四族 IC 相關矩陣、落後相關與標準誤要用實際資料包跑（GitHub 每日研究）；這裡只整理已算出的歷史。"""
+    rows, prev_top = [], None
+    for h in history or []:
+        w = h.get("weights") or {}
+        if not w:
+            continue
+        top = max(w, key=lambda k: w[k])
+        rows.append({"date": h.get("date"), "state": h.get("state"), "g": h.get("g"), "top": top, "top_w": float(w[top]),
+                     "flip": prev_top is not None and top != prev_top, "weights": dict(w)})
+        prev_top = top
+    n = len(rows)
+    return {"n": n, "flip_rate": (sum(r["flip"] for r in rows[1:]) / (n - 1)) if n > 1 else None, "rows": rows}

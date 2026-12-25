@@ -94,7 +94,7 @@ def latest_runs(repo: str, token: str | None, n: int = 5, workflow: str | None =
 def pack(data_dir: str, group: str, out: str) -> str:
     data = Path(data_dir)
     with tarfile.open(out, "w:gz") as t:
-        for ds in GROUPS[group]:
+        for ds in [*GROUPS[group], *(["_first"] if group == "misc" else [])]:      # v3.49.7 首次版本紀錄（kosto.firstseen）跟著 misc 一起保存
             d = data / "raw" / ds
             if d.is_dir():
                 t.add(d, arcname=f"raw/{ds}")

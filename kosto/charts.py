@@ -11,18 +11,18 @@ from .ta import MA_LINES
 try:   # v3.32 全部圖表統一字型與色盤（各圖仍各自設定背景、格線）
     import plotly.io as pio
     pio.templates["kosto"] = go.layout.Template(layout=dict(
-        font=dict(family="Inter, 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif", size=12),
-        hoverlabel=dict(font=dict(family="Inter, 'Noto Sans TC', sans-serif", size=12), bordercolor="rgba(0,0,0,0)"),
-        colorway=["#1f4e79", "#c08a2b", "#2f7f79", "#7c4a8b", "#5b8db8", "#8a6d3b", "#b5654a", "#7d8590"],   # v3.49.3 雜誌色盤（紅綠留給漲跌）
-        title=dict(font=dict(size=14, family="'Noto Serif TC', 'Songti TC', serif")),
+        font=dict(family="Archivo, 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif", size=12),
+        hoverlabel=dict(font=dict(family="Archivo, 'Noto Sans TC', sans-serif", size=12), bordercolor="rgba(0,0,0,0)"),
+        colorway=["#2743d3", "#e0a100", "#a3246f", "#159a90", "#d9632b", "#7f8fe8"],   # v3.49.9 圖表色盤（色弱驗證過；紅綠留給漲跌）
+        title=dict(font=dict(size=15, family="'Noto Sans TC', 'PingFang TC', sans-serif")),
         legend=dict(font=dict(size=11.5)), xaxis=dict(showline=False, zeroline=False), yaxis=dict(zeroline=False)))
     pio.templates.default = "plotly+kosto"
 except Exception:  # noqa: BLE001
     pass
 
-UP, DOWN = "#f0464b", "#16a35f"
-THEME = {True: ("#0f1726", "#1e2a3f", "#d6deeb", "#8a97ad"), False: ("#fffcf6", "#ece5d8", "#2b3340", "#6d6a63")}   # v3.49.3 淺色＝紙感
-MA_COLOR = {5: "#f5b942", 10: "#e879f9", 20: "#38bdf8", 40: "#2dd4bf", 50: "#a3e635", 60: "#a3e635", 120: "#fb923c", 200: "#c084fc", 240: "#c084fc"}
+UP, DOWN = "#d3262f", "#12804a"
+THEME = {True: ("#111216", "#2a2d34", "#dcdde0", "#a3a6ad"), False: ("#ffffff", "#e8e9ec", "#24262c", "#5f636c")}   # v3.49.9 白紙
+MA_COLOR = {5: "#e0a100", 10: "#d9632b", 20: "#2743d3", 40: "#7f8fe8", 50: "#159a90", 60: "#159a90", 120: "#a3246f", 200: "#8b8f98", 240: "#8b8f98"}
 PANELS = {"volume": "成交量", "kd": "KD", "macd": "MACD", "inst": "三大法人", "margin": "融資券", "holders": "大戶持股", "power": "多空力道"}
 PANEL_H = {"volume": 0.13, "kd": 0.12, "macd": 0.12, "inst": 0.14, "margin": 0.12, "holders": 0.11, "power": 0.13}
 
@@ -62,8 +62,8 @@ def kline(ind: pd.DataFrame, mas=(5, 20, 60), boll: bool = True, panels=("volume
                                  fillcolor="rgba(148,163,184,0.06)",
                                  line=dict(color="rgba(148,163,184,0.7)", width=1, dash="dot")), row=1, col=1)
     if plan is not None:
-        for y, nm, col, dash in ((plan.buy_high, "買上", "#3b82f6", "solid"), (plan.buy_low, "拉回", "#06b6d4", "dot"),
-                                 (plan.chase, "追價", "#f59e0b", "dash"), (plan.alert, "警戒", "#ef4444", "dash")):
+        for y, nm, col, dash in ((plan.buy_high, "買上", "#2743d3", "solid"), (plan.buy_low, "拉回", "#7f8fe8", "dot"),
+                                 (plan.chase, "追價", "#e0a100", "dash"), (plan.alert, "警戒", "#a3246f", "dash")):
             if y and np.isfinite(y):
                 fig.add_hline(y=y, line=dict(color=col, width=1, dash=dash), row=1, col=1,
                               annotation_text=f"{nm} {y:g}", annotation_position="top left",
@@ -88,7 +88,7 @@ def kline(ind: pd.DataFrame, mas=(5, 20, 60), boll: bool = True, panels=("volume
     if ex:
         lo_ = float(np.nanmin(df["low"].to_numpy(float)))
         fig.add_trace(go.Scatter(x=ex, y=[lo_] * len(ex), mode="markers+text", text=["除"] * len(ex), textposition="bottom center",
-                                 textfont=dict(size=9, color="#e9b949"), marker=dict(symbol="triangle-up", size=8, color="#e9b949"),
+                                 textfont=dict(size=9, color="#e0a100"), marker=dict(symbol="triangle-up", size=8, color="#e0a100"),
                                  name="除權息", showlegend=False, hovertemplate="%{x} 除權息<extra></extra>"), row=1, col=1)
     r, mrow = 2, None
     up = (df["close"] >= df["open"]).to_numpy()
@@ -98,40 +98,40 @@ def kline(ind: pd.DataFrame, mas=(5, 20, 60), boll: bool = True, panels=("volume
                                  marker_line_width=0, opacity=0.85), row=r, col=1)
             if "vma20" in df:
                 fig.add_trace(go.Scatter(x=x, y=df["vma20"], showlegend=False, name="20日均量", mode="lines",
-                                         line=dict(color="#f5b942", width=1)), row=r, col=1)
+                                         line=dict(color="#e0a100", width=1)), row=r, col=1)
         elif p == "kd":
-            fig.add_trace(go.Scatter(x=x, y=df["k"], showlegend=False, name="K(9)", mode="lines", line=dict(color="#f59e0b", width=1.2)), row=r, col=1)
-            fig.add_trace(go.Scatter(x=x, y=df["d"], showlegend=False, name="D(9)", mode="lines", line=dict(color="#38bdf8", width=1.2)), row=r, col=1)
+            fig.add_trace(go.Scatter(x=x, y=df["k"], showlegend=False, name="K(9)", mode="lines", line=dict(color="#e0a100", width=1.2)), row=r, col=1)
+            fig.add_trace(go.Scatter(x=x, y=df["d"], showlegend=False, name="D(9)", mode="lines", line=dict(color="#2743d3", width=1.2)), row=r, col=1)
             for lv in (20, 80):
                 fig.add_hline(y=lv, line=dict(color=GRID, width=1, dash="dot"), row=r, col=1)
             _cross_marks(fig, crosses, ("kd_up", "kd_dn"), "KD", r, set(x))
         elif p == "macd":
             fig.add_trace(go.Bar(x=x, y=df["osc"], showlegend=False, name="OSC", marker_color=np.where(df["osc"] >= 0, UP, DOWN),
                                  marker_line_width=0, opacity=0.8), row=r, col=1)
-            fig.add_trace(go.Scatter(x=x, y=df["dif"], showlegend=False, name="DIF", mode="lines", line=dict(color="#f5b942", width=1.2)), row=r, col=1)
-            fig.add_trace(go.Scatter(x=x, y=df["dem"], showlegend=False, name="MACD", mode="lines", line=dict(color="#38bdf8", width=1.2)), row=r, col=1)
+            fig.add_trace(go.Scatter(x=x, y=df["dif"], showlegend=False, name="DIF", mode="lines", line=dict(color="#e0a100", width=1.2)), row=r, col=1)
+            fig.add_trace(go.Scatter(x=x, y=df["dem"], showlegend=False, name="MACD", mode="lines", line=dict(color="#2743d3", width=1.2)), row=r, col=1)
             _cross_marks(fig, crosses, ("macd_up", "macd_dn"), "MACD", r, set(x))
         elif p == "inst":
-            for col, nm, cc in (("foreign", "外資", "#60a5fa"), ("trust", "投信", "#f472b6"), ("dealer", "自營商", "#facc15")):
+            for col, nm, cc in (("foreign", "外資", "#2743d3"), ("trust", "投信", "#e0a100"), ("dealer", "自營商", "#159a90")):
                 if col in df:
                     fig.add_trace(go.Bar(x=x, y=df[col], name=f"{nm}({unit})", marker_color=cc, marker_line_width=0), row=r, col=1)
         elif p == "margin":
             if "mbal" in df:
                 fig.add_trace(go.Scatter(x=x, y=df["mbal"], showlegend=False, name=f"融資餘額({unit})", mode="lines",
-                                         line=dict(color="#fb7185", width=1.4)), row=r, col=1, secondary_y=False)
+                                         line=dict(color="#a3246f", width=1.4)), row=r, col=1, secondary_y=False)
             if "sbal" in df:
                 fig.add_trace(go.Scatter(x=x, y=df["sbal"], showlegend=False, name=f"融券餘額({unit})", mode="lines",
-                                         line=dict(color="#34d399", width=1.4)), row=r, col=1, secondary_y=True)
+                                         line=dict(color="#159a90", width=1.4)), row=r, col=1, secondary_y=True)
         elif p == "power" and "power" in df:              # v3.43 多空力道
             fig.add_trace(go.Bar(x=x, y=df["power"], showlegend=False, name="多空力道(5MA−40MA %)",
                                  marker_color=np.where(df["power"] >= 0, UP, DOWN), marker_line_width=0, opacity=0.85), row=r, col=1)
             _cross_marks(fig, crosses, ("power_up", "power_dn"), "多空力道", r, set(x))
         elif p == "holders":
             fig.add_trace(go.Scatter(x=x, y=df["big400"], showlegend=False, name="大戶≥400張(%)", mode="lines", connectgaps=True,
-                                     line=dict(color="#f59e0b", width=1.6, shape="hv")), row=r, col=1)
+                                     line=dict(color="#e0a100", width=1.6, shape="hv")), row=r, col=1)
             if "retail50" in df:
                 fig.add_trace(go.Scatter(x=x, y=df["retail50"], showlegend=False, name="散戶<50張(%)", mode="lines", connectgaps=True,
-                                         line=dict(color="#94a3b8", width=1.2, shape="hv")), row=r, col=1)
+                                         line=dict(color="#8b8f98", width=1.2, shape="hv")), row=r, col=1)
         fig.update_yaxes(title_text=vol_label.split("(")[0] if p == "volume" else PANELS[p], title_font=dict(size=10, color=MUTED),
                          row=r, col=1)
         if p == "margin":
@@ -140,12 +140,12 @@ def kline(ind: pd.DataFrame, mas=(5, 20, 60), boll: bool = True, panels=("volume
     if "inst" in panels:
         fig.update_layout(barmode="relative")
     fig.update_xaxes(type="category", showgrid=False, rangeslider_visible=False, nticks=8, tickfont=dict(color=MUTED, size=10),
-                     linecolor=GRID, showspikes=True, spikemode="across", spikethickness=1, spikecolor="#64748b")
+                     linecolor=GRID, showspikes=True, spikemode="across", spikethickness=1, spikecolor="#8b8f98")
     fig.update_yaxes(gridcolor=GRID, zerolinecolor=GRID, tickfont=dict(color=MUTED, size=10), side="right")
     if mrow is not None:                                   # 融券用左側座標軸，避免和融資的刻度疊在一起
-        fig.update_yaxes(side="left", showgrid=False, title_text="", tickfont=dict(color="#34d399", size=9), row=mrow, col=1,
+        fig.update_yaxes(side="left", showgrid=False, title_text="", tickfont=dict(color="#159a90", size=9), row=mrow, col=1,
                          secondary_y=True)
-        fig.update_yaxes(tickfont=dict(color="#fb7185", size=10), row=mrow, col=1, secondary_y=False)
+        fig.update_yaxes(tickfont=dict(color="#a3246f", size=10), row=mrow, col=1, secondary_y=False)
     fig.update_layout(height=height or int(380 + 120 * len(panels)), paper_bgcolor=BG, plot_bgcolor=BG,
                       font=dict(color=TXT, family="Inter, Noto Sans TC, PingFang TC, Microsoft JhengHei, sans-serif"),
                       margin=dict(l=40 if mrow is not None else 8, r=64, t=36 if title else 10, b=28), hovermode="x unified",
@@ -173,13 +173,13 @@ def _cross_marks(fig, crosses, keys, label, row, xs) -> None:
 
 def nav_figure(navs: dict, height: int = 300, log: bool = True, dark: bool = True) -> go.Figure:
     BG, GRID, TXT, MUTED = THEME[bool(dark)]
-    colors = ["#f5b942" if dark else "#b7791f", "#38bdf8", "#a3e635", "#f472b6", "#94a3b8"]
+    colors, k0 = ["#2743d3" if not dark else "#8fa2ff", "#e0a100", "#a3246f", "#159a90", "#d9632b"], -1
     fig = go.Figure()
     for k, (nm, sr) in enumerate(navs.items()):
         sr = sr.dropna()
         if len(sr):
             fig.add_trace(go.Scatter(x=sr.index, y=sr / sr.iloc[0], name=nm, mode="lines",
-                                     line=dict(width=2 if k == 0 else 1.4, color=colors[k % len(colors)])))
+                                     line=dict(width=2.4 if k == 0 else 1.6, color=(TXT if nm.startswith("0050") else colors[(k0 := k0 + 1) % len(colors)]))))      # v3.49.9 0050 固定用墨色
     fig.update_layout(height=height, paper_bgcolor=BG, plot_bgcolor=BG, font=dict(color=TXT),
                       margin=dict(l=8, r=48, t=10, b=26), hovermode="x unified",
                       legend=dict(orientation="h", y=1.02, x=0, bgcolor="rgba(0,0,0,0)"))
@@ -253,8 +253,8 @@ def intraday_figure(d: dict, height: int = 300, dark: bool = True, digits: int =
         px, py = _polys(xs, ys, base, upside)
         if px:
             fig.add_trace(go.Scatter(x=[pd.Timestamp(v) if v is not None else None for v in px], y=py, mode="lines",
-                                     fill="toself", fillcolor=(f"rgba(240,70,75,{0.16 if dark else 0.12})" if upside
-                                                               else f"rgba(22,163,95,{0.16 if dark else 0.12})"),
+                                     fill="toself", fillcolor=(f"rgba(211,38,47,{0.16 if dark else 0.12})" if upside
+                                                               else f"rgba(18,128,74,{0.16 if dark else 0.12})"),
                                      line=dict(width=0), hoverinfo="skip", showlegend=False), row=1, col=1)
         fig.add_trace(go.Scatter(x=xdt, y=yy, mode="lines", line=dict(color=col, width=2), connectgaps=False,
                                  hoverinfo="skip", showlegend=False), row=1, col=1)
@@ -303,14 +303,14 @@ def intraday_figure(d: dict, height: int = 300, dark: bool = True, digits: int =
                            xanchor="left" if fx < 0.15 else ("right" if fx > 0.85 else "center"),
                            font=dict(size=10.5, color=col), bgcolor=BG, borderpad=1, row=1, col=1)
     if vwap is not None and len(vwap) == len(t) and np.isfinite(vwap).any():          # v3.43 均價線
-        fig.add_trace(go.Scatter(x=t, y=vwap, mode="lines", line=dict(color="#cbd5e1" if dark else "#475569", width=1.2),
+        fig.add_trace(go.Scatter(x=t, y=vwap, mode="lines", line=dict(color="#dcdde0" if dark else "#5f636c", width=1.2),
                                  name="均價", hovertemplate="%{x|%H:%M}　均價 %{y:,.2f}<extra></extra>", showlegend=False), row=1, col=1)
     if events:                                                                        # v3.43 盤中訊號
         grp = {}
         for e in events:
             grp.setdefault((e["time"], e["kind"]), []).append(e)
         for (tm, kind), es in grp.items():
-            col = {"bull": UP, "bear": DOWN, "vol": "#e9a23b"}[kind]
+            col = {"bull": UP, "bear": DOWN, "vol": "#e0a100"}[kind]
             sym = {"bull": "triangle-up", "bear": "triangle-down", "vol": "diamond"}[kind]
             yy_ = es[0]["price"]
             fig.add_trace(go.Scatter(x=[tm], y=[yy_], mode="markers", showlegend=False, name="訊號",
@@ -332,7 +332,7 @@ def intraday_figure(d: dict, height: int = 300, dark: bool = True, digits: int =
     fig.update_xaxes(range=[d["start"], d["end"]], tickformat="%H:%M", showgrid=True, gridcolor=GRID,
                      dtick=3600000 if span <= 9 * 3600 else 4 * 3600000, tick0=d["start"].floor("h"),
                      tickfont=dict(size=10, color=MUTED), showspikes=True, spikemode="across", spikethickness=1,
-                     spikecolor="#64748b", spikedash="dot")
+                     spikecolor="#8b8f98", spikedash="dot")
     fig.update_layout(height=height, paper_bgcolor=BG, plot_bgcolor=BG, hovermode="x",
                       font=dict(color=TXT, family="Inter, Noto Sans TC, PingFang TC, Microsoft JhengHei, sans-serif"),
                       margin=dict(l=46, r=64, t=8, b=24), dragmode=False, showlegend=False,
@@ -341,8 +341,8 @@ def intraday_figure(d: dict, height: int = 300, dark: bool = True, digits: int =
 
 
 # ------------------------------------------------------------------ v3.30 組合圓餅圖、本金＋配息、配息月曆、除息時間軸
-CAT = ["#4e9cf5", "#e9b949", "#9b7bf0", "#ec6fb0", "#2ec4d6", "#f08c3a", "#6b7cff", "#c9a26b", "#d6a3f5", "#8fb3d9", "#b07a4f", "#f5c2a0"]
-OTHER = "#94a3b8"
+CAT = ["#2743d3", "#e0a100", "#a3246f", "#159a90", "#d9632b", "#7f8fe8", "#8b8f98", "#c9a26b", "#d6a3f5", "#8fb3d9", "#b07a4f", "#f5c2a0"]
+OTHER = "#8b8f98"
 
 
 def cat_colors(labels) -> list:
@@ -376,9 +376,9 @@ def principal_figure(pt: pd.DataFrame, height: int = 260, dark: bool = True, tit
     BG, GRID, TXT, MUTED = THEME[bool(dark)]
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=pt.index, y=pt["principal"], name="本金（股價市值）", mode="lines", stackgroup="a",
-                             line=dict(width=1.4, color="#5aa9ff"), hovertemplate="%{y:,.0f}<extra>本金</extra>"))
+                             line=dict(width=1.4, color="#2743d3"), hovertemplate="%{y:,.0f}<extra>本金</extra>"))
     fig.add_trace(go.Scatter(x=pt.index, y=pt["dividends"], name="累積領到的配息", mode="lines", stackgroup="a",
-                             line=dict(width=1.4, color="#e9b949"), hovertemplate="%{y:,.0f}<extra>累積配息</extra>"))
+                             line=dict(width=1.4, color="#e0a100"), hovertemplate="%{y:,.0f}<extra>累積配息</extra>"))
     if "reinvest" in pt:
         fig.add_trace(go.Scatter(x=pt.index, y=pt["reinvest"], name="配息再投入", mode="lines",
                                  line=dict(width=1.2, color=MUTED, dash="dot"), hovertemplate="%{y:,.0f}<extra>再投入</extra>"))
@@ -416,12 +416,12 @@ def div_timeline(ev: pd.DataFrame, nxt=None, nxt_cash=None, change_at=None, heig
     BG, GRID, TXT, MUTED = THEME[bool(dark)]
     fig = go.Figure()
     if len(ev):
-        fig.add_trace(go.Bar(x=pd.DatetimeIndex(ev["date"]), y=ev["cash"], name="每單位配息", marker_color="#e9b949", width=86400000 * 12,
+        fig.add_trace(go.Bar(x=pd.DatetimeIndex(ev["date"]), y=ev["cash"], name="每單位配息", marker_color="#e0a100", width=86400000 * 12,
                              hovertemplate="%{x|%Y-%m-%d}：%{y:.3f} 元<extra></extra>"))
     if nxt is not None:
         y = nxt_cash if nxt_cash is not None and np.isfinite(nxt_cash) else (float(ev["cash"].iloc[-1]) if len(ev) else 0)
         fig.add_trace(go.Bar(x=[pd.Timestamp(nxt)], y=[y], name="下一次", width=86400000 * 12,
-                             marker=dict(color="rgba(0,0,0,0)", line=dict(color="#5aa9ff", width=2)),
+                             marker=dict(color="rgba(0,0,0,0)", line=dict(color="#2743d3", width=2)),
                              hovertemplate="%{x|%Y-%m-%d}：約 %{y:.3f} 元<extra>下一次</extra>"))
     if change_at is not None:
         fig.add_vline(x=pd.Timestamp(change_at).value / 1e6, line=dict(color=MUTED, dash="dash", width=1))
@@ -438,7 +438,7 @@ def hbars(labels, values, height: int = 260, dark: bool = True, fmt: str = "+.1%
     """橫條圖（貢獻度、報酬）：正紅負綠（signed）或單色。"""
     BG, GRID, TXT, MUTED = THEME[bool(dark)]
     vals = [float(v) if v is not None and np.isfinite(v) else 0.0 for v in values]
-    colors = [UP if v >= 0 else DOWN for v in vals] if signed else ["#5aa9ff"] * len(vals)
+    colors = [UP if v >= 0 else DOWN for v in vals] if signed else ["#2743d3"] * len(vals)
     fig = go.Figure(go.Bar(y=list(labels), x=vals, orientation="h", marker_color=colors, texttemplate="%{x:" + fmt + "}",
                            textposition="outside", cliponaxis=False, hovertemplate="%{y}：%{x:" + fmt + "}<extra></extra>"))
     fig.update_layout(height=height, paper_bgcolor=BG, plot_bgcolor=BG, font=dict(color=TXT), margin=dict(l=8, r=40, t=8, b=8),
@@ -479,7 +479,7 @@ def linkage_figure(rows: list, height: int | None = None, dark: bool = True) -> 
 def timing_figure(share: dict, height: int = 120, dark: bool = True) -> go.Figure:
     """消息反應時間軸：5 日總反應中，開盤／盤中／隔天／之後 3 天各占多少（一條堆疊橫條）。"""
     BG, GRID, TXT, MUTED = THEME[bool(dark)]
-    cols = {"開盤": "#e9b949", "盤中": "#4e9cf5", "隔天": "#9b7bf0", "之後 3 天": "#94a3b8"}
+    cols = {"開盤": "#e0a100", "盤中": "#2743d3", "隔天": "#7f8fe8", "之後 3 天": "#8b8f98"}
     fig = go.Figure()
     for k, v in share.items():
         if v is None or not np.isfinite(v):
@@ -494,14 +494,14 @@ def timing_figure(share: dict, height: int = 120, dark: bool = True) -> go.Figur
     return fig
 
 
-def pick_map(rows: list, height: int = 360, dark: bool = True) -> go.Figure:
-    """推薦地圖：橫軸＝模型排名（越右越好）、縱軸＝價位（現價在買進區的位置，越上越便宜），泡泡＝資金比重；右上＝現在最值得買。"""
+def pick_map(rows: list, height: int = 360, dark: bool = True, words: tuple = ("現在最值得買", "排名高・等拉回", "便宜但排名較後", "便宜")) -> go.Figure:
+    """名單地圖：橫軸＝模型排名（越右越好）、縱軸＝價位（現價在買進區的位置，越上越便宜），泡泡＝資金比重；words＝四個角的說明（v3.50.0 模型還沒過檢查點時不寫「值得買」）。"""
     BG, GRID, TXT, MUTED = THEME[bool(dark)]
     fig = go.Figure()
-    fig.add_shape(type="rect", x0=0.5, x1=1.05, y0=0.5, y1=1.08, fillcolor="rgba(22,163,95,.10)", line=dict(width=0), layer="below")
-    fig.add_annotation(x=1.03, y=1.06, text="現在最值得買", showarrow=False, xanchor="right", yanchor="top", font=dict(size=12, color="#16a35f"))
-    fig.add_annotation(x=1.03, y=0.02, text="排名高・等拉回", showarrow=False, xanchor="right", yanchor="bottom", font=dict(size=11, color=MUTED))
-    fig.add_annotation(x=0.02, y=1.06, text="便宜但排名較後", showarrow=False, xanchor="left", yanchor="top", font=dict(size=11, color=MUTED))
+    fig.add_shape(type="rect", x0=0.5, x1=1.05, y0=0.5, y1=1.08, fillcolor="rgba(18,128,74,.10)", line=dict(width=0), layer="below")
+    fig.add_annotation(x=1.03, y=1.06, text=words[0], showarrow=False, xanchor="right", yanchor="top", font=dict(size=12, color="#2743d3"))
+    fig.add_annotation(x=1.03, y=0.02, text=words[1], showarrow=False, xanchor="right", yanchor="bottom", font=dict(size=11, color=MUTED))
+    fig.add_annotation(x=0.02, y=1.06, text=words[2], showarrow=False, xanchor="left", yanchor="top", font=dict(size=11, color=MUTED))
     fig.add_trace(go.Scatter(x=[r["x"] for r in rows], y=[r["y"] for r in rows], mode="markers+text", text=[r["label"] for r in rows],
                              textposition="top center", textfont=dict(size=12, color=TXT),
                              marker=dict(size=[max(16, r["w"] * 260) for r in rows], color=[r["col"] for r in rows], opacity=.85,
@@ -512,7 +512,7 @@ def pick_map(rows: list, height: int = 360, dark: bool = True) -> go.Figure:
     fig.update_layout(height=height, paper_bgcolor=BG, plot_bgcolor=BG, font=dict(color=TXT), showlegend=False, margin=dict(l=52, r=12, t=12, b=36))
     fig.update_xaxes(range=[-0.08, 1.1], showgrid=False, zeroline=False, tickvals=[0, 0.5, 1], ticktext=["排名較後", "", "第 1 名"],
                      tickfont=dict(color=MUTED))
-    fig.update_yaxes(range=[-0.04, 1.1], showgrid=False, zeroline=False, tickvals=[0, 0.5, 1], ticktext=["偏高", "買進區", "便宜"],
+    fig.update_yaxes(range=[-0.04, 1.1], showgrid=False, zeroline=False, tickvals=[0, 0.5, 1], ticktext=["偏高", "買進區", words[3]],
                      tickfont=dict(color=MUTED))
     return fig
 
@@ -533,9 +533,9 @@ def audit_hist(sample, mean: float, title: str = "", height: int = 260, dark: bo
                              hovertemplate="超額 %{x:.1f}%：%{y} 次<extra></extra>", showlegend=False))
         fig.add_vline(x=0, line=dict(color=MUTED, width=1))
         if mean is not None and np.isfinite(mean):
-            fig.add_vline(x=mean * 100, line=dict(color="#4e9cf5", width=2, dash="dash"),
+            fig.add_vline(x=mean * 100, line=dict(color="#2743d3", width=2, dash="dash"),
                           annotation_text=f"平均 {mean * 100:+.2f}%", annotation_position="top",
-                          annotation_font=dict(color="#4e9cf5", size=11), annotation_bgcolor=BG)
+                          annotation_font=dict(color="#2743d3", size=11), annotation_bgcolor=BG)
     fig.update_layout(height=height, paper_bgcolor=BG, plot_bgcolor=BG, font=dict(color=TXT, size=11), bargap=0.02,
                       margin=dict(l=8, r=30, t=34, b=30), title=dict(text=title, font=dict(size=12, color=TXT), x=0, xanchor="left", y=0.97))
     fig.update_xaxes(showgrid=False, tickfont=dict(color=MUTED), ticksuffix="%", zeroline=False)
@@ -575,16 +575,16 @@ def vp_figure(ind: pd.DataFrame | None, prof: dict, bars: int = 63, height: int 
     fig.add_trace(go.Bar(y=ctr, x=dn, orientation="h", name=nm_dn, marker_color=DOWN, marker_line_width=0, opacity=0.85,
                          width=widths * 0.9, hovertemplate="%{y:.2f}：%{x:,.0f} " + unit + "<extra>" + nm_dn + "</extra>"), row=1, col=vc)
     if src == "fugle" and prof.get("rest") is not None and np.nansum(prof["rest"]) > 0:
-        fig.add_trace(go.Bar(y=ctr, x=prof["rest"], orientation="h", name="開盤（不分內外）", marker_color="#94a3b8",
+        fig.add_trace(go.Bar(y=ctr, x=prof["rest"], orientation="h", name="開盤（不分內外）", marker_color="#8b8f98",
                              marker_line_width=0, opacity=0.7, width=widths * 0.9), row=1, col=vc)
     fig.update_layout(barmode="stack")
     for c in range(1, vc + 1):
         fig.add_hrect(y0=prof["val"], y1=prof["vah"], fillcolor="rgba(233,185,73,0.08)", line_width=0, row=1, col=c)
-        fig.add_hline(y=prof["poc"], line=dict(color="#e9b949", width=1.2, dash="dash"), row=1, col=c)
+        fig.add_hline(y=prof["poc"], line=dict(color="#e0a100", width=1.2, dash="dash"), row=1, col=c)
         if np.isfinite(prof.get("close", np.nan)):
             fig.add_hline(y=prof["close"], line=dict(color=TXT, width=1, dash="dot"), row=1, col=c)
     fig.add_annotation(x=1, xref="paper", y=prof["poc"], yref="y", text=f"POC {prof['poc']:,.2f}", showarrow=False,
-                       xanchor="right", yanchor="bottom", font=dict(size=10, color="#e9b949"), bgcolor=BG)
+                       xanchor="right", yanchor="bottom", font=dict(size=10, color="#e0a100"), bgcolor=BG)
     fig.update_xaxes(showgrid=False, showticklabels=False, zeroline=False, row=1, col=vc)
     fig.update_yaxes(gridcolor=GRID, zerolinecolor=GRID, tickfont=dict(color=MUTED, size=10), side="right")
     fig.update_layout(height=height, paper_bgcolor=BG, plot_bgcolor=BG, font=dict(color=TXT),
@@ -612,9 +612,9 @@ def bigsmall_figure(df: pd.DataFrame, cols: dict, height: int = 260, dark: bool 
     fig.update_yaxes(gridcolor=GRID, zerolinecolor=GRID, tickfont=dict(color=MUTED, size=10), side="right")
     if cumulative and cumulative in df:                    # 累計線用左軸（設定在共用 y 軸樣式之後，才不會被改回右邊）
         fig.add_trace(go.Scatter(x=x, y=df[cumulative].cumsum(), name=f"{cols.get(cumulative, (cumulative,))[0]}累計",
-                                 mode="lines", line=dict(color="#e9b949", width=1.6), yaxis="y2"))
+                                 mode="lines", line=dict(color="#e0a100", width=1.6), yaxis="y2"))
         fig.update_layout(yaxis2=dict(overlaying="y", side="left", showgrid=False, zeroline=False,
-                                      tickfont=dict(color="#e9b949", size=9)))
+                                      tickfont=dict(color="#e0a100", size=9)))
     fig.update_layout(barmode="group", height=height, paper_bgcolor=BG, plot_bgcolor=BG, font=dict(color=TXT),
                       margin=dict(l=8 if not cumulative else 40, r=56, t=30 if title else 8, b=24), dragmode=False,
                       title=dict(text=title, font=dict(size=13)) if title else None, bargap=0.25,

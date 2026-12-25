@@ -154,7 +154,7 @@ def settle(f,i,h,names,pool,bp,caps=None):
     rate=len([k for k in legs if k["filled"]])/len(names)
     net=float(np.mean([k["net"] for k in legs]))
     bench=float(np.mean([final[idx[t]]/opening[idx[t]]-1 for t in pool]))
-    return dict(net=net,stress=net-rate*bp/10000,bench=bench,diff=net-bench,
+    return dict(net=net,stress=net-rate*bp/10000,bench=bench,diff=net-bench,diff_net=net-(bench-bp/10000),
                 fills=int(sum(k["filled"] for k in legs)),legs=legs,abstain=False)
 
 def summarize(trades):
@@ -165,7 +165,7 @@ def summarize(trades):
     net=np.array([x["net"] for x in valid])
     nav=np.cumprod(np.r_[1,1+net])
     # Diagnostic only. Adjacent observations here use disjoint holding windows.
-    return {**result,"mean":float(dif.mean()),"net":float(net.mean()),"win":float(np.mean(dif>0)),
+    return {**result,"mean":float(dif.mean()),"mean_net":float(np.mean([x["diff_net"] for x in valid])),"net":float(net.mean()),"win":float(np.mean(dif>0)),
             "stress":float(np.mean([x["stress"]-x["bench"] for x in valid])),
             "lower":float(dif.mean()-2.6*dif.std(ddof=1)/math.sqrt(len(dif))) if len(dif)>1 else None,
             "maxdd":float(np.min(nav/np.maximum.accumulate(nav)-1)),

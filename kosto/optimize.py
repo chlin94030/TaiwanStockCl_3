@@ -21,6 +21,7 @@ class PoolView:
     """Within-pool centred ranks for one pool: per signal date, member indices and Z[n_mem, F]."""
     members: list          # list of int arrays (ticker column indices)
     Z: list                # list of float32 arrays [n_mem, F] in [-0.5, 0.5], 0 = missing/neutral
+    miss: list | None = None   # v3.50.0 list of bool arrays [n_mem, F]：這一格沒有值（Z 的 0 分不出「缺值」和「正好在中間」）；配對等級相關用
 
 
 def avg_rank_cols(u: np.ndarray) -> np.ndarray:
@@ -39,12 +40,13 @@ def avg_rank_cols(u: np.ndarray) -> np.ndarray:
 
 
 def pool_view(U: np.ndarray, member_mask: np.ndarray, trade: np.ndarray) -> PoolView:
-    members, Zs = [], []
+    members, Zs, Ms = [], [], []
     for i in range(U.shape[0]):
         idx = np.where(member_mask[i] & trade[i])[0]
         members.append(idx)
         if len(idx) < 3:
             Zs.append(np.zeros((len(idx), U.shape[2]), np.float32))
+            Ms.append(np.ones((len(idx), U.shape[2]), bool))
             continue
         u = U[i, idx, :].astype(np.float64)
         miss = (u == 0) | ~np.isfinite(u)             # v3.5：NaN 也當缺值（正式 bundle 用 0；研究附加的原始因子可能有 NaN）
@@ -53,11 +55,51 @@ def pool_view(U: np.ndarray, member_mask: np.ndarray, trade: np.ndarray) -> Pool
         n_ok = (~miss).sum(0)
         z = np.where(miss, 0.0, (rk + 0.5) / np.maximum(n_ok, 1) - 0.5).astype(np.float32)
         Zs.append(z)
-    return PoolView(members, Zs)
+        Ms.append(miss)
+    return PoolView(members, Zs, Ms)
+
+
+def rank_corr(x: np.ndarray, y: np.ndarray) -> float:
+    """標準的 Spearman：兩邊只留都有值的，同分取平均名次。常數或不到 10 檔＝不可估。"""
+    ok = np.isfinite(x) & np.isfinite(y)
+    if ok.sum() < 10:
+        return float("nan")
+    a, b = (avg_rank_cols(v[ok][:, None].astype(float))[:, 0] for v in (x, y))
+    a, b = a - a.mean(), b - b.mean()
+    d = np.sqrt((a * a).sum() * (b * b).sum())
+    return float((a * b).sum() / d) if d > 0 else float("nan")
+
+
+def paired_ic_matrix(view: PoolView, fwd: np.ndarray) -> np.ndarray:
+    """v3.50.0（RC16 P0-04）：每個因子各自只用「因子與報酬都有值」的股票，兩邊重新排名再算相關。
+    下面的 ic_matrix 用整個母池的名次、報酬卻只在有值的股票裡重排，缺值多的時候會低估（例：只有前 10 檔有報酬的完全正相關，算出 0.14）。
+    B0 的權重是用舊算法估的，凍結不動；修正基準 B1c 與所有研究表改用這一個。"""
+    S, F = len(view.Z), (view.Z[0].shape[1] if view.Z else 0)
+    out = np.full((S, F), np.nan, np.float32)
+    for i in range(S):
+        idx = view.members[i]
+        if len(idx) < 10:
+            continue
+        y = fwd[i, idx].astype(float)
+        ok = np.isfinite(y)
+        if ok.sum() < 10:
+            continue
+        z, yy = view.Z[i][ok].astype(float), y[ok]
+        ms = view.miss[i][ok] if view.miss is not None else np.zeros(z.shape, bool)
+        full = ~ms.any(0)
+        if full.any():                                                        # 沒有缺值的因子一起算
+            a = avg_rank_cols(z[:, full])
+            b = avg_rank_cols(yy[:, None])[:, 0]
+            a, b = a - a.mean(0), b - b.mean()
+            d = np.sqrt((a * a).sum(0) * (b * b).sum())
+            out[i, full] = np.where(d > 0, (a * b[:, None]).sum(0) / np.where(d > 0, d, 1), np.nan)
+        for j in np.flatnonzero(~full):
+            out[i, j] = rank_corr(np.where(ms[:, j], np.nan, z[:, j]), yy)
+    return out
 
 
 def ic_matrix(view: PoolView, fwd: np.ndarray) -> np.ndarray:
-    """Spearman IC per signal date (rows) and factor (cols). NaN when too few matured names."""
+    """Spearman IC per signal date (rows) and factor (cols). NaN when too few matured names. 舊定義，只給 B0（凍結）；見 paired_ic_matrix。"""
     S, F = len(view.Z), (view.Z[0].shape[1] if view.Z else 0)
     out = np.full((S, F), np.nan, np.float32)
     for i in range(S):
@@ -156,14 +198,24 @@ def fit_sparse(ic: np.ndarray, rows: np.ndarray, meta: dict, horizon: str, step:
     if exclude:
         allowed &= ~np.isin(np.array(meta["factors"]), list(exclude))
     X = ic[rows] if len(rows) else np.zeros((0, F))
+    skip = meta.get("ic_missing") == "skip"                       # v3.49.8 只有 B1c 用：沒有資料的日子略過；B0 維持補 0
+    nf = np.isfinite(X).sum(0) if skip else None
     if len(X):
-        X = np.nan_to_num(X[np.isfinite(X).any(axis=1)], nan=0.0)
+        X = np.nan_to_num(X[np.isfinite(X).any(axis=1)], nan=0.0) if not skip else X[np.isfinite(X).any(axis=1)].astype(float)
     n = len(X)
     n_eff = n * step / max(H, step)
-    mean = X.mean(0) if n else np.zeros(F)
-    sd = X.std(0, ddof=1) if n > 2 else np.full(F, np.nan)
+    if skip and n > 2:
+        ok_ = np.isfinite(X)
+        X0 = np.where(ok_, X, 0.0)
+        mean = X0.sum(0) / np.maximum(nf, 1)
+        sd = np.where(nf >= 26, np.sqrt((np.where(ok_, X - mean, 0.0) ** 2).sum(0) / np.maximum(nf - 1, 1)), np.nan)      # 至少約半年的資料才估
+        n_eff = nf * step / max(H, step)
+    else:
+        X = np.nan_to_num(X, nan=0.0) if skip else X
+        mean = X.mean(0) if n else np.zeros(F)
+        sd = X.std(0, ddof=1) if n > 2 else np.full(F, np.nan)
     icir = np.where(sd > 0, mean / np.where(sd > 0, sd, 1), 0)
-    tstat = icir * np.sqrt(max(n_eff, 1))
+    tstat = icir * np.sqrt(np.maximum(n_eff, 1) if skip else max(n_eff, 1))
     sign = np.where(dirs != 0, dirs, np.where(np.abs(tstat) > 1.0, np.sign(mean), 0)).astype(float)
     sign = np.where(allowed, sign, 0)
     at = tstat * sign

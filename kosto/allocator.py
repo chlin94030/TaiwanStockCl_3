@@ -63,7 +63,7 @@ def plan(amount: float, mix: dict, core: dict | None, anchor: dict | None, stock
         items.append({**core, "role": "核心 ETF", "w_target": w_core,
                       "why": core.get("why", "大盤型 ETF：不用選股、分散 50 檔；台積電約占六成")})
     if w_anchor > 0 and anchor:
-        items.append({**anchor, "role": "權值股", "w_target": w_anchor, "why": anchor.get("why", "推薦組合的台積電錨定部位")})
+        items.append({**anchor, "role": "權值股", "w_target": w_anchor, "why": anchor.get("why", "規則選出的組合裡的台積電部位")})
     for s in kept:
         items.append({**s, "role": "模型個股", "w_target": w_stock * s["w"]})
     cash = float(amount)

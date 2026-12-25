@@ -175,6 +175,16 @@ def pack(px: pd.DataFrame, div: pd.DataFrame | None, keep_days: int = 1300) -> t
         meta["etf_div_from"] = str(pd.Timestamp(frm).date())
     daily = {"ETF_TR": tr.to_numpy(np.float32), "ETF_CLOSE": close.reindex_like(tr).to_numpy(np.float32)}
     src = px.drop_duplicates(["date","ticker"], keep="last")
+    names = src.set_index("ticker")["name"] if "name" in src else pd.Series(dtype=str)
+    names = names[~names.index.duplicated(keep="last")]
+    gone = [t for t in close.columns if t not in keep and int(close[t].notna().sum()) >= 252 and close[t].last_valid_index() < close.index[-1] - pd.Timedelta(days=10)]
+    if gone:                                                                       # v3.49.8：已下市的 ETF 只給歷史驗證用，避免倖存者偏差；不進最新排名
+        dt = (1 + r[gone].fillna(0)).cumprod().where(close[gone].ffill().notna()).reindex(tr.index)
+        daily |= {"ETFD_TR": dt.to_numpy(np.float32), "ETFD_CLOSE": close[gone].reindex(tr.index).to_numpy(np.float32)}
+        for key in ("amount", "open"):
+            if key in src:
+                daily["ETFD_" + key.upper()] = src[src["ticker"].isin(gone)].pivot(index="date", columns="ticker", values=key).reindex(index=tr.index, columns=gone).to_numpy(np.float32)
+        meta["etf_dead"] = [{"ticker": t, "name": str(names.get(t, "")), "type": classify(t, str(names.get(t, ""))), "last": str(close[t].last_valid_index().date())} for t in gone]
     for key in ("amount","open"):
         if key in src:
             daily["ETF_"+key.upper()] = src.pivot(index="date",columns="ticker",values=key).reindex_like(tr).to_numpy(np.float32)

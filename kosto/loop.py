@@ -113,7 +113,25 @@ def lines_of(res: dict) -> dict:
     return out
 
 
-def make_seal(res: dict, meta: dict, cfg: dict, version: str, now=None, commit: str | None = None) -> dict:
+def pool_members(B, res: dict) -> dict:
+    """v3.49.5（RC12 §9.2-6「從現在開始逐日保全母池」）：最新換股日各期間實際使用的母池成員（排序後代號），封進雜湊鏈，
+    之後下市、停牌、轉板也能還原當天的可選範圍。"""
+    out = {}
+    try:
+        rules = list(B.meta.get("rules") or [])
+        RK = np.asarray(B.a["RANKS"])
+        for h, hb in (res.get("horizons") or {}).items():
+            cp = hb.get("chosen_pool") or {}
+            if cp.get("rule") in rules and cp.get("size"):
+                r = RK[rules.index(cp["rule"])][-1]
+                mem = sorted(str(B.tickers[j]) for j in np.where((r > 0) & (r <= int(cp["size"])))[0])
+                out[h] = {"rule": cp["rule"], "size": int(cp["size"]), "n": len(mem), "members": "|".join(mem)}
+    except Exception:  # noqa: BLE001
+        return {}
+    return out
+
+
+def make_seal(res: dict, meta: dict, cfg: dict, version: str, now=None, commit: str | None = None, pools: dict | None = None) -> dict:
     now = pd.Timestamp(now) if now is not None else pd.Timestamp.now(tz=TZ)
     if now.tzinfo is None:
         now = now.tz_localize(TZ)
@@ -133,6 +151,8 @@ def make_seal(res: dict, meta: dict, cfg: dict, version: str, now=None, commit: 
                          "signal_regress": ds.get("signal_regress")},
             "regime": [r["date"] for r in regime_at(asof)] if asof else [],
             "lines": lines_of(res)}
+    if pools:
+        body["pools"] = pools                                     # v3.49.5 逐日保全母池（納入 payload 雜湊）
     body["lines_sha256"] = _h(body["lines"])
     body["payload_sha256"] = _h(body)
     return body
@@ -317,7 +337,7 @@ def scoreboard(B, res: dict, auto: dict) -> dict:
             x = sm.loc[h]
             rows.append({"line": f"B0 {h}", "role": "正式", "since": auto.get("live_since"), "records": int(x["筆數"]),
                          "independent": int(x.get("不重疊已到期份數") or 0) if pd.notna(x.get("不重疊已到期份數")) else 0,
-                         "mean_excess": _f(x.get("不重疊平均超額")), "all_excess": _f(x.get("平均超額")), "note": "對同期 0050"})
+                         "mean_excess": _f(x.get("不重疊費後超額（兩邊都扣成本）")), "all_excess": _f(x.get("到期費後超額（兩邊都扣成本）")), "note": "對同期 0050；已到期、扣成本、名次權重"})
     p = R2.params(B)
     since = str(p.get("forward_from"))
     r2 = paper_nav(B, entries_r2(auto.get("r349_log")), 20, 4, since=since)
@@ -360,13 +380,16 @@ def _logdiff(a: pd.Series, b: pd.Series) -> list:
 
 
 def ic_light(ic_monthly: list | None) -> dict:
-    """快軌：R2′ 總分的每月（不重疊）IC 連續 2 個 < 0 → 黃燈；只觸發檢視，不改權重。"""
+    """快軌：R2′ 總分的每月（不重疊）IC。v3.49.6 改規則：最近 12 個月有 10 個以上 < 0 才亮黃燈（governance.ic_alarm）；
+    原本的「連 2 個月 < 0」在完全沒有訊號時一年有 90.8% 會亮（RC13 第 13 頁）。只觸發檢視，不改權重。"""
+    from .governance import ic_alarm
     v = [x for x in ic_monthly or [] if x.get("ic") is not None]
-    last2 = [x["ic"] for x in v[-2:]]
-    bad = len(last2) == 2 and all(x < 0 for x in last2)
-    return {"level": "yellow" if bad else ("green" if v else "gray"), "n": len(v), "last": last2,
-            "text": ("R2′ 總分最近 2 個不重疊月的 IC 都 < 0：人工檢視（不改權重）" if bad else
-                     f"R2′ 總分最近 {len(v)} 個不重疊月的 IC：最新 {last2[-1]:+.3f}" if v else "還沒有可用的月度 IC")}
+    a = ic_alarm([x["ic"] for x in v])
+    last = f"最新 {v[-1]['ic']:+.3f}" if v else ""
+    return {"level": "yellow" if a["on"] else ("green" if a["state"] == "正常" else "gray"), "n": len(v), "last": [x["ic"] for x in v[-2:]],
+            "text": (f"R2′ 總分最近 12 個不重疊月有 {a['neg']} 個月 IC < 0：人工檢視（不改權重）" if a["on"] else
+                     f"R2′ 月度 IC {len(v)} 個，{last}；滿 12 個月才判定" if a["state"] == "樣本不足" and v else
+                     f"R2′ 最近 12 個月有 {a['neg']} 個月 IC < 0（10 個以上才亮燈），{last}" if v else "還沒有可用的月度 IC")}
 
 
 def heartbeat(chain: list | None, res: dict, board: dict | None, now=None, kappa: float = 1.0, alarm_c: float = 2.392) -> dict:
@@ -572,7 +595,7 @@ def follow_rate(chain: list | None, fills: pd.DataFrame, line: str = "B0-mid", w
 def daily(B, res: dict, prev: dict, cfg: dict, version: str, now=None, log=None) -> dict:
     """cli.py research 呼叫：封存、驗證、成績榜、燈號、提案、登錄表檢查。回傳 res["loop"]；鏈與登錄表雜湊另回存 auto。"""
     say = log or (lambda *_: None)
-    seal = make_seal(res, getattr(B, "meta", {}) or {}, cfg, version, now)
+    seal = make_seal(res, getattr(B, "meta", {}) or {}, cfg, version, now, pools=pool_members(B, res))
     chain, role = append(prev.get("seals"), seal, now)
     board = scoreboard(B, res, res.get("auto") or {})
     hb = heartbeat(chain, res, board, now)

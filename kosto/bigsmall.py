@@ -92,7 +92,8 @@ def parse_trades(rows) -> pd.DataFrame:
 
 
 def classify(df: pd.DataFrame, big_amt: float = 3e6, small_amt: float = SMALL_AMT) -> pd.DataFrame:
-    """加上 side（+1 外盤主動買、−1 內盤主動賣、0 無法判斷）、amount（元）、cls（大／中／小）。"""
+    """加上 side（+1 外盤主動買、−1 內盤主動賣、0 無法判斷）、amount（元）、cls（大／中／小）、known（side 是否有依據）。
+    v3.49.7（RC14 第 7 頁）：買一＝賣一（同價）或買一＞賣一（交叉、不同時點拼在一起）時五檔不可用來分內外盤 → 無法判定，也不拿 tick rule 硬猜。"""
     if df is None or df.empty:
         return df
     d = df.copy()
@@ -100,12 +101,13 @@ def classify(df: pd.DataFrame, big_amt: float = 3e6, small_amt: float = SMALL_AM
     side = np.zeros(len(d))
     ask, bid = d["ask"].to_numpy(float), d["bid"].to_numpy(float)
     with np.errstate(invalid="ignore"):
-        side[np.isfinite(ask) & (px >= ask)] = 1
-        side[(side == 0) & np.isfinite(bid) & (px <= bid)] = -1
+        bad = np.isfinite(ask) & np.isfinite(bid) & (bid >= ask)
+        side[np.isfinite(ask) & (px >= ask) & ~bad] = 1
+        side[(side == 0) & np.isfinite(bid) & (px <= bid) & ~bad] = -1
     prev = np.r_[np.nan, px[:-1]]
     last = 0.0
     for i in range(len(d)):                                  # 夾在買賣一之間（或沒有五檔）→ tick rule
-        if side[i] == 0 and i > 0:
+        if side[i] == 0 and i > 0 and not bad[i]:
             side[i] = 1 if px[i] > prev[i] else (-1 if px[i] < prev[i] else last)
         if side[i] != 0:
             last = side[i]
@@ -113,7 +115,7 @@ def classify(df: pd.DataFrame, big_amt: float = 3e6, small_amt: float = SMALL_AM
         has_book = np.isfinite(ask[0]) or np.isfinite(bid[0])
         if not has_book:                                     # 開盤第一筆（集合競價）不分內外盤
             side[0] = 0
-    d["side"] = side
+    d["side"], d["known"] = side, side != 0
     d["amount"] = px * d["size"].to_numpy(float) * 1000
     d["cls"] = np.where(d["amount"] >= big_amt, "big", np.where(d["amount"] < small_amt, "small", "mid"))
     return d
@@ -148,6 +150,7 @@ def totals(d: pd.DataFrame) -> dict:
         out[c]["net_amt"] = out[c]["buy_amt"] - out[c]["sell_amt"]
     vol = float(d["size"].sum())
     out["volume"] = vol
+    out["unknown_vol"] = float(d.loc[d["side"] == 0, "size"].sum())                         # 無法判定內外盤的張數，另列，不歸到任何一邊
     out["big_share"] = float(d.loc[d["cls"] == "big", "size"].sum() / vol) if vol > 0 else np.nan
     out["first"], out["last"] = d["time"].iloc[0], d["time"].iloc[-1]
     return out
@@ -240,25 +243,34 @@ def fugle_page_fn(sym: str, key: str, base: str, timeout: float = 6.0, session=N
 
 # ------------------------------------------------------------------ 每日、每週（不用金鑰）
 def daily_proxy(df: pd.DataFrame, n: int = 20) -> pd.DataFrame:
-    """每日：三大法人合計買賣超（張） vs 融資增減（張，散戶指標）。"""
+    """每日：三大法人合計買賣超（張） vs 融資增減（張，散戶指標）。
+    v3.49.7：三欄都沒有資料＝缺值（NaN），不是 0；parts＝當天有幾個法人欄位有資料。"""
     if df is None or df.empty or "foreign" not in df:
         return pd.DataFrame()
     d = df.tail(n + 1).copy()
-    inst = d[["foreign", "trust", "dealer"]].fillna(0).sum(axis=1)
-    out = pd.DataFrame({"inst": inst})
+    x = d[[c for c in ("foreign", "trust", "dealer") if c in d]]
+    out = pd.DataFrame({"inst": x.sum(axis=1, min_count=1), "parts": x.notna().sum(axis=1)})
     if "mbal" in d and d["mbal"].notna().sum() >= 2:
         out["margin"] = d["mbal"].diff()
     return out.tail(n)
 
 
 def weekly_holders(df: pd.DataFrame, n: int = 12) -> pd.DataFrame:
-    """每週：大戶（≥400 張）與散戶（<50 張）持股比例的週變化（百分點）。"""
+    """每週：大戶（≥400 張）與散戶（<50 張）持股比例的週變化（百分點）。
+    v3.49.7：零變動的那一週也是一筆資料（51、52、52、53 → +1、0、+1），不再刪掉；有 tdcc_date 欄時以公布日期為準。"""
     if df is None or df.empty or "big400" not in df or df["big400"].notna().sum() < 3:
         return pd.DataFrame()
     cols = [c for c in ("big400", "retail50", "big1000") if c in df]
     w = df[cols].dropna(how="all")
-    w = w[(w.diff().abs().sum(axis=1) > 0) | (np.arange(len(w)) == 0)]       # 只留數字有變的那天（集保每週一筆）
-    w = w.resample("W-FRI").last().dropna(how="all")
+    if "tdcc_date" in df:                                                     # 有集保資料日：一個資料日一筆
+        w = w.groupby(pd.to_datetime(df.loc[w.index, "tdcc_date"])).last()
+    else:
+        w = w.resample("W-FRI").last().dropna(how="all")
+        same = (w.diff().abs().sum(axis=1) == 0).to_numpy()                   # 沒有公布日期時，最後連續不變的幾週分不出「零變動」還是「還沒公布」→ 不列；中間的零變動週照列
+        k = len(w)
+        while k > 1 and same[k - 1]:
+            k -= 1
+        w = w.iloc[:k]
     dw = w.diff().dropna(how="all").tail(n)
     out = pd.DataFrame({"big": dw["big400"]})
     if "retail50" in dw:

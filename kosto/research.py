@@ -4,7 +4,7 @@
               out-of-sample on the DEVELOPMENT period only → pick the pool per horizon.
   2. 模型測試  on the chosen pool: Kostolany λ × market-exposure profile, plus K-only; baselines
               DATA (no Kostolany), PRIOR (no fitting), POOL_EW, 0050. Pick on development only.
-  3. 盲測      the last `holdout_months` are reported for the chosen model but never used to choose.
+  3. 歷史留出      the last `holdout_months` are reported for the chosen model but never used to choose.
   4. 消融      switch each Kostolany component off to measure its contribution.
   5. 今日推薦  refit on all matured data and rank the latest signal date.
 Weights are re-estimated every `retrain_months` using only labels that had matured by then
@@ -26,7 +26,7 @@ from .factors import REGISTRY
 from .config import HORIZON_KEYS, STAGE_CODES, STAGE_NAMES
 from .metrics import (block_bootstrap_excess, deflated_sharpe, perf, probabilistic_sharpe, selection_score,
                       tranche_stats, yearly_table)
-from .optimize import PoolView, fit_weights, ic_matrix, pool_view
+from .optimize import PoolView, fit_weights, ic_matrix, paired_ic_matrix, pool_view
 
 
 HKEY = {"short": 0, "mid": 1, "long": 2}
@@ -74,6 +74,7 @@ class Variant:
     overheat: bool | None = None      # 不追高閘門（RSI/乖離）：None=依設定檔
     sleeve: float | None = None       # 個股部位比例：None=依設定檔
     residual: str | None = None       # 未投入資金：cash | bench(0050)；None=依設定檔
+    overlay: bool = True              # v3.49.6 是否套用固定疊加（營收相對同業 15%）；只拿掉疊加、不動可選因子時用 False
     top_k: int | None = None          # v1.9 持股檔數：None=依設定檔（horizons.*.top_k 或 research.top_k）
 
     def label(self) -> str:
@@ -179,16 +180,52 @@ class Research:
     def ic(self, rule, size, h) -> np.ndarray:
         key = (rule, size, h)
         if key not in self._ics:
-            self._ics[key] = ic_matrix(self.view(rule, size), self.B.a["FWD"][HKEY[h]])
+            fn = paired_ic_matrix if self.B.meta.get("ic_def") == "paired" else ic_matrix
+            self._ics[key] = fn(self.view(rule, size), self.B.a["FWD"][HKEY[h]])
         return self._ics[key]
+
+    def ic_report(self, rule, size, h) -> np.ndarray:
+        """報表與研究用的 IC：每個因子只用因子與報酬都有值的股票，兩邊重新排名（配對等級相關）。B0 估權重用的是 ic()（舊定義，凍結），兩者不混用。"""
+        if self.B.meta.get("ic_def") == "paired":
+            return self.ic(rule, size, h)
+        key = (rule, size, h, "paired")
+        if key not in self._ics:
+            self._ics[key] = paired_ic_matrix(self.view(rule, size), self.B.a["FWD"][HKEY[h]])
+        return self._ics[key]
+
+    def fwd_at(self, h, cut: int) -> np.ndarray:
+        """截止日當天已經知道的標籤：還沒賣掉的（延賣）先當成不知道。只有 B1c 有逐檔的知道日（FWD_KNOWN）；B0 的標籤沒有延賣，回傳原陣列。"""
+        f = self.B.a["FWD"][HKEY[h]]
+        if "FWD_KNOWN" not in self.B.a:
+            return f
+        k = self.B.a["FWD_KNOWN"][HKEY[h]]
+        return np.where((k >= 0) & (k <= cut), f, np.nan)
+
+    def ic_at(self, rule, size, h, cut: int) -> np.ndarray:
+        """估權重用的 IC：只重算「含有截止日之後才知道的標籤」的那幾列（RC16 P0-02：不然 IC 快取會用到還沒發生的價格）。"""
+        ic = self.ic(rule, size, h)
+        if "FWD_KNOWN" not in self.B.a:
+            return ic
+        k = self.B.a["FWD_KNOWN"][HKEY[h]]
+        v = self.view(rule, size)
+        rows = [i for i in np.flatnonzero(self.B.sig_pos + self.H(h) + 1 <= cut) if (k[i, v.members[i]] > cut).any()]
+        if not rows:
+            return ic
+        out, f = ic.copy(), self.fwd_at(h, cut)
+        sub = PoolView([v.members[i] for i in rows], [v.Z[i] for i in rows], None if v.miss is None else [v.miss[i] for i in rows])
+        fn = paired_ic_matrix if self.B.meta.get("ic_def") == "paired" else ic_matrix
+        out[rows] = fn(sub, f[rows])
+        return out
 
     def H(self, h) -> int:
         return self.cfg["horizons"][h]["days"]
 
     def train_rows(self, upto_i: int, h: str) -> np.ndarray:
+        return np.where(self.B.sig_pos + self.H(h) + 1 <= self.cut(upto_i))[0]
+
+    def cut(self, upto_i: int) -> int:
         sp = self.B.sig_pos
-        cut = sp[upto_i] if upto_i < self.S else sp[-1] + 1
-        return np.where(sp + self.H(h) + 1 <= cut)[0]
+        return int(sp[upto_i] if upto_i < self.S else sp[-1] + 1)
 
     # ------------------------------------------------------------------ weights
     def schedule(self, rule, size, h, v: Variant):
@@ -196,23 +233,23 @@ class Research:
         hz = v.label_h or h
         key = (rule, size, h, hz, v.mode, round(v.lam, 4), tuple(sorted(self.cfg["horizons"][hz]["family_prior"].items())),
                r0["n0_shrink"], r0["max_factor_weight"], self._excl(v), v.k, v.tmin, v.kK, v.lamK, v.anchor, v.growth_blend,
-               v.hyp_blend, v.hypothesis, repr(sorted((r0.get("momentum_guard") or {}).items())),
+               v.hyp_blend, v.hypothesis, v.overlay, repr(sorted((r0.get("momentum_guard") or {}).items())),
                repr(sorted((r0.get("overlay") or {}).items())),      # v3.12：快取鍵加入固定疊加設定（同一次執行改疊加比例時不會拿到舊權重）
                repr(sorted((r0.get("momentum_split") or {}).items())))   # v3.15：產業調整後動能
         if key in self._sched:
             return self._sched[key]
         if len(self._sched) > 64:
             self._sched.clear()
-        view, ic = self.view(rule, size), self.ic(rule, size, hz)
+        view = self.view(rule, size)
         r = self.cfg["research"]
         W = [None] * self.S
         hist = []
         pts = self.retrain + [self.S]
         for a, b in zip(pts[:-1], pts[1:]):
-            rows = self.train_rows(a, hz)
-            fit = self._overlay(fit_weights(ic, rows, self.B.meta, hz, self.cfg["horizons"][hz]["family_prior"], v.lam, v.mode,
+            rows, cut = self.train_rows(a, hz), self.cut(a)
+            fit = self._overlay(fit_weights(self.ic_at(rule, size, hz, cut), rows, self.B.meta, hz, self.cfg["horizons"][hz]["family_prior"], v.lam, v.mode,
                                             r["n0_shrink"], r["max_factor_weight"], r["signal_step"], self.H(hz), view,
-                                            self.B.a["FWD"][HKEY[hz]], exclude=self._excl(v), **self._sp(v)), v)
+                                            self.fwd_at(hz, cut), exclude=self._excl(v), **self._sp(v)), v)
             for i in range(a, b):
                 W[i] = self._guard(fit.weights, i)
             hist.append({"from": str(self.B.sig_dates[a].date()), "n_train": fit.n_rows, "alpha": round(fit.alpha, 3),
@@ -256,15 +293,16 @@ class Research:
         r = self.cfg["research"]
         hz = v.label_h or h
         rows = self.train_rows(self.S, hz)
-        return self._overlay(fit_weights(self.ic(rule, size, hz), rows, self.B.meta, hz, self.cfg["horizons"][hz]["family_prior"],
+        cut = self.cut(self.S)
+        return self._overlay(fit_weights(self.ic_at(rule, size, hz, cut), rows, self.B.meta, hz, self.cfg["horizons"][hz]["family_prior"],
                                          v.lam, v.mode, r["n0_shrink"], r["max_factor_weight"], r["signal_step"], self.H(hz),
-                                         self.view(rule, size), self.B.a["FWD"][HKEY[hz]], exclude=self._excl(v), **self._sp(v)), v)
+                                         self.view(rule, size), self.fwd_at(hz, cut), exclude=self._excl(v), **self._sp(v)), v)
 
     def _overlay(self, fit, v: Variant):
         """v1.9 固定權重疊加（research.overlay，預先宣告研究通過者）：
         新權重 = (1 − Σs) × 原權重(|w| 總和歸一) + Σ s_f × 方向_f；消融時被排除的因子不疊加。"""
         ov = {f: float(s_) for f, s_ in (self.cfg["research"].get("overlay") or {}).items()
-              if f in self.B.factors and f not in v.exclude and s_}
+              if f in self.B.factors and f not in v.exclude and s_ and v.overlay}
         if fit.weights is None:
             return fit
         if not ov:
@@ -575,9 +613,14 @@ class Research:
                 why.append("流動性不足")
             if why:
                 blocked.append({"ticker": B.tickers[j], "name": B.meta["names"][j], "why": "、".join(why)})
+        shown = sorted([describe(j) for j in picks], key=lambda d: -d["score"])
+        if spec.weighting == "rank":                    # v3.49.7：把當時的資金比重一起存下來（名次權重 1.5→0.5），封存與決策檔才能逐檔核對
+            from .replay import linear_weights
+            for d, w_ in zip(shown, linear_weights(len(shown))):
+                d["w"] = w_
         return {"date": str(B.sig_dates[i].date()), "market_stage": stage,
                 "exposure": float(spec.exposure.get(stage, 1.0)), "pool": f"{rule}{size}", "variant": v.name,
-                "picks": sorted([describe(j) for j in picks], key=lambda d: -d["score"]),
+                "picks": shown,
                 "alternates": [describe(j) for j in order if j not in picks][:10],
                 "blocked": blocked[:10],
                 "weights": {f: float(w) for f, w in zip(B.factors, fit.weights) if abs(w) > 1e-6},
@@ -675,7 +718,7 @@ class Research:
         return sorted(rows, key=lambda x: (order[x["status"]], x["rank"] if np.isfinite(x["rank"]) else 1e9))
 
     def monitor(self, vt: pd.DataFrame, chosen: str) -> list[dict]:
-        """模型監控：有沒有其他候選模型在「開發期」與「盲測期」同時明顯勝過目前模型（→ 值得在下一版研究檢討）。"""
+        """模型監控：有沒有其他候選模型在「開發期」與「歷史留出期」同時明顯勝過目前模型（→ 值得在下一版研究檢討）。"""
         if vt is None or not len(vt) or "variant" not in vt:
             return []
         me = vt[vt["variant"] == chosen]
@@ -746,9 +789,12 @@ class Research:
 
     # ------------------------------------------------------------------ factor table
     def factor_table(self, h, rule, size, weights) -> pd.DataFrame:
-        ic = self.ic(rule, size, h)
+        """每個因子各時期的 IC。回傳前依（族、權重）排序，列號保留「資料包的因子順序」；要把別的陣列貼上來，請照因子名字對（vreport.by_factor）。
+        v3.50.0：IC 用配對等級相關；開發期的列要「標籤在留出期開始前就到期」，否則最後幾列會含到留出期的報酬。"""
+        ic = self.ic_report(rule, size, h)
         B = self.B
         dev = np.arange(self.first_oos if self.first_oos < self.S else 0, self.holdout)
+        dev = dev[np.isin(dev, self.train_rows(self.holdout, h))]
         allr = self.train_rows(self.S, h)
         hol = np.arange(self.holdout, self.S)
         hol = hol[np.isin(hol, allr)]
@@ -815,7 +861,7 @@ class Research:
             out["horizons"][h] = self.horizon_block(h, rule, size, v, pt, vt)
             out["horizons"][h]["pool_note"] = pool_note
             ev = out["horizons"][h]["eval"]
-            progress(f"{h} 完成：開發期CAGR {ev.get('dev_cagr', np.nan):.1%}，盲測CAGR {ev.get('hold_cagr', np.nan):.1%} "
+            progress(f"{h} 完成：開發期CAGR {ev.get('dev_cagr', np.nan):.1%}，歷史留出CAGR {ev.get('hold_cagr', np.nan):.1%} "
                      f"({time.time()-t0:.0f}s)")
         out["market"] = self.market_frame()
         out["world"] = linkage.summary(self.B)
@@ -956,7 +1002,7 @@ class Research:
         pp = robust.get("p_positive", np.nan)
         gate("自助法 超額>0 機率 ≥ 90%", pp, 0.9, pp >= 0.9)
         he = ev.get("hold_excess_cagr", np.nan)
-        gate("盲測期超額 > 0", he, 0.0, he > 0)
+        gate("歷史留出期超額 > 0", he, 0.0, he > 0)
         if pre:
             gate(f"未用期間 {pre['start'][:4]}-{pre['end'][:4]} 超額 > 0", pre.get("excess_cagr"), 0.0, pre.get("excess_cagr", -1) > 0)
         gates = pd.DataFrame(g)

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import pandas as pd
 
+from . import sessions as SS
+
 TZ = "Asia/Taipei"
 RUNNING = ("queued", "in_progress", "waiting", "requested", "pending")
 EVENT = {"schedule": "排程", "push": "上傳程式", "workflow_dispatch": "手動／自動續跑"}
@@ -38,20 +40,16 @@ def pick_run(history: list | None) -> dict | None:
 
 
 def expected_data_day(now: pd.Timestamp, cutoff: int = EXPECT) -> pd.Timestamp:
-    """現在這個時間點，每日研究「應該」已經涵蓋到哪一個交易日：18:00 後＝今天（v3.28：15:13 起每 30 分鐘檢查），之前＝前一個平日。"""
+    """現在這個時間點，每日研究「應該」已經涵蓋到哪一個交易日：18:00 後＝今天（v3.28：15:13 起每 30 分鐘檢查），之前＝前一個交易日。
+    v3.50.0：國定假日與臨時休市也要跳過。以前只跳過週末，連假後第一個交易日開盤前會誤判「資料過期」。"""
     d = pd.Timestamp(now.date())
     if now.hour * 60 + now.minute < cutoff:
         d -= pd.Timedelta(days=1)
-    while d.weekday() >= 5:
-        d -= pd.Timedelta(days=1)
-    return d
+    return SS.last_open(d)
 
 
-def _prev_weekday(d: pd.Timestamp) -> pd.Timestamp:
-    d = d - pd.Timedelta(days=1)
-    while d.weekday() >= 5:
-        d -= pd.Timedelta(days=1)
-    return d
+def _prev_open(d: pd.Timestamp) -> pd.Timestamp:
+    return SS.last_open(d - pd.Timedelta(days=1))
 
 
 def _tpe(x) -> pd.Timestamp | None:
@@ -113,7 +111,7 @@ def status(now: pd.Timestamp, last: pd.Timestamp, run: dict | None, history: lis
         run = None
     url = (run or {}).get("url", "")
     exp = expected_data_day(now)
-    behind = len(pd.bdate_range(last + pd.Timedelta(days=1), exp)) if last < exp else 0
+    behind = SS.opens_between(last, exp)
     lag = f"｜研究資料只到 {last:%m/%d}（應到 {exp:%m/%d}）" if behind else ""
     nf = fail_streak(history)
     fails = f"｜之前連續 {nf} 次更新失敗" if nf else ""
@@ -127,12 +125,12 @@ def status(now: pd.Timestamp, last: pd.Timestamp, run: dict | None, history: lis
         return "red", f"最近一次更新失敗（點此看原因）{lag}{fails if nf > 1 else ''}", url
     hm = now.hour * 60 + now.minute
     if last >= exp:
-        if now.weekday() < 5 and 13 * 60 + 30 <= hm < EXPECT and last < pd.Timestamp(now.date()):
+        if SS.is_open(now) and 13 * 60 + 30 <= hm < EXPECT and last < pd.Timestamp(now.date()):
             return "green", "已是最新｜今日收盤後 15:13 起更新（每 30 分鐘檢查）", url
         return "green", "已是最新", url
     t = _tpe((run or {}).get("created"))
     due = (exp + pd.Timedelta(minutes=FIRST)).tz_localize(TZ)              # 15:13 第一次檢查之後
-    late_today = (pd.Timestamp(now.date()) == exp and EXPECT <= hm and last >= _prev_weekday(exp))
+    late_today = (pd.Timestamp(now.date()) == exp and EXPECT <= hm and last >= _prev_open(exp))
     if late_today and not (run and t is not None and t >= due and run.get("conclusion") == "success"):
         cancelled = bool(run and t is not None and t >= due and run.get("conclusion") == "cancelled")
         seen = f"（最近一次真正執行：{t:%m/%d %H:%M}）" if t is not None else ""
@@ -146,8 +144,8 @@ def status(now: pd.Timestamp, last: pd.Timestamp, run: dict | None, history: lis
         return "amber", f"{exp:%m/%d} 的更新被取消，30 分鐘後會再試", url
     if run is not None:
         return "red", f"{exp:%m/%d} 的自動更新沒有啟動（GitHub 排程延遲），可按「立即更新」", url
-    if len(pd.bdate_range(last + pd.Timedelta(days=1), exp)) <= 1:
-        return "amber", f"資料到 {last:%m/%d}（中間若為假日屬正常）", url
+    if behind <= 1:
+        return "amber", f"資料到 {last:%m/%d}（中間若為臨時休市屬正常）", url
     return "red", f"資料落後：應更新到 {exp:%m/%d}", url
 
 
@@ -155,7 +153,7 @@ def should_dispatch(now: pd.Timestamp, last, history: list | None, margin_late: 
     """v3.28 App 自動補跑：交易日 15:40～01:30，資料該更新卻沒有更新、沒有任何執行中的更新、最近 40 分鐘也沒有人啟動過 → 請 GitHub 開始。"""
     hm = now.hour * 60 + now.minute
     day = pd.Timestamp(now.date()) if hm >= 90 else pd.Timestamp(now.date()) - pd.Timedelta(days=1)
-    if day.weekday() >= 5 or not (hm >= 15 * 60 + 40 or hm < 90):
+    if not SS.is_open(day) or not (hm >= 15 * 60 + 40 or hm < 90):
         return False, "不在自動補跑時段"
     h = list(history or [])
     if any(r.get("status") in RUNNING for r in h):

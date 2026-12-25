@@ -5,7 +5,7 @@ import os,json,io,html,math,time
 import streamlit as st
 import pandas as pd
 from . import daily_data as data, daily_model as model, daybook, decision, __version__
-from .sessions import clock
+from .sessions import clock,trading
 from .daily_data import LABELS,DEFAULT
 
 SS=st.session_state
@@ -15,6 +15,22 @@ ROUTES={"home":0,"daily":0,"picks":1,"score":1,"screens":1,"stock":1,"rebound":1
         "live":2,"flash":2,"sync":2,"insight":2,"market":2,"world":2,"chain":2,"alloc":3,
         "validate":4,"health":4,"lab":4,"guide":4}
 def esc(v):return html.escape(str(v),quote=True)
+SHOW={"產業及跨市":"同業動能"}                              # v3.50.0 只改顯示：這一族實際只有同產業 20 日平均報酬。內部鍵不動，前瞻紀錄與手機版的識別碼才接得上
+def zh(v):
+    v=str(v)
+    for a,b in SHOW.items():v=v.replace(a,b)
+    return v
+def stale(s,now=None):
+    """這份名單是不是過期。台股 18:00 前還不要求今天的資料（每日研究 15:13 起才開始）；美股容許晚一個交易日（每日研究在台北下午才跑）。"""
+    from datetime import date,timedelta
+    m=s["scope"].split("_")[0];c=clock(m,now);e=c["asof"]
+    if not e:return False
+    if m!="TW" or c["phase"]=="盤後" and c["time"].hour<18:
+        d=date.fromisoformat(e)-timedelta(days=1)
+        while not trading(m,d,strict=False):d-=timedelta(days=1)
+        e=str(d)
+    return str(s["asof"])<e
+def off():return bool(SS.get("_desk_stale"))
 def num(n,k=1):return "—" if n is None or not math.isfinite(n) else f"{n:,.{k}f}"
 def pct(n):return "—" if n is None or not math.isfinite(n) else f"{n:+.2%}"
 def chip(t,c=""):return f'<span class="chip {c}">{esc(t)}</span>'
@@ -38,8 +54,8 @@ def spark(p):
             f'<line x1="0" x2="100" y1="{base:.2f}" y2="{base:.2f}" stroke="var(--muted)" stroke-dasharray="2 2" stroke-width=".6" vector-effect="non-scaling-stroke"/>'
             f'<polyline points="{" ".join(pts)}" fill="none" stroke="{color}" stroke-width="1.8" vector-effect="non-scaling-stroke"/></svg>')
 
-UP,DOWN="#f0464b","#16a35f"
-WIND={"強風":"#d9363e","亂流":"#e9a23b","陣風":"#4e9cf5","無風":"#64748b"}
+UP,DOWN="#d3262f","#12804a"
+WIND={"強風":"#2743d3","亂流":"#8a6400","陣風":"#1b31a6","無風":"#5f636c"}
 def updown(x):return "var(--muted)" if x is None or not math.isfinite(x) or x==0 else UP if x>0 else DOWN
 
 def css(standalone=True):
@@ -60,8 +76,8 @@ def css(standalone=True):
     .note{border-radius:10px;padding:9px 14px;font-size:13.5px;background:var(--ybg);color:var(--ytx);border:1px solid var(--yline)}
     .chip{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;color:var(--gtx);background:var(--gbg);border:1px solid var(--gline);white-space:nowrap}
     .chip.warm{color:var(--ytx);background:var(--ybg);border-color:var(--yline)}.chip.gray{color:var(--tagtx);background:var(--tagbg);border-color:var(--tagline)}
-    .chip.up{color:#f0464b;background:color-mix(in srgb,#f0464b 12%,transparent);border-color:color-mix(in srgb,#f0464b 45%,transparent)}
-    .chip.dn{color:#16a35f;background:color-mix(in srgb,#16a35f 12%,transparent);border-color:color-mix(in srgb,#16a35f 45%,transparent)}
+    .chip.up{color:var(--up);background:color-mix(in srgb,var(--up) 12%,transparent);border-color:color-mix(in srgb,var(--up) 45%,transparent)}
+    .chip.dn{color:var(--dn);background:color-mix(in srgb,var(--dn) 12%,transparent);border-color:color-mix(in srgb,var(--dn) 45%,transparent)}
     .chip.solid{color:#fff;border:0}
     .kv{padding:7px 0;font-size:13.5px;border-bottom:1px dashed var(--line)}.kv:last-child{border:none}
     .kv b{text-align:right;font-variant-numeric:tabular-nums;font-weight:600;color:var(--strong)}
@@ -74,7 +90,7 @@ def css(standalone=True):
     .tile .name{font-size:15.5px;font-weight:700;color:var(--strong)}.tile .code{color:var(--accent);font-weight:600;font-variant-numeric:tabular-nums;margin-left:6px}
     .tile .px{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1;margin-top:4px}
     .tile .chg{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
-    .tile .point{font-size:24px;font-weight:800;color:var(--accent);text-align:right;line-height:1.05}.tile .point small{display:block;font-size:11.5px;color:var(--muted);font-weight:500}
+    .tile .point{font-size:24px;font-weight:800;color:var(--accent);text-align:right;line-height:1.05}.tile .point small{display:block;font-size:12px;color:var(--muted);font-weight:500}
     .tile .tags{display:flex;flex-wrap:wrap;gap:5px;margin:7px 0 3px}
     .tile .why{font-size:12.5px;color:var(--text);margin-top:6px}
     .dgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 10px;margin-top:7px;font-size:12px;color:var(--muted)}
@@ -87,7 +103,19 @@ def css(standalone=True):
     .bar{position:relative;background:var(--track);border-radius:5px;height:11px}
     .bar>span{position:absolute;height:11px;border-radius:3px}
     .bar:after{content:"";position:absolute;top:-3px;left:50%;width:1px;background:var(--muted);height:17px}
-    @media(max-width:640px){.kpis>div{padding:8px}.kpis b{font-size:17px}.tile .px{font-size:22px}.dgrid{font-size:11.5px}.hero{padding:12px}}
+    @media(max-width:640px){.kpis>div{padding:8px}.kpis b{font-size:17px}.tile .px{font-size:22px}.dgrid{font-size:12px}.hero{padding:12px}}
+    /* v3.50.0 和其他頁同一套版式：粗線分段、沒有圓角卡片、數字用 Archivo、說明用楷體 */
+    .mast{background:none;border:0;border-top:5px solid var(--ink);border-radius:0;padding:12px 0 6px;margin:6px 0 0}.mast .brand{letter-spacing:0;font-size:19px;font-weight:900;color:var(--ink)}.mast small{font-family:var(--kai);font-size:15px;text-align:right}
+    .sect{border-top:1px solid var(--ink);margin:30px 0 8px;padding-top:12px;justify-content:space-between;align-items:baseline;flex-wrap:wrap}.sect span{border-left:0;padding-left:0;font-size:25px;font-weight:900;color:var(--ink);letter-spacing:-.01em}.sect small{font-family:var(--kai);font-size:15.5px}
+    .hero{background:none;border:0;border-radius:0;padding:14px 0 6px}.hero .sub{font-family:var(--kai);font-size:16px}.hero h2{font-size:clamp(30px,4vw,54px);font-weight:900;color:var(--ink);letter-spacing:-.02em;line-height:1.14;padding:4px 0 8px!important}.hero p{font-family:var(--kai);font-size:18px;line-height:1.6;max-width:44em}
+    .box{background:none;border:0;border-top:1px solid var(--ink);border-bottom:1px solid var(--ink);border-radius:0;box-shadow:none;padding:0}.kv{border-bottom:1px solid var(--line2);padding:9px 0;font-size:14.5px}.kv span{font-size:14px}.kv b{color:var(--ink)}
+    .note{border:0;border-radius:0;background:var(--ybg);font-size:14.5px;padding:10px 14px}.chip{border-radius:0;font-weight:700}
+    .kpis{gap:0 28px;margin:22px 0 6px}.kpis>div{background:none;border:0;border-top:3px solid var(--ink);border-radius:0;padding:10px 0 4px}.kpis small{font-family:var(--kai);font-size:15px}.kpis b{font:900 clamp(26px,3.4vw,46px)/1.05 'Archivo',var(--sans);letter-spacing:-.03em;color:var(--ink);margin-top:4px}
+    .tile,.tile.pick{background:none;border:0;border-top:3px solid var(--ink);border-radius:0;box-shadow:none;padding:14px 0 8px}.tile .name{font-size:22px;font-weight:900;color:var(--ink)}.tile .code{color:var(--muted);font-weight:600;font-size:14px}.tile .px{font:900 34px/1.05 'Archivo',var(--sans);letter-spacing:-.03em;margin-top:8px}.tile .point{font:900 46px/.9 'Archivo',var(--sans);letter-spacing:-.04em;color:var(--ink)}.tile .point{flex:none}.tile .point small{font:400 14px/1.4 var(--kai);font-size:14px!important;letter-spacing:0;margin-top:6px;white-space:nowrap}
+    .tile .why{font-size:14px;line-height:1.6;border-top:1px solid var(--line2);margin-top:10px;padding-top:9px}.dgrid{gap:8px 14px;border-top:1px solid var(--line2);margin-top:10px;padding-top:10px;font-size:12.5px}.dgrid b{font:700 17px/1.3 'Archivo',var(--sans);color:var(--ink)}.levels{border-top:1px solid var(--line2);margin-top:10px;padding-top:9px;font-size:13px}
+    .wstrip{background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 0 14px;gap:10px 16px}.wstrip i{width:13px;height:20px;border-radius:0;margin-right:2px}.wstrip .dim{font-family:var(--kai);font-size:15px}
+    .bar{border-radius:0;height:14px;background:none;border-bottom:1px solid var(--line2)}.bar>span{border-radius:0;height:14px}.bar:after{background:var(--ink);top:-2px;height:18px}
+    @media(max-width:640px){.sect small,.mast small{text-align:left}.mast{display:block}.mast small{display:block;margin-top:3px}.kpis{gap:0 16px}.kpis b{font-size:25px}.tile .px{font-size:30px}.tile .point{font-size:40px}.hero p{font-size:17px}}
     </style>""")
 
 def kpi(items):
@@ -287,7 +315,7 @@ def accountbox(m,demo):
     return ac
 
 def wind_chip(w,prefix=""):
-    return f'<span class="chip solid" style="background:{WIND.get(w,"#64748b")}">{esc(prefix+w)}</span>' if w else ""
+    return f'<span class="chip solid" style="background:{WIND.get(w,"#5f636c")}">{esc(prefix+w)}</span>' if w else ""
 
 def detail_bits(r):
     """3.48 個股現行細節（details-v1，只顯示、不進分數）：標籤、三格數字、價位線。"""
@@ -317,7 +345,8 @@ def tile(r,action=True):
     lv=(f'<div class="levels"><span>追價上限 <b>{num(r.get("next_open_limit") or r.get("ceiling"),2)}</b></span>'
         f'<span>月線 <b>{num(d.get("ma20"),2)}</b></span><span>60日線 <b>{num(r.get("ma60"),2)}</b></span>'
         f'<span>停損參考 <b>{num(d.get("stop20"),2)}</b>／<b>{num(d.get("stop7"),2)}</b></span></div>') if r.get("price") else ""
-    tip=r["limits"][0] if r["limits"] else "主要理由 "+r["driver"]+"　·　最強反證 "+r["contra"]
+    if off() and lv:lv='<div class="levels"><span>追價上限、停損參考：資料過期，暫停</span></div>'                     # v3.50.0 RC16 T12
+    tip=r["limits"][0] if r["limits"] else "主要理由 "+zh(r["driver"])+"　·　最強反證 "+zh(r["contra"])
     live=f'　{"成交" if q.get("fresh") else "參考"} {num(q["price"],2)}' if q.get("price") else ""
     rich(f'''<div class="tile {'pick' if pick else ''}"><div class="top"><div><span class="name">{esc(r["name"])}</span><span class="code">{esc(r["ticker"])}</span>
     <div class="sub">{esc(r["sector"])}　{chip(r["state"],"warm" if r["limits"] else "")}</div>
@@ -332,7 +361,7 @@ def detail(r):
     tile(r,False)
     q=r["quote"]
     if r["limits"]:info(" · ".join(r["limits"]))
-    else:info("主要反證　"+r["contra"]+"　／　"+r["reason"])
+    else:info("主要反證　"+zh(r["contra"])+"　／　"+r["reason"])
     title("為什麼得到這個分數","中性分 50")
     parts=""
     for k,d in sorted(r["contributions"].items(),key=lambda v:-(v[1] or 0)):
@@ -340,7 +369,7 @@ def detail(r):
         left=50 if (d or 0)>=0 else 50-width
         color=UP if left==50 else DOWN
         val="缺項" if d is None else f"{d:+.2f}"
-        parts+=f'<div class="bars"><span>{esc(k)}</span><div class="bar"><span style="background:{color};left:{left}%;width:{width}%"></span></div><b style="text-align:right">{val}</b></div>'
+        parts+=f'<div class="bars"><span>{esc(zh(k))}</span><div class="bar"><span style="background:{color};left:{left}%;width:{width}%"></span></div><b style="text-align:right">{val}</b></div>'
     markup(parts)
     st.caption("缺值以中性計入且降低涵蓋率。研究分只描述相對位置，無法當成上漲機率。")
     d=r.get("detail") or {}
@@ -351,13 +380,13 @@ def detail(r):
                +line("多空力道（5 日線對 40 日線）",f'{d["power"]:+.2f}%')+line("RSI(14)",f'{d["rsi"]:.1f}')
                +line("60 日位置",f'{d["pos60"]:.0%}')+line("量比（對前 5 日）","—" if d["volr"] is None else f'{d["volr"]:.2f}')
                +line("距 20 日高點",f'{d["hi20"]:+.2%}')+line("連續紅 K",f'{d["redk"]} 天')+line("線型","、".join(d["tags"]) or "無")
-               +line("停損參考：跌破月線／−7%",f'{num(d["stop20"],2)}／{num(d["stop7"],2)}')+'</div>')
-        st.caption("停損參考只是價位線，不是模型規則；研究名單的驗效固定在第 H 個交易日收盤出場。")
+               +("" if off() else line("停損參考：跌破月線／−7%",f'{num(d["stop20"],2)}／{num(d["stop7"],2)}'))+'</div>')
+        st.caption("資料過期，價位與估算股數暫停；下面只留當時的數字。" if off() else "停損參考只是價位線，不是模型規則；研究名單的驗效固定在第 H 個交易日收盤出場。")
     markup('<div class="box">'+line("有效涵蓋",f'{r["coverage"]:.0%}')+line("20 日成交額均值",num(r["adv"],0))
            +line("20 日線乖離",pct(r["bias"]))+line("60 日線",num(r["ma60"],2))
-           +line("追價觀察上限",num(r["next_open_limit"],2))+line("時點提示",q["reason"])
+           +("" if off() else line("追價觀察上限",num(r["next_open_limit"],2)))+line("時點提示",q["reason"])
            +line("行情來源",q.get("source","未取得"))+line("行情時間",q.get("stamp","—"))
-           +line("估算股數／模擬候選股數",f'{r["trial_qty"]:,} ／ {r["target_qty"]:,}')+'</div>')
+           +("" if off() else line("估算股數／模擬候選股數",f'{r["trial_qty"]:,} ／ {r["target_qty"]:,}'))+'</div>')
     st.caption("若跳空超過上限、出現停牌或產業曝險超標，需重新檢視。價格不是自動委託。")
 
 def table(rows):
@@ -367,15 +396,16 @@ def table(rows):
         "個股風度":dd(r,"wind"),"均線":dd(r,"align"),"多空力道":None if dd(r,"power") is None else round(dd(r,"power"),1),
         "RSI":None if dd(r,"rsi") is None else round(dd(r,"rsi")),"量比":None if dd(r,"volr") is None else round(dd(r,"volr"),2),
         "線型":"、".join(dd(r,"tags") or []),"行情":r["quote"].get("price"),
-        "報價狀態":r["quote"]["reason"],"正向":r["driver"],"反證":r["contra"],"有效資料":f'{r["coverage"]:.0%}'} for r in rows])
+        "報價狀態":r["quote"]["reason"],"正向":zh(r["driver"]),"反證":zh(r["contra"]),"有效資料":f'{r["coverage"]:.0%}'} for r in rows])
 
 def wind_strip(s):
     w=s.get("wind")
     if not w:return
-    seq=''.join(f'<i title="{esc(dd)} {esc(x)}" style="background:{WIND.get(x,"#334155")}"></i>' for dd,x in w["seq"])
+    seq=''.join(f'<i title="{esc(dd)} {esc(x)}" style="background:{WIND.get(x,"#c9ccd3")}"></i>' for dd,x in w["seq"])
     play={"強風":"強勢股可依規則找進場點，第 3 根以上紅 K 不追。","陣風":"線下但動能轉強，只做最強的。",
           "亂流":"線上但動能轉弱，短線有賺先落袋。","無風":"線下且動能轉弱，新單先不進場。"}.get(w["wind"],"")
-    markup(f'''<div class="wstrip"><b style="color:#e9a23b">🪁 母池風度</b>{wind_chip(w["wind"])}
+    if off():play="這是當時的風度，今天不適用。"
+    markup(f'''<div class="wstrip"><b style="color:var(--ink)">策略・母池風度</b>{wind_chip(w["wind"])}
     <span class="chip warm">{esc(w["cycle"])}</span><span>{seq}</span><span class="dim">{esc(play)}　{esc(w["basis"])}，近 15 日</span></div>''')
 
 def home(s,d):
@@ -387,12 +417,15 @@ def home(s,d):
     heading=(f'優先研究 {len(watch)} 檔' if watch else "本次沒有新增候選")+("　·　可模擬" if d["paper"] else "　·　暫不配置")
     skip=(f'第 1 名 {lead["ticker"]} 暫緩，{lead["reason"]}。' if lead["rank"] and lead["ticker"] not in watch else "")
     sub=skip+(caution or ("先核對開盤價格、帳戶與交易成本。" if d["paper"] else "選股證據尚不足，保留研究名單。"))
+    if off():                                                 # v3.50.0 過期：先說資料日期，不寫「優先研究」也不給價位
+        a=f'{s["asof"][5:7]}/{s["asof"][8:10]}'
+        heading,sub=f"{a} 的紀錄，今日暫停",f'這一份應該要有 {(clock(s["scope"].split("_")[0])["asof"] or "")[5:].replace("-","/")} 的收盤。過期的資料只能回顧，不排名、不給價位。'+("這是示範資料。" if s["demo"] else "")
     hero(label,heading,sub)
     wind_strip(s)
     if not s["demo"] and d["problems"]:
         st.warning("目前只提供研究與查核。請在「市場」確認資料日期與報價，再檢查組合風險。")
     if watch:
-        title("優先研究","點開檢查反證與估價")
+        title(f"{a} 當時的優先研究" if off() else "優先研究","只供回顧" if off() else "點開檢查反證與估價")
         cols=st.columns(max(2,len(watch)))
         for col,t in zip(cols,watch):
             with col:tile(next(r for r in d["rows"] if r["ticker"]==t))
@@ -414,7 +447,7 @@ def home(s,d):
             title("高分仍要等待","先查排除原因")
             markup('<div class="box">'+''.join(line(f'#{r["rank"] or "—"}  {r["name"]}',r["reason"]) for r in others)+'</div>')
     title("本次檢查")
-    markup('<div class="box">'+line("下次開盤檢查",d["open_at"] or "待更新日曆")
+    markup('<div class="box">'+line("下次開盤檢查","更新後再算" if off() else d["open_at"] or "待更新日曆")
            +line("資料狀態","／".join(d["problems"]) or "收盤資料可用")
            +line("歷史保留期","通過研究標準" if s["history"]["passed"] else "證據不足或未通過")
            +line("前瞻結算",d["forward"]["review"])+line("帳戶限制",d["alerts"][0] if d["alerts"] else "按輸入試算，未填視為全現金")+"</div>")
@@ -440,7 +473,7 @@ def finder(s,d):
             with col:tile(opts[t])
         if len(pair)==2:
             a,b=[opts[t] for t in pair]
-            markup('<div class="box">'+line("因子貢獻",pair[0]+" ／ "+pair[1])+''.join(line(k,num(v,2)+" ／ "+num(b["contributions"][k],2)) for k,v in a["contributions"].items())+line("反證",a["contra"]+" ／ "+b["contra"])+'</div>')
+            markup('<div class="box">'+line("因子貢獻",pair[0]+" ／ "+pair[1])+''.join(line(zh(k),num(v,2)+" ／ "+num(b["contributions"][k],2)) for k,v in a["contributions"].items())+line("反證",zh(a["contra"])+" ／ "+zh(b["contra"]))+'</div>')
     title("研究分與狀態",f"共 {len(rows)} 檔")
     if not pair:
         for r in rows[:2]:tile(r)
@@ -495,6 +528,7 @@ def portfolio(s,d,ac):
     title("資金情境試算","不送出委託")
     st.caption(f'來回交易成本假設 {s["bp"]:g} 基點，另限制單檔名目金額不超過近 20 日均成交額 0.1%。限價與股數須另核對交易單位及券商最低費用。')
     rows=[r for r in d["rows"] if r["ticker"] in s["leaders"] or r["held"]]
+    if off():info("資料過期，資金試算暫停；更新後再算。");return
     if not rows:info("沒有達標的標的，保留目前持倉與現金。")
     for r in rows:
         markup('<div class="box">'+line(r["ticker"]+" "+r["name"],r["state"])+line("原因",r["reason"])+line("試算參考價",num(r["estimate_price"],2))+
@@ -528,7 +562,7 @@ def validation(s,d):
         st.write("前段選研究門檻，後段只檢查。收盤後在下一交易日開盤近似進場，持有至第 "+str(s["h"])+" 個交易日收盤。最多三檔等權，跳空受限保留現金。基準為同日可評分名單等權、未扣成本。")
         st.caption("保守估計為均值減 2.6 倍標準誤，僅作篩選。重播未校正母池存活偏差或所有公司行動，最大回撤僅按非重疊批次端點估算，未含期間內最大損失。")
     title("分數怎麼算",s["model"])
-    for k,w in s["weights"].items():st.progress(int(w),text=f"{k}　{w:g}%")
+    for k,w in s["weights"].items():st.progress(int(w),text=f"{zh(k)}　{w:g}%")
     st.caption("按市場、持有期與同類母池計算相對分數。分數不代表勝率。新權重、門檻都須獨立複核，系統不自動換版。")
     st.caption("策略 "+s["key"]+"　快照 "+s["snapshot_id"])
 
@@ -537,7 +571,7 @@ def main(embedded=False):
     if not embedded:
         st.set_page_config(page_title="KOSTO · 每日決策",layout="wide",initial_sidebar_state="collapsed",page_icon="◈")
     css(standalone=not embedded)
-    markup('<div class="mast"><span class="brand">KOSTO<i>每日決策 · 手機同步版</i></span><small>v'+__version__+'　研究與模擬　·　計分與手機版相同</small></div>')
+    markup('<div class="mast"><span class="brand">每日決策（手機同步）</span><small>規則 daily-345：和手機離線版同一套計分，和正式模型 B0 是兩套規則　v'+__version__+'</small></div>')
     page,scope,h=menu(embedded)
     kind,v=source_box(scope)
     try:s=select_book(scope,h,kind,v)
@@ -558,6 +592,7 @@ def main(embedded=False):
                 st.dataframe([{"代碼":z["ticker"],"研究分":z["score"],"當時收盤":z["price"]} for z in prev["rows"]],hide_index=True)
     m=scope.split("_")[0]
     ctx=clock(m)
+    SS["_desk_stale"]=stale(s)
     markup('<div class="flexrow">'+chip("教學模擬" if s["demo"] else s["model"]+"版","warm" if s["demo"] else "")+
            f'<span class="sub">{esc(s["asof"])} 收盤　·　{esc(ctx["phase"])}　·　{esc(s["group"])}</span></div>')
     if page=="組合":ac=accountbox(m,s["demo"])

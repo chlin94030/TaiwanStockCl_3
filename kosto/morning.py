@@ -17,6 +17,8 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 
+from . import sessions as SS
+
 TZ = "Asia/Taipei"
 YAHOO = os.getenv("KOSTO_YAHOO_HOST") or "https://query1.finance.yahoo.com/v8/finance/chart/"   # 環境變數只供測試
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"}
@@ -193,9 +195,11 @@ def heavy_context(B) -> dict:
         c = pd.Series(B.a["Q_C"][:, j].astype(float), index=qd).dropna()
         if len(c) < 2:
             continue
+        from .ta import adjust_factor
+        ac = pd.Series(np.asarray(B.a["Q_C"][:, j], float) * (adjust_factor(B.a["Q_C"][:, j], B.a["Q_RF"][:, j]) if "Q_RF" in B.a else 1.0), index=qd).dropna()      # v3.50.0 跨日漲跌用還原價
         fi = pd.Series(B.a["Q_FI"][:, j].astype(float), index=qd).fillna(0) if "Q_FI" in B.a else pd.Series(dtype=float)
-        out[t] = {"name": nm, "date": c.index[-1], "close": float(c.iloc[-1]), "chg": float(c.iloc[-1] / c.iloc[-2] - 1),
-                  "r20": float(c.iloc[-1] / c.iloc[-21] - 1) if len(c) > 21 else np.nan,
+        out[t] = {"name": nm, "date": c.index[-1], "close": float(c.iloc[-1]), "chg": float(ac.iloc[-1] / ac.iloc[-2] - 1),
+                  "r20": float(ac.iloc[-1] / ac.iloc[-21] - 1) if len(ac) > 21 else np.nan,
                   "fi1": float(fi.iloc[-1]) if len(fi) else np.nan, "fi5": float(fi.tail(5).sum()) if len(fi) else np.nan}
     return out
 
@@ -267,8 +271,7 @@ def since_tw_close(sym: str, now: pd.Timestamp) -> dict | None:
     d = now.normalize()
     if now.hour * 60 + now.minute < 13 * 60 + 30:                    # 台股收盤前 → 用前一個台股交易日的收盤
         d -= pd.Timedelta(days=1)
-    while d.weekday() >= 5:
-        d -= pd.Timedelta(days=1)
+    d = SS.last_open(d).tz_localize(now.tzinfo)                          # v3.50.0 國定假日也要跳過；以前連假後會漏算假日那幾天的漲跌
     t0 = d + pd.Timedelta(hours=13, minutes=30)
     base = s[s.index <= t0]
     if base.empty:
@@ -451,13 +454,11 @@ def fetch_live(now: pd.Timestamp | None = None, with_news: bool = True) -> dict:
 
 # ================================================================== 日報
 def report_date(now: pd.Timestamp) -> pd.Timestamp:
-    """日報對應的台股交易日：13:30 前＝今天（週末順延到週一），13:30 後＝下一個平日。"""
+    """日報對應的台股交易日：13:30 前＝今天，13:30 後＝下一個交易日；週末、國定假日、臨時休市都往後順延（v3.50.0）。"""
     d = now.tz_convert(TZ).normalize().tz_localize(None) if now.tzinfo else now.normalize()
     if now.hour * 60 + now.minute >= 13 * 60 + 30:
         d += pd.Timedelta(days=1)
-    while d.weekday() >= 5:
-        d += pd.Timedelta(days=1)
-    return d
+    return d if SS.is_open(d) else SS.next_open(d)
 
 
 def _pct(x, d=1) -> str:
@@ -946,8 +947,8 @@ def picks_of(res: dict | None, h: str = "mid", n: int = 8) -> list[dict]:
     return [{"ticker": p["ticker"], "name": p.get("name", ""), "kept": bool(p.get("kept"))} for p in (lt.get("picks") or [])[:n]]
 
 
-STANCE_ZH = {"watch": ("空手觀望", "#5a6f96"), "add": ("分批加碼", "#16a35f"), "trim": ("減碼避險", "#e5484d"),
-             "hold_up": ("續抱・不追高", "#2f7dd1"), "plan": ("照計畫執行", "#2f7dd1")}
+STANCE_ZH = {"watch": ("空手觀望", "#5f636c"), "add": ("分批加碼", "#2743d3"), "trim": ("減碼避險", "#a3246f"),
+             "hold_up": ("續抱・不追高", "#2743d3"), "plan": ("照計畫執行", "#2743d3")}
 
 
 def stance(rep: dict) -> dict:
@@ -970,6 +971,54 @@ def stance(rep: dict) -> dict:
                "plan": "市況正常、開盤平穩：照名單與價位尺執行"}[code]
     zh, col = STANCE_ZH[code]
     return {"code": code, "zh": zh, "color": col, "why": why, "ev": "tested" if code in ("add", "hold_up") and big else "ref"}
+
+
+LIST_WORDS = ("名單", "買進區", "新買進", "照計畫", "新進股", "追價", "承接", "加碼", "分批", "續抱", "掛單")
+
+
+def pause(rep: dict | None, cutoff, lag: int) -> dict | None:
+    """v3.50.0 研究資料過期時的開盤報：美股、期貨、新聞、行事曆照登；只要牽涉模型名單、價位或買賣動作的文字全部撤下（RC16 T12）。
+    印章改成「名單暫停」，頭條寫資料日期，不再出現「照計畫執行」。原本的報不改寫，回傳新的一份。"""
+    if not rep:
+        return rep
+    d = pd.Timestamp(cutoff)
+    keep = lambda s: not any(w in str(s) for w in LIST_WORDS)                                              # noqa: E731
+    an = dict(rep.get("analysis") or {})
+    an["oneliner"] = f"研究資料截至 {d:%m/%d}：名單暫停，今天只看市場。"
+    an["paragraphs"] = [p for p in an.get("paragraphs") or [] if p.get("title") not in ("模型名單怎麼看", "資金與部位") and keep(p.get("text"))]
+    adv = {k: [x for x in xs if keep(x.get("text"))] for k, xs in (rep.get("advice") or {}).items() if isinstance(xs, list)}
+    line = {"text": f"研究資料落後 {lag} 個交易日：不照名單新增部位，等下一次每日研究。", "ev": "ref"}
+    adv = {k: [line, *xs] for k, xs in adv.items()} or {"conservative": [line], "aggressive": [line]}
+    return {**rep, "headline": [x for x in rep.get("headline") or [] if keep(x)], "analysis": an, "advice": adv, "picks": [], "focus": [x for x in rep.get("focus") or [] if keep(x.get("text")) and keep(x.get("title"))],
+            "stance": {"code": "pause", "zh": "名單暫停", "color": "#a3246f", "why": f"研究資料截至 {d:%m/%d}，落後 {lag} 個交易日；依規則不排名、不給價位", "ev": "ref"}}
+
+
+ACT_WORDS = re.compile("照(中線|模型)?名單|照計畫|買進區|新買進|新進股|掛單|進場|全部執行|執行|補足|補名單|只買|只新買|(?<!不)(加碼|承接|分批)|分 ?[0-9]")
+
+
+def _plain(text) -> str:
+    """逐句（；。）拿掉買賣動作，市場事實、歷史統計、風險提醒照留。"""
+    return "".join(p for p in re.split("(?<=[；。])", str(text or "")) if p.strip() and not ACT_WORDS.search(p)).rstrip("；")
+
+
+def observe(rep: dict | None, evidence: str = "待證") -> dict | None:
+    """v3.50.0 資料是新的，但模型還沒過檢查點（因模型新增的部位上限 0%）：市場、預估開盤、族群、名單照登；
+    「照名單執行」「分批承接」「配置幾成」這些動作撤下，印章寫「只供觀察」。原本的報不改寫，回傳新的一份。"""
+    if not rep:
+        return rep
+    an = dict(rep.get("analysis") or {})
+    zh = (an.get("regime") or ["", "正常"])[1]
+    g = ((rep.get("link") or {}).get("pred") or {}).get("gap")
+    an["oneliner"] = f"市況{zh}" + (f"，預估開盤 {g * 100:+.1f}%" if g is not None and np.isfinite(g) else "") + "；名單只供觀察。"
+    an["paragraphs"] = [{**p, "text": t} for p in an.get("paragraphs") or [] if (t := _plain(p.get("text")))]
+    line = {"text": f"因模型新增的部位上限是 0%（中線{evidence}）：不照名單新增部位；核心 ETF 照你原本的計畫。", "ev": "ref"}
+    adv = {k: [line] + [{**x, "text": t} for x in xs if not str(x.get("text")).startswith("配置") and (t := _plain(x.get("text")))] for k, xs in (rep.get("advice") or {}).items() if isinstance(xs, list)}
+    fc = lambda xs: [{**x, "text": _plain(x.get("text"))} for x in xs or [] if not ACT_WORDS.search(str(x.get("title")))]                      # noqa: E731
+    out = {**rep, "headline": [t for x in rep.get("headline") or [] if (t := _plain(x))], "analysis": an, "advice": adv or {"conservative": [line], "aggressive": [line]}, "focus": fc(rep.get("focus")),
+           "stance": {"code": "observe", "zh": "只供觀察", "color": "#16171b", "why": "模型還沒過檢查點；市場資料照登，名單不寫買賣動作", "ev": "ref"}}
+    if isinstance(rep.get("week"), dict) and rep["week"].get("focus"):
+        out["week"] = {**rep["week"], "focus": fc(rep["week"]["focus"])}
+    return out
 
 
 def focus_points(rep: dict, now: pd.Timestamp) -> list[dict]:

@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import os
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -196,7 +197,8 @@ def merge_live(d: dict | None, q: dict | None, now: pd.Timestamp | None = None) 
                 d["v"] = np.append(d["v"], px)
                 d["vol"] = np.append(d["vol"], np.nan)
                 d["live_point"] = True
-            d["last"], d["time"] = px, max(qt, d["time"])
+            if qt >= pd.Timestamp(d["time"]):            # v3.49.4 比分時最後一點還舊的報價（例如證交所被擋、快取停在 09:01）不能蓋掉最新價
+                d["last"], d["time"] = px, qt
     else:
         return d
     if np.isfinite(prev) and prev > 0:
@@ -255,6 +257,7 @@ def best_quote(q: dict | None, d: dict | None, close: float, chg: float, researc
     回傳 px、chg、prev（今天的參考價＝證交所昨收，除權息日為除權息參考價）、src、live（是否為比研究資料新的價格）、
     lock（up／down／""）、label、date、open／high／low、volume（張）。"""
     from .ta import limit_prices
+    q = _drop_stale(q, d, today)                      # v3.49.4 證交所快取比分時還舊 → 用比較新的那一個
     out = _best_quote(q, d, close, chg, research_day, etf, limit_prices)
     td = pd.Timestamp(today).date() if today is not None else pd.Timestamp.now(tz=TZ).date()
     if out["live"] and out.get("date") is not None and out["date"] < td and out["src"] not in ("bid", "ask"):
@@ -273,31 +276,109 @@ def best_quote(q: dict | None, d: dict | None, close: float, chg: float, researc
             out["stale_min"] = int(m) if m >= 5 and nowt.hour * 60 + nowt.minute <= 13 * 60 + 35 else None
         except (ValueError, TypeError):
             pass
-    from .sessions import local, clock
-    ref = local("TW",today)
-    out["fresh"] = False
-    if out.get("date")==ref.date() and out["time"] and out.get("src") in ("trade","fugle","ask"):
-        try:
-            qt = local("TW", f"{ref.date()} {q['time']}")
-            age = (ref-qt).total_seconds()
-            out["age_seconds"] = age
-            out["fresh"] = bool(out["live"] and 0<=age<=60 and clock("TW",ref)["phase"]=="盤中")
-        except (KeyError,TypeError,ValueError):
-            pass
     out["newer_than_close"] = out["live"]
-    out["live"] = out["fresh"]
+    return _apply_verdict(out, q, d, today)
+
+
+def _apply_verdict(out: dict, q: dict | None, d: dict | None, today=None) -> dict:
+    """v3.49.6：所有元件讀同一份判斷（quoteverdict quote-2）。
+    live／fresh＝可進人工複核（條件全部成立）；其餘只顯示。ttl＝這個提示最多還能亮幾秒；px_ttl＝現價還能顯示幾秒（畫面自行到期，不靠重新整理）。
+    盤中最後成交逾 120 秒、或只剩延遲分 K → 主欄現價留空，另列最後成交。"""
+    from . import quoteverdict as QV
+    nowt = pd.Timestamp(today) if today is not None else pd.Timestamp.now(tz=TZ)
+    nowt = nowt.tz_localize(TZ) if nowt.tzinfo is None else nowt.tz_convert(TZ)
+    ref_day = nowt.date()
+    src = out.get("src")
+    off = {"state": "closed", "zh": "收盤資料", "show_price": True, "review": False, "ttl": 0.0, "reasons": [], "feed": "NONE", "trade_state": "", "depth": "UNKNOWN",
+           "ages": {"trade": None, "vendor": None, "recv": None}}
+    if src == "yahoo":
+        same_day = d is not None and pd.Timestamp(d["date"]).date() == ref_day
+        v = QV.verdict(None, nowt, delayed_only=True) if same_day else dict(off, zh="非盤中")
+    elif src == "close" or not q:
+        v = off
+    elif out.get("date") is not None and out["date"] != ref_day:
+        v = QV.verdict(q, nowt)
+        v = dict(off, zh="非今日報價") if v["state"] == "closed" else dict(v, state="no_action", zh=QV.STATE_ZH["no_action"], review=False, ttl=0.0,
+                                                                       reasons=["不是今天的報價"] + list(v["reasons"]))
+    else:
+        v = QV.verdict(q, nowt, delayed_only=bool(q.get("delayed_only")))
+    out["verdict"], out["verdict_zh"], out["verdict_why"] = v["state"], v["zh"], list(v.get("reasons") or [])
+    out["fresh"] = out["live"] = bool(v["review"])
+    out["judged_mono"] = time.monotonic()                         # 判斷時刻：畫面送出前還要扣掉這段時間（v3.49.6 E2E 抓到的誤亮）
+    out["ttl"], out["feed_state"], out["trade_state"], out["depth"] = v["ttl"], v["feed"], v["trade_state"], v["depth"]
+    ta = v["ages"].get("trade")
+    out["age_seconds"] = ta
+    out["trade_ts"], out["vendor_ts"], out["recv_age"], out["feed"] = (q or {}).get("trade_ts"), (q or {}).get("vendor_ts"), v["ages"].get("recv"), (q or {}).get("feed")
+    out["px_ttl"] = max(0.0, QV.BLANK_AFTER - ta) if ta is not None else (max(0.0, QV.BLANK_AFTER - (v["ages"].get("recv") or 0.0)) if v["state"] == "no_action" else None)
+    if not v["show_price"]:
+        out["px_last"], out["chg_last"] = out["px"], out["chg"]
+        out["px"], out["chg"] = np.nan, np.nan
+        tm = str((q or {}).get("time") or "")[:8] if src != "yahoo" else (f"{pd.Timestamp(d['time']):%H:%M}" if d is not None else "")
+        if ta is not None and src != "yahoo":
+            tm = f"{nowt - pd.Timedelta(seconds=ta):%H:%M:%S}"
+        head = "近期無成交" if v["state"] == "thin" else "現價暫停"
+        out["label"] = (f"{head}・最後成交 {tm}" if src != "yahoo" else f"現價暫停・分 K 只到 {tm}") if tm else head
     return out
 
 
+MARGIN = 2.0                                                      # 從伺服器組好畫面到瀏覽器顯示的餘裕（秒）
+
+
+def left(sec, bq: dict | None) -> float:
+    """可顯示秒數扣掉「判斷之後已經過的時間」與傳輸餘裕。"""
+    j = (bq or {}).get("judged_mono")
+    return float(sec or 0.0) - (max(0.0, time.monotonic() - j) if j is not None else 0.0) - MARGIN
+
+
+def gate(bq: dict | None, phase: str) -> dict:
+    """v3.49.6 即時買進提示的唯一閘門。mode：live＝可人工複核（附可亮秒數）；plan＝非盤中，照收盤資料規劃；hold＝盤中但報價不合格，不給提示。"""
+    if phase not in ("盤中", "盤前試撮"):
+        return {"mode": "plan", "ttl": 0.0, "why": ""}
+    if phase == "盤前試撮":
+        return {"mode": "hold", "ttl": 0.0, "why": "盤前試撮，不是成交"}
+    if bq and bq.get("live") and bq.get("verdict") == "review":
+        t = left(bq.get("ttl"), bq)
+        if t > 0:
+            return {"mode": "live", "ttl": t, "why": ""}
+        return {"mode": "hold", "ttl": 0.0, "why": "報價即將過期，等下一筆"}
+    why = (bq or {}).get("verdict_why") or ["沒有即時報價"]
+    return {"mode": "hold", "ttl": 0.0, "why": str(why[0])}
+
+
 SRC_ZH = {"trade": "證交所成交", "trial": "證交所試撮", "bid": "證交所委買", "ask": "證交所委賣", "yahoo": "Yahoo 分時", "close": "收盤資料",
-          "fugle": "富果即時"}
+          "fugle": "富果即時", "yahoo_tw": "Yahoo 奇摩"}
+
+
+def _drop_stale(q: dict | None, d: dict | None, today=None) -> dict | None:
+    """v3.49.4：q 是 QuoteHub 的一列（age＝有效年齡）。它比 Yahoo 分時最後一點還舊 60 秒以上、而且本身已超過 2 分鐘 → 不用它。
+    （實機：證交所從 09:01 起被擋，09:50 的畫面仍拿 09:01 的快取當現價，而分時其實已經到 09:30。）"""
+    if not q or d is None or "age" not in q:
+        return q
+    try:
+        age = float(q["age"])
+        nowt = pd.Timestamp(today) if today is not None else pd.Timestamp.now(tz=TZ)
+        nowt = nowt.tz_convert(TZ).tz_localize(None) if nowt.tzinfo is not None else nowt
+        dt = pd.Timestamp(d["time"])
+    except (KeyError, TypeError, ValueError):
+        return q
+    if not np.isfinite(age) or age <= 120 or dt.date() != nowt.date():
+        return q
+    return None if dt > nowt - pd.Timedelta(seconds=age) + pd.Timedelta(seconds=60) else q
 
 
 def source_line(bq: dict) -> str:
-    """「證交所成交 10:32」「證交所成交 10:20・已過 12 分」；收盤資料／Yahoo 分時已在 label 說明 → 空字串。"""
-    if not bq.get("newer_than_close",bq.get("live")) or not bq.get("time"):
+    """「證交所成交 10:32:05」；v3.49.6：只寫有根據的成交時間。證交所快照的時間不是成交時間 → 寫「快照 10:33・成交時間未明」。
+    收盤資料／Yahoo 分時已在 label 說明 → 空字串。"""
+    if not bq.get("newer_than_close", bq.get("live")):
         return ""
-    return f"{bq.get('src_zh', '證交所')} {bq['time']}" + (f"・已過 {bq['stale_min']} 分" if bq.get("stale_min") else "")
+    ts, z = bq.get("trade_ts"), bq.get("src_zh", "證交所")
+    if ts is not None and ts == ts and bq.get("verdict") not in ("closed", None):
+        return f"{z} {pd.Timestamp(float(ts), unit='s', tz='UTC').tz_convert(TZ):%H:%M:%S}"
+    if not bq.get("time"):
+        return ""
+    if bq.get("verdict") not in ("closed", None):
+        return f"{z.replace('成交', '')}快照 {bq['time']}" + (f"・已過 {bq['stale_min']} 分" if bq.get("stale_min") else "") + "・成交時間未明"
+    return f"{z} {bq['time']}" + (f"・已過 {bq['stale_min']} 分" if bq.get("stale_min") else "")
 
 
 def _best_quote(q, d, close, chg, research_day, etf, limit_prices) -> dict:
@@ -317,7 +398,7 @@ def _best_quote(q, d, close, chg, research_day, etf, limit_prices) -> dict:
         src = str(q.get("src") or "trade")
         return {"px": px, "prev": prev, "chg": px / prev - 1 if np.isfinite(prev) and prev > 0 else np.nan, "src": src, "live": True,
                 "date": qd,
-                "lock": str(q.get("lock") or ""), "label": {"bid": "委買價", "ask": "委賣價"}.get(src, ""),
+                "lock": str(q.get("lock") or ""), "label": {"bid": "委買價", "ask": "委賣價", "yahoo": "分時・可能延遲 20 分"}.get(src, ""),
                 "open": _f(q.get("open")), "high": _f(q.get("high")), "low": _f(q.get("low")), "volume": _f(q.get("volume"))}
     if d is not None and (rd is None or d["date"] > rd) and np.isfinite(_f(d.get("last"))) and _f(d.get("prev")) > 0:
         px, prev = float(d["last"]), float(d["prev"])

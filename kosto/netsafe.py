@@ -29,6 +29,53 @@ SOURCES = {"yahoo": "Yahoo Finance（美股、期貨、國際指數、台股備�
            "news": "新聞 RSS", "taifex": "期交所 MIS（台指期日盤／夜盤）", "page": "App 頁面區塊"}
 
 
+class SourceDisabled(requests.RequestException):
+    """來源未經使用者確認授權，沒有送出請求（v3.49.6）。繼承 RequestException：既有的「抓不到就略過」路徑可直接處理。"""
+
+
+CONSENT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "status", "source_consent.json")
+
+
+def source_ok(src: str = "yahoo") -> bool:
+    """這個來源現在能不能自動連線。全 App 唯一的判斷點（來源授權清冊 config/sources.json）。
+    順序：環境變數／Secrets KOSTO_YAHOO 明確指定 → 每日研究管線（KOSTO_CONTEXT=pipeline，沿用使用者原本啟用的流程）→ 使用者在本機按過同意 → 否。"""
+    if src != "yahoo":
+        return True
+    v = str(os.environ.get("KOSTO_YAHOO") or "").strip().lower()
+    if v:
+        return v in ("1", "true", "on", "yes")
+    if os.environ.get("KOSTO_YAHOO_HOST"):                    # 只供測試：指向本機模擬伺服器
+        return True
+    if os.environ.get("KOSTO_CONTEXT") == "pipeline":
+        return True
+    try:
+        import json
+        with open(CONSENT, encoding="utf-8") as f:
+            return bool((json.load(f).get("yahoo") or {}).get("ok"))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def set_consent(src: str, ok: bool, now: str = "") -> None:
+    """記下使用者的選擇（只存本機；雲端請改用 Secrets）。"""
+    import json
+    try:
+        with open(CONSENT, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        d = {}
+    d[src] = {"ok": bool(ok), "at": now}
+    os.makedirs(os.path.dirname(CONSENT), exist_ok=True)
+    with open(CONSENT, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False, indent=1)
+
+
+def guard(src: str = "yahoo") -> None:
+    """每個對外連線前呼叫；沒有授權就丟 SourceDisabled，不送出任何請求。"""
+    if not source_ok(src):
+        raise SourceDisabled(f"來源 {src} 未啟用（系統狀態 → 資料來源授權）")
+
+
 def _host(url: str) -> str:
     try:
         return url.split("/")[2]
@@ -127,7 +174,8 @@ def get_json(url: str, params: dict | None = None, timeout: float = 5, tries: in
 
 
 def yahoo_chart(sym: str, params: dict, timeout: float = 5, session=None) -> dict:
-    """Yahoo chart API（主機自動切換）。"""
+    """Yahoo chart API（主機自動切換）。沒有啟用來源時不送出請求。"""
+    guard("yahoo")
     return get_json(requests.utils.quote(sym, safe=""), params=params, timeout=timeout, hosts=YAHOO_HOSTS, session=session)
 
 

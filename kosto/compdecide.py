@@ -305,7 +305,7 @@ def evaluate(B, S: np.ndarray, safe: np.ndarray, el: np.ndarray, fwd: np.ndarray
 
 
 def run(B, comp: dict | None = None, horizons=CP.HZ, log=None, rules: "Rules | None" = None, g1_stop: dict | None = None) -> dict:
-    """三個期間的決策層：門檻、盲測、對照、G1 候選、今日決策。rules 預設 R348（3.48 原規則）。
+    """三個期間的決策層：門檻、歷史留出、對照、G1 候選、今日決策。rules 預設 R348（3.48 原規則）。
     g1_stop：{期間: True}＝G1 前瞻效果為負，今天起不套用（只有 R3491 會傳）。"""
     r = rules or R348
     out = {"policy": r.policy, "protocol": r.protocol, "forward_from": r.forward_from, "k": K}
@@ -330,7 +330,7 @@ def run(B, comp: dict | None = None, horizons=CP.HZ, log=None, rules: "Rules | N
             if log:
                 o = out[h]
                 log(f"綜合分決策層［{r.policy}］{CP.HZ_ZH[h]}：門檻 {o['T']}{'' if o['calibrated'] else '（未校準）'}、"
-                    f"盲測 {o['hold']['n']} 批、{'通過' if o['pass'] else '未通過'}；今日 {len(o['today']['picks'])} 檔"
+                    f"歷史留出 {o['hold']['n']} 批、{'通過' if o['pass'] else '未通過'}；今日 {len(o['today']['picks'])} 檔"
                     f"{'（空手）' if not o['today']['picks'] else ''}；G1 {'採用' if o['g1']['adopted'] else '不採用'}")
         except Exception as e:  # noqa: BLE001
             out[h] = {"error": f"{type(e).__name__}: {e}"}

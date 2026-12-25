@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
+from .benchwin import window
 from .config import STAGE_CODES, STAGES
 from .optimize import PoolView
 
@@ -50,6 +51,8 @@ class Spec:
     entry_close: object = None       # 每個訊號是否把「新買進」改在進場日收盤（np.ndarray[S] bool；隔夜美股大波動時）
     cap_key: str = "SECTOR"          # max_per_sector 使用的分類：SECTOR 官方產業別、GROUP 產業鏈族群
     sell_block: bool = False         # v3.14：開盤跌停（≤ 昨收 −9.5%）或沒有成交 → 當天賣不掉，之後第一個能賣的開盤賣（停損同規則）
+    demote_dtop: float = 0.0         # v3.49.7 M 頭實驗：不硬擋，改成分數減去「幾個當日母池標準差」（0＝不用；正式模型不用）
+    tilt: float = 1.0                # v3.49.8 名次斜率：1＝正式（1.5→0.5）、0.5＝半斜率、0＝等權；只給對照線用
     no_new: object = None            # v3.17 急跌模式：np.ndarray[S, N] bool，True＝這個換股日不新買（已持有照原規則續抱／賣出）
 
 
@@ -85,6 +88,8 @@ def choose(B, view: PoolView, i: int, w, prev: list, spec: Spec):
     if w is None or len(idx) == 0:
         return [], [], {}
     score = view.Z[i] @ w
+    if spec.demote_dtop:
+        score = score - spec.demote_dtop * float(np.std(score)) * B.a["DTOP"][i, idx]
     valid = np.ones(len(idx), bool)
     cap = B.a["CAP"][i, idx]
     valid &= np.nan_to_num(cap) * spec.max_participation >= spec.capital / spec.top_k
@@ -160,7 +165,7 @@ def run(B, view: PoolView, weights: list, spec: Spec, start_i: int = 0) -> Resul
     nt = max(1, spec.H // spec.step)
     with np.errstate(invalid="ignore", divide="ignore"):
         GAP = np.where(np.isfinite(OC), (1 + R) / (1 + OC) - 1, 0.0)
-        SELLOK = np.isfinite(OC) & (GAP > -0.095)          # v3.14：開盤沒有跌停且有成交 → 可以賣
+        SELLOK = np.asarray(B.a["SELLOK"], bool) if "SELLOK" in B.a else np.isfinite(OC) & (GAP > -0.095)          # v3.14：開盤沒有跌停且有成交 → 可以賣（v3.49.8：B1c 用真正的跌停價）
     slot_val = np.full((nt, D), np.nan)
     first_day = sig[start_i] + 1 if start_i < S else D
     for s in range(nt):
@@ -191,7 +196,7 @@ def run(B, view: PoolView, weights: list, spec: Spec, start_i: int = 0) -> Resul
         if spec.weighting == "rank" and len(filled) > 1 and not spec.equal_weight_all:
             _, _, smap = choose(B, view, i, weights[i], [], spec) if weights[i] is not None else ([], [], {})
             fs = sorted(filled, key=lambda j: -smap.get(j, 0))
-            lin = np.linspace(1.5, 0.5, len(fs))
+            lin = np.linspace(1.5, 0.5, len(fs)) if spec.tilt == 1.0 else np.linspace(1 + 0.5 * spec.tilt, 1 - 0.5 * spec.tilt, len(fs))
             budget = expo * len(filled) / max(n_slots, 1)
             new_w = {j: budget * float(x) / lin.sum() for j, x in zip(fs, lin)}
         if spec.weighting in ("sqrt_cap", "invvol", "rank_invvol") and filled and not spec.equal_weight_all:
@@ -301,10 +306,9 @@ def run(B, view: PoolView, weights: list, spec: Spec, start_i: int = 0) -> Resul
             st.update(value=V_end, hold={int(j): float(v) for j, v in zip(js, pv) if v > 0}, last=last)
             ret = np.nan  # still open
         st["prev"] = picks
-        b = B.a["BENCH"][e: min(x, D)]
         rows.append({"i": i, "date": B.sig_dates[i], "slot": sl, "stage": stage, "exposure": expo * scale,
                      "n_picks": len(picks), "n_filled": len(filled), "turnover": (sell + buy) / 2, "cost": cost,
-                     "ret": ret, "bench": float(np.prod(1 + b) - 1) if x < D else np.nan,
+                     "ret": ret, "bench": window(B, e, x)[0] if x < D else np.nan,                # v3.49.7：和這一批同樣開盤對開盤（只供逐批統計；逐日淨值不受影響）
                      "picks": [B.tickers[j] for j in picks]})
     # forward-fill idle slot days (between tranches values are written for every day already)
     sv = pd.DataFrame(slot_val.T).ffill().to_numpy()

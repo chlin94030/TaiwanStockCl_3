@@ -21,7 +21,7 @@ def _pp(x, d=2) -> str:
 
 
 def render(out: dict | None, res_r349: bool, p: dict, ctx: dict | None = None) -> None:
-    st.markdown(ui.section("🧬 3.49 R2′ 影子模型",
+    st.markdown(ui.section("3.49 R2′ 影子模型",
                            "研究副本：不是正式推薦，不進「今日選股」；規格 r2p-rc11 已凍結（docs/v3.49_protocol.md），"
                            "3.49.1 勘誤 E1 於前瞻開始前修正（docs/v3.49.1_protocol.md）"),
                 unsafe_allow_html=True)
@@ -46,7 +46,7 @@ def render(out: dict | None, res_r349: bool, p: dict, ctx: dict | None = None) -
 def _today(out: dict) -> None:
     if out.get("halt"):
         st.warning("今天不發 R2′ 研究名單：" + out["halt"])
-    rows = [[ui.badge("通過", "#15803d") if c["ok"] else ui.badge("未通過", "#be185d"), ui.esc(c["name"]), ui.esc(c["text"])]
+    rows = [[ui.badge("通過", "#2743d3") if c["ok"] else ui.badge("未通過", "#a3246f"), ui.esc(c["name"]), ui.esc(c["text"])]
             for c in out.get("contract") or []]
     if rows:
         with st.expander("資料契約（失效即停）", expanded=bool(out.get("halt"))):
@@ -71,7 +71,7 @@ def _today(out: dict) -> None:
     if dg:
         st.caption(f"籌碼中性化（連續分段殘差）：有效 {dg.get('n', 0)} 檔、與動能 Pearson {dg.get('pearson', 0):+.3f}、"
                    f"Spearman {dg.get('spearman', 0):+.3f}、診斷斜率 {dg.get('ols_slope', 0):+.3f}"
-                   + ("　⚠ 相關超過 0.10，已標記" if dg.get("flag") else ""))
+                   + ("　相關超過 0.10，已標記" if dg.get("flag") else ""))
     fs = out.get("forward_stats") or {}
     if fs:
         st.caption(f"前瞻已到期 {fs.get('n', 0)} 批" + (f"，費後平均 {_pp(fs.get('mean_net'))}" if fs.get("mean_net") is not None else "")
@@ -110,7 +110,7 @@ def _weights(out: dict) -> None:
 
 
 def _account(p: dict, ctx: dict | None = None) -> None:
-    st.markdown(ui.section("帳戶壓力預算（RC11 第 7 節；3.49.1 與推薦組合合成同一套規則）", "超限立即提示；系統只提示、不下單"),
+    st.markdown(ui.section("帳戶壓力預算（RC11 第 7 節；3.49.1 與規則選出的組合合成同一套）", "超限立即提示；系統只提示、不下單"),
                 unsafe_allow_html=True)
     opts = [f"{100 * float(x):.0f}%" for x in p.get("l_choices") or (0.10, 0.20, 0.30, 0.40, 0.50)]
     L_opt = st.radio("可承受回撤 L（第一次使用必選，不預設）", opts, index=None, horizontal=True, key="r349_L")
@@ -133,7 +133,7 @@ def _account(p: dict, ctx: dict | None = None) -> None:
     reserve = float(p["reserve"]) + tc
     a = R.account_cap(L, d, mdd, reserve, [(etf, etf_mdd)] if etf > 0 else [], float(p["stress_mult"]))
     stt = R.cap_status(held, a["cap"])
-    col = {"over": "#be185d", "under": "#d97706", "ok": "#3b82f6"}[stt["level"]]
+    col = {"over": "#a3246f", "under": "#8a6400", "ok": "#2743d3"}[stt["level"]]
     st.markdown(ui.cards([("剩餘緩衝 b", _pp(a["buffer"]), f"1 −（1 − {L_opt}）÷（1 − {_pp(d, 1)}）"),
                           ("模型部位上限", _pp(a["cap"]), f"壓力跌幅 {_pp(a['model_stress'], 3)}；準備 {_pp(reserve)}"),
                           ("其他資產壓力", _pp(a["other_stress"]), "0050 以 1.25 × 歷史回撤計"),
@@ -145,6 +145,7 @@ def _account(p: dict, ctx: dict | None = None) -> None:
         st.caption(f"L 低於 0050 歷史回撤 {_pp(p['etf_mdd'], 0)} 時，0050 本身也會用掉大部分預算，已在上限中扣除。")
     _forced(L, held if held > 0 else a["cap"], mdd, reserve, [(etf, etf_mdd)] if etf > 0 else [], p)
     _mix(L, d, reserve, mdd, etf_mdd, p, ctx or {})
+    _feasible(L, d, reserve, mdd, etf_mdd, p)
     _presets(p, mdd)
     _min_fee(p)
 
@@ -169,9 +170,9 @@ def _mix(L: float, d: float, reserve: float, mdd: float, etf_mdd: float, p: dict
     # 中線與 0050 用上面輸入的歷史最大回撤（使用者可改大）；長線、短線、台積電才用「模型全面體檢」的回測淨值
     mdd_map.update({k: v for k, v in (ctx.get("mdd") or {}).items() if k in ("long", "short", "TSMC") and v is not None and ui.ok(v)})
     rec = ctx.get("rec") or {}
-    keys = ([f"推薦組合（{rec['key']}）"] if rec.get("key") else []) + [f"{k} {zh[k]}" for k in ("K4", "K8", "K2", "K6")]
-    sel = st.selectbox("用哪個配置檢查（推薦組合來自「模型全面體檢」）", keys, key="r349_mix")
-    if sel.startswith("推薦組合"):
+    keys = ([f"規則選出的組合（{rec['key']}）"] if rec.get("key") else []) + [f"{k} {zh[k]}" for k in ("K4", "K8", "K2", "K6")]
+    sel = st.selectbox("用哪個配置檢查（規則選出的組合來自「模型全面體檢」）", keys, key="r349_mix")
+    if sel.startswith("規則選出的組合"):
         mix = dict(rec.get("weights") or {})
     else:
         mix = dict(WEIGHTS[sel.split()[0]])
@@ -186,6 +187,32 @@ def _mix(L: float, d: float, reserve: float, mdd: float, etf_mdd: float, p: dict
                  + (f"、其他資產乘以 {f['scale_other']:.2f}" if f["scale_other"] < 1 else "") + "，其餘放現金。")
     else:
         st.success(f"不衝突：壓力跌幅 {_pp(f['stress_before'])} 在剩餘預算 {_pp(f['budget'])} 以內。")
+
+
+def _feasible(L: float, d: float, reserve: float, mdd: float, etf_mdd: float, p: dict) -> None:
+    """v3.49.6：上限算得出來不代表做得到。小額分批會被最低手續費吃掉，回撤接近 L 時還會鎖在現金。"""
+    from . import account as AC
+    st.markdown(ui.section("這個上限實際做得到嗎", "用你的資金與券商低消檢查；低於門檻就減席、併入 0050 或停止新增"), unsafe_allow_html=True)
+    c1, c2, c3 = st.columns(3)
+    cap = c1.number_input("總資金（元）", 50_000, 100_000_000, 1_000_000, 50_000, key="r3496_cap")
+    mf = c2.number_input("每筆最低手續費（元）", 0.0, 100.0, 20.0, 1.0, key="r3496_minfee")
+    half = c3.radio("配置", ["中線與 0050 各半", "只用中線"], horizontal=True, key="r3496_mix")
+    sm = float(p["stress_mult"])
+    mix, stress = ({"mid": 0.5, "0050": 0.5} if half.startswith("中線與") else {"mid": 1.0}), {"mid": mdd * sm, "0050": etf_mdd * sm}
+    cm = AC.CostModel(min_fee_board=mf, min_fee_odd=mf)
+    r = AC.Rules(L=L, b=reserve)                            # v3.49.7 每席下限由費率模型推出，低消只要改一個地方
+    rows = []
+    for x in dict.fromkeys([d, 0.0, L * 0.25, L * 0.5, L * 0.75, L * 0.9]):
+        q = AC.plan(cap, mix, stress, r, x, cm=cm)
+        rows.append([_pp(x) + ("（目前）" if x == d else ""), _pp(q["target"]["mid"], 2), _pp(q["weights"]["mid"], 2), _pp(q["weights"].get("0050", 0.0), 2), _pp(q["cash"], 2),
+                     f"{q['batch']:,.0f}" if q["seats"] else "—", _pp(q["round_trip"], 2) if q["round_trip"] is not None else "—", ui.esc(q["action"])])
+    st.markdown(ui.table(["帳戶回撤", "風險上限（中線）", "實際中線", "實際 0050", "現金", "每批金額", "換一輪成本", "做法"], rows, left=(0, 7)), unsafe_allow_html=True)
+    n4, n8 = AC.min_capital(mix, stress, r, cm=cm), AC.min_capital(mix, stress, r, cm=cm, seats=r.seats)
+    st.caption(f"最小一席付得過低消的總資金：{r.min_seats} 席約 {n4 / 1e4:,.0f} 萬、{r.seats} 席約 {n8 / 1e4:,.0f} 萬。這是策略設定，不是門檻：未達也能買，只是每筆都付低消，成本率較高；"
+               "這裡的做法是把股票部位併入 0050。"
+               f"回撤到 {_pp(AC.lock_drawdown(L, reserve), 2)} 時上限會變成 0，淨值不再變動、就永遠回不來。所以規則先寫好：剩餘額度低於滿額 {r.floor:.0%} 就先停；"
+               f"冷卻 {r.cool} 個交易日而且大盤站回 200 日線，才能把風險高點重設到當時的淨值；自起點累計損失 {r.total_L:.0%} 就停用，不再重設。"
+               "這表示你選的回撤是「每一輪」的上限，不是一輩子的上限。這套再進場規則還沒有用真實資料驗證過。")
 
 
 def _min_fee(p: dict) -> None:
@@ -259,6 +286,6 @@ def _rules(p: dict) -> None:
     line = -c * sd * math.sqrt(t) * math.sqrt(kap)
     st.markdown(ui.kv([("Z 值", f"{z:+.3f}"), ("警戒線（對數）", f"{100 * line:+.2f}%"),
                        ("警戒線（相對財富）", f"{100 * (math.exp(line) - 1):+.2f}%"),
-                       ("結果", "⚠ 觸發人工健檢" if z < -c else "未觸發")]), unsafe_allow_html=True)
+                       ("結果", "觸發人工健檢" if z < -c else "未觸發")]), unsafe_allow_html=True)
     st.caption(f"倍數 {c} 在獨立情境下單條線一年誤報約 5%；日差有相依時會升高（MA(5)、κ 已知時約 7.4%）。"
                "真實誤報率要在 P1 以開發期重播量測後才定案。")

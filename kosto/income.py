@@ -241,6 +241,9 @@ def fetch_us(syms: list, rng: str = "10y", timeout: float = 15) -> dict:
     """Yahoo 日線（還原收盤）；抓不到的略過。"""
     import requests
     from .intraday import UA, YAHOO
+    from .netsafe import source_ok
+    if not source_ok("yahoo"):
+        return {}
     s = requests.Session()
     out = {}
     for sym in syms:

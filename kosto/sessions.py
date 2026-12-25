@@ -43,6 +43,53 @@ def trading(m, d, strict=True):
         return False if strict else d.weekday() < 5
     return d.weekday() < 5 and d.strftime("%m%d") not in holidays.split()
 
+def is_open(day, m="TW") -> bool:
+    """v3.50.0 這一天有沒有開盤：週末、國定假日、臨時休市都算沒有；行事曆還沒有的年份退回「週一到週五」。畫面與新鮮度判斷一律用這個，不要自己數平日。"""
+    return trading(m, pd.Timestamp(day).date(), strict=False)
+
+
+def last_open(day, m="TW") -> pd.Timestamp:
+    """day 當天有開盤就是當天，否則往前找最近一個開盤日。"""
+    d = pd.Timestamp(day)
+    d = pd.Timestamp(d.date())
+    while not is_open(d, m):
+        d -= pd.Timedelta(days=1)
+    return d
+
+
+def next_open(day, m="TW") -> pd.Timestamp:
+    """day 之後（不含當天）的第一個開盤日。"""
+    d = pd.Timestamp(pd.Timestamp(day).date()) + pd.Timedelta(days=1)
+    while not is_open(d, m):
+        d += pd.Timedelta(days=1)
+    return d
+
+
+def opens_between(a, b, m="TW") -> int:
+    """a 之後（不含）到 b（含）有幾個開盤日。"""
+    a, b = pd.Timestamp(pd.Timestamp(a).date()), pd.Timestamp(pd.Timestamp(b).date())
+    return sum(is_open(d, m) for d in pd.date_range(a + pd.Timedelta(days=1), b)) if b > a else 0
+
+
+def settling(m, d):
+    """是否為交割日。台股：交易日＋「只交割、不交易」日；颱風等臨時停市不交割、順延。"""
+    if d.strftime("%Y-%m-%d") in TEMPORARY.get(m, {}):
+        return False
+    return trading(m, d) or (m == "TW" and str(d) in SETTLEMENT)
+
+
+def settle_date(day, n=2, m="TW"):
+    """T＋n 交割日（YYYY-MM-DD）。交易曆沒有的年份直接拒絕，不猜。"""
+    d = pd.Timestamp(day).date()
+    k = 0
+    while k < n:
+        d += timedelta(days=1)
+        if CLOSED[m].get(d.year) is None:
+            raise ValueError(f"缺 {d.year} 年交易曆，無法推算交割日")
+        k += settling(m, d)
+    return str(d)
+
+
 def hours(m, day):
     if m == "TW":
         return 540, 810

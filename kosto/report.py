@@ -15,21 +15,21 @@ from .svg import bar_chart, heat_table, line_chart, stage_strip
 from .universe import RULE_ZH
 
 CSS = """
-:root{--bg:#ffffff;--fg:#1f2937;--mut:#6b7280;--line:#e5e7eb;--card:#f9fafb;--acc:#2563eb;--bad:#dc2626;--good:#16a34a}
-@media (prefers-color-scheme: dark){:root{--bg:#111827;--fg:#e5e7eb;--mut:#9ca3af;--line:#374151;--card:#1f2937;--acc:#60a5fa}}
+:root{--bg:#ffffff;--fg:#24262c;--mut:#5f636c;--line:#d4d6da;--card:#f4f5f6;--acc:#2743d3;--up:#d3262f;--dn:#12804a}
+@media (prefers-color-scheme: dark){:root{--bg:#16171b;--fg:#d4d6da;--mut:#8b8f98;--line:#33363e;--card:#24262c;--acc:#8fa2ff;--up:#ff7070;--dn:#3fcf8e}}
 body{background:var(--bg);color:var(--fg);font-family:-apple-system,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;
 max-width:1000px;margin:0 auto;padding:16px;line-height:1.55}
 h1{font-size:1.5rem;margin:.2rem 0}h2{font-size:1.2rem;border-bottom:2px solid var(--acc);padding-bottom:4px;margin-top:2rem}
 h3{font-size:1.05rem;margin-top:1.4rem}.mut{color:var(--mut);font-size:.9rem}
 table{border-collapse:collapse;width:100%;font-size:.82rem;margin:.5rem 0;display:block;overflow-x:auto}
 th,td{border:1px solid var(--line);padding:4px 6px;text-align:right;white-space:nowrap}th{background:var(--card)}
-td.l,th.l{text-align:left;white-space:normal}.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:.6rem 0}
-.banner{background:#fef3c7;color:#92400e;border:1px solid #f59e0b;border-radius:8px;padding:10px;margin:10px 0;font-weight:600}
-.pos{color:var(--good)}.neg{color:var(--bad)}svg.chart{width:100%;height:auto;margin:.4rem 0}
+td.l,th.l{text-align:left;white-space:normal}.card{background:var(--card);border-top:2px solid var(--fg);padding:10px 0;margin:.6rem 0}
+.banner{background:#fff3b8;color:#5a4700;border:1px solid #e0a100;padding:10px;margin:10px 0;font-weight:600}
+.pos{color:var(--up)}.neg{color:var(--dn)}svg.chart{width:100%;height:auto;margin:.4rem 0}
 .ct{font-size:13px;font-weight:600;fill:var(--fg)}.ax{font-size:10px;fill:var(--mut)}.lg{font-size:11px;fill:var(--fg)}
 .grid{stroke:var(--line);stroke-width:1}.legend{font-size:.75rem;color:var(--mut)}.sw{display:inline-block;width:10px;height:10px;margin:0 3px 0 8px}
 .heat td{color:#111}ul{padding-left:1.2rem}.kpi{display:flex;flex-wrap:wrap;gap:8px}.kpi div{flex:1 1 140px;background:var(--card);
-border:1px solid var(--line);border-radius:8px;padding:8px}.kpi b{display:block;font-size:1.2rem}
+border:1px solid var(--line);padding:8px}.kpi b{display:block;font-size:1.2rem}
 """
 
 
@@ -83,9 +83,9 @@ KOSTO_MAP = [
 
 
 ZH = {"variant": "模型", "dev_cagr": "開發期CAGR", "dev_sharpe": "開發期Sharpe", "dev_mdd": "開發期MDD",
-      "dev_excess_cagr": "開發期超額", "hold_cagr": "盲測CAGR", "hold_mdd": "盲測MDD", "turnover": "周轉率",
+      "dev_excess_cagr": "開發期超額", "hold_cagr": "歷史留出CAGR", "hold_mdd": "歷史留出MDD", "turnover": "周轉率",
       "score": "綜合分數", "case": "情境", "factor": "因子", "family": "族群", "coverage": "覆蓋率", "ic_dev": "開發期IC",
-      "t_dev": "t值", "ic_holdout": "盲測IC", "ic_all": "全期IC", "weight": "權重", "stage": "市場階段", "n": "批數",
+      "t_dev": "t值", "ic_holdout": "歷史留出IC", "ic_all": "全期IC", "weight": "權重", "stage": "市場階段", "n": "批數",
       "avg_ret": "平均報酬", "avg_bench": "0050同期", "avg_excess": "平均超額", "avg_exposure": "平均水位",
       "from": "生效日", "n_train": "訓練期數", "alpha": "資料權重α"}
 
@@ -111,10 +111,10 @@ def hints(H: dict) -> list[str]:
         if dex is not None and hex_ is not None and np.isfinite(dex) and np.isfinite(hex_) and hex_ < dex - 0.10:
             vs = r.get("vs_pool_ew", {}).get("holdout", np.nan)
             if np.isfinite(vs) and vs >= 0:
-                out.append(f"{lab}：盲測期超額報酬比開發期低 {(dex-hex_)*100:.0f} 個百分點，但選股仍勝過同母池等權 {vs*100:.1f}% → "
+                out.append(f"{lab}：歷史留出期超額報酬比開發期低 {(dex-hex_)*100:.0f} 個百分點，但選股仍勝過同母池等權 {vs*100:.1f}% → "
                            "落後主因是 0050 權值股（台積電等）集中上漲，而非選股失靈；想貼近大盤可用「0050 核心＋本模型衛星」。")
             else:
-                out.append(f"{lab}：盲測期超額報酬比開發期低 {(dex-hex_)*100:.0f} 個百分點，且輸給同母池等權 → "
+                out.append(f"{lab}：歷史留出期超額報酬比開發期低 {(dex-hex_)*100:.0f} 個百分點，且輸給同母池等權 → "
                            "可能過度配適或市場風格改變，建議提高 n0_shrink 或縮小候選。")
         rb = r["robust"]
         if rb.get("dsr") is not None and np.isfinite(rb["dsr"]) and rb["dsr"] < 0.5:
@@ -168,13 +168,13 @@ def verdict(r: dict) -> str:
     if not np.isfinite(dex):
         return "資料不足"
     if np.isfinite(p) and p >= 0.95 and dex > 0 and hex_ > 0:
-        return "顯著優於 0050（超額>0 機率≥95%，開發期與盲測期皆為正）"
+        return "顯著優於 0050（超額>0 機率≥95%，開發期與歷史留出期皆為正）"
     if np.isfinite(p) and p <= 0.05:
         return "顯著落後 0050（超額>0 機率≤5%）→ 不建議單獨使用"
     if dex > 0 and (not np.isfinite(hex_) or hex_ > 0):
         return "優於 0050，但統計上尚不顯著"
     if dex > 0:
-        return "開發期優於 0050、盲測期落後 → 優勢不穩定，未達統計顯著"
+        return "開發期優於 0050、歷史留出期落後 → 優勢不穩定，未達統計顯著"
     return "未優於 0050（差異未達統計顯著）"
 
 
@@ -185,7 +185,7 @@ def build_html(res: dict, cfg: dict, comparison: tuple | None = None) -> str:
          f"<title>Kosto Lab 回測報告</title><style>{CSS}</style></head><body>",
          f"<h1>{APP_NAME}｜完整測試報告</h1>",
          f"<div class='mut'>版本 {__version__}｜建置 {meta.get('built')}｜訊號 {res['protocol']['signals']} 期（每 {cfg['research']['signal_step']} 交易日）"
-         f"｜樣本外起點 {proto['first_oos']}｜盲測起點 {proto['holdout_start']}｜最新資料 {proto['last_date']}</div>"]
+         f"｜樣本外起點 {proto['first_oos']}｜歷史留出起點 {proto['holdout_start']}｜最新資料 {proto['last_date']}</div>"]
     if meta.get("synthetic"):
         p.append("<div class='banner'>⚠ 示範模式：本報告使用「合成資料」驗證程式流程，數字不代表真實台股，請勿據以投資。"
                  "連上 GitHub Actions 的真實資料後重新產生報告。</div>")
@@ -198,21 +198,21 @@ def build_html(res: dict, cfg: dict, comparison: tuple | None = None) -> str:
         ev, rb = r["eval"], r["robust"]
         rows.append({"期間": r["label"], "精選母池": f"{r['chosen_pool']['rule']}{r['chosen_pool']['size']}（{RULE_ZH[r['chosen_pool']['rule']]}）",
                      "選定模型": r["chosen"]["variant"], "開發期CAGR": ev.get("dev_cagr"), "0050同期": ev.get("dev_bench_cagr"),
-                     "開發期Sharpe": ev.get("dev_sharpe"), "開發期MDD": ev.get("dev_mdd"), "盲測CAGR": ev.get("hold_cagr"),
-                     "盲測0050": ev.get("hold_bench_cagr"), "盲測MDD": ev.get("hold_mdd"), "DSR": rb.get("dsr")})
+                     "開發期Sharpe": ev.get("dev_sharpe"), "開發期MDD": ev.get("dev_mdd"), "歷史留出CAGR": ev.get("hold_cagr"),
+                     "歷史留出0050": ev.get("hold_bench_cagr"), "歷史留出MDD": ev.get("hold_mdd"), "DSR": rb.get("dsr")})
         vrows.append({"期間": r["label"], "全樣本外CAGR": ev.get("oos_cagr"), "0050": ev.get("oos_bench_cagr"),
                       "Sharpe": ev.get("oos_sharpe"), "0050 Sharpe": _bench_sharpe(r), "最大回撤": ev.get("oos_mdd"),
                       "超額>0機率": rb.get("p_positive"), "選股力(勝母池等權/年)": r.get("vs_pool_ew", {}).get("oos"),
                       "是否顯著優於0050": verdict(r),
                       "驗收閘門": (f"{r['validation']['passed']}/{r['validation']['total']} 通過" if r.get("validation") else "—")})
-    p.append(table(pd.DataFrame(rows), {"開發期CAGR": "pct", "0050同期": "pct", "開發期MDD": "pct", "盲測CAGR": "pct",
-                                        "盲測0050": "pct", "盲測MDD": "pct", "開發期Sharpe": "{:.2f}", "PSR": "{:.2f}",
+    p.append(table(pd.DataFrame(rows), {"開發期CAGR": "pct", "0050同期": "pct", "開發期MDD": "pct", "歷史留出CAGR": "pct",
+                                        "歷史留出0050": "pct", "歷史留出MDD": "pct", "開發期Sharpe": "{:.2f}", "PSR": "{:.2f}",
                                         "DSR": "{:.2f}"}, left=("期間", "精選母池", "選定模型")))
-    p.append("<h3>與台灣50（0050）比較：全部樣本外期間（開發期＋盲測）</h3>")
+    p.append("<h3>與台灣50（0050）比較：全部樣本外期間（開發期＋歷史留出）</h3>")
     p.append(table(pd.DataFrame(vrows), {"全樣本外CAGR": "pct", "0050": "pct", "Sharpe": "{:.2f}", "0050 Sharpe": "{:.2f}",
                                          "最大回撤": "pct", "超額>0機率": "pct0", "選股力(勝母池等權/年)": "pct"},
                    left=("期間", "是否顯著優於0050")))
-    p.append("<p class='mut'>開發期＝樣本外起點到盲測起點（用來挑母池與模型）；盲測＝最後 "
+    p.append("<p class='mut'>開發期＝樣本外起點到歷史留出起點（用來挑母池與模型）；歷史留出＝最後 "
              f"{cfg['research']['holdout_months']} 個月，挑選時完全沒看。PSR＝夏普比大於 0 的機率；DSR＝扣除多次測試運氣後的機率；"
              "超額>0機率＝區塊自助法估計年化超額報酬為正的機率（≥95% 才算顯著優於 0050）。"
              "選股力＝本模型減去『同一母池全部等權持有』的年化報酬，衡量挑股本身的價值（扣除母池效果）。</p>")
@@ -226,8 +226,8 @@ def build_html(res: dict, cfg: dict, comparison: tuple | None = None) -> str:
         mt = pd.DataFrame(mix_rows)
         keep = ["期間", "組合", "dev_cagr", "dev_sharpe", "dev_mdd", "holdout_cagr", "holdout_mdd", "oos_cagr", "oos_excess_cagr", "oos_sharpe", "oos_mdd"]
         mt = mt[[c for c in keep if c in mt]].rename(columns={
-            "dev_cagr": "開發期CAGR", "dev_sharpe": "開發期Sharpe", "dev_mdd": "開發期MDD", "holdout_cagr": "盲測CAGR",
-            "holdout_mdd": "盲測MDD", "oos_cagr": "全樣本外CAGR", "oos_excess_cagr": "全期超額", "oos_sharpe": "全期Sharpe", "oos_mdd": "全期MDD"})
+            "dev_cagr": "開發期CAGR", "dev_sharpe": "開發期Sharpe", "dev_mdd": "開發期MDD", "holdout_cagr": "歷史留出CAGR",
+            "holdout_mdd": "歷史留出MDD", "oos_cagr": "全樣本外CAGR", "oos_excess_cagr": "全期超額", "oos_sharpe": "全期Sharpe", "oos_mdd": "全期MDD"})
         p.append(table(mt, {c: ("{:.2f}" if "Sharpe" in c else "pct") for c in mt.columns if c not in ("期間", "組合")}, left=("期間", "組合")))
         p.append("<p class='mut'>每日固定比例再平衡的近似值（實務上每月再平衡即可）。0050 權重越高越貼近大盤、回撤也越接近大盤。</p>")
     # ---------------- today's picks
@@ -278,7 +278,7 @@ def build_html(res: dict, cfg: dict, comparison: tuple | None = None) -> str:
         p.append(bar_chart([str(i) for i in yt.index], {c: yt[c].tolist() for c in yt.columns if c != "超額"}, "年度報酬"))
         ev = r["eval"]
         kp = [("開發期 CAGR", pct(ev.get("dev_cagr"))), ("開發期超額", pct(ev.get("dev_excess_cagr"))),
-              ("盲測 CAGR", pct(ev.get("hold_cagr"))), ("盲測超額", pct(ev.get("hold_excess_cagr"))),
+              ("歷史留出 CAGR", pct(ev.get("hold_cagr"))), ("歷史留出超額", pct(ev.get("hold_excess_cagr"))),
               ("每次周轉率", f"{r['turnover']:.0%}"), ("年交易成本(占資金)", f"{r['cost_drag']:.1%}"),
               ("單批獲利率", f"{ev.get('tr_hit_rate', float('nan')):.0%}"),
               ("單批勝0050", f"{ev.get('tr_beat_bench_rate', float('nan')):.0%}")]
@@ -302,7 +302,7 @@ def build_html(res: dict, cfg: dict, comparison: tuple | None = None) -> str:
             r["ablation"].drop(columns=["key"], errors="ignore").rename(columns=ZH), {ZH.get(k, k): v for k, v in {
                 "dev_cagr": "pct", "dev_mdd": "pct", "hold_cagr": "pct", "hold_mdd": "pct", "dev_sharpe": "{:.2f}",
                 "turnover": "pct0", "貢獻(開發期CAGR)": "pct", "貢獻(盲測CAGR)": "pct"}.items()}, left=("情境",)))
-        p.append("<p class='mut'>貢獻＝規則開啟 − 規則關閉的 CAGR（正＝有幫助）。盲測欄只供檢查，從未用來挑選。</p>")
+        p.append("<p class='mut'>貢獻＝規則開啟 − 規則關閉的 CAGR（正＝有幫助）。歷史留出欄只供檢查，從未用來挑選。</p>")
         fw = r["family_final"]
         p.append("<h3>因子與權重（最新一次估計）</h3><p>族群權重：" + "、".join(f"{k}={v:.0%}" for k, v in fw.items())
                  + "（T技術、C籌碼、F基本、K科斯托蘭尼；v2.4 起含「營收相對同業」15% 疊加，即實際用來選股的權重）</p>")
@@ -339,7 +339,7 @@ def build_html(res: dict, cfg: dict, comparison: tuple | None = None) -> str:
             ab = ab[ab["key"].isin(cases)]
             if len(ab):
                 st = "/".join(sorted(set(ab["目前"]))) if "目前" in ab else ""
-                contrib.append(f"{r['label'][:2]} 開發{pct(np.nansum(ab['貢獻(開發期CAGR)']))} 盲測{pct(np.nansum(ab.get('貢獻(盲測CAGR)', np.nan)))}"
+                contrib.append(f"{r['label'][:2]} 開發{pct(np.nansum(ab['貢獻(開發期CAGR)']))} 歷史留出{pct(np.nansum(ab.get('貢獻(盲測CAGR)', np.nan)))}"
                                + (f"（{st}）" if st else ""))
         rows.append({"書中觀念": idea, "程式實作": impl, "規則對CAGR的貢獻(正=有幫助)": "；".join(contrib) or "（不可單獨關閉）"})
     p.append(table(pd.DataFrame(rows), left=("書中觀念", "程式實作", "規則對CAGR的貢獻(正=有幫助)")))
@@ -496,6 +496,34 @@ def build_zip(res: dict, cfg: dict, comparison=None) -> bytes:
             z.writestr(f"picks_history_{h}.csv", tr.to_csv(index=False).encode("utf-8-sig"))
             z.writestr(f"nav_{h}.csv", r["nav"].to_csv().encode("utf-8-sig"))
         z.writestr("market_stage.csv", res["market"].to_csv().encode("utf-8-sig"))
+        dec = ((res.get("loop") or {}).get("decision") or {}).get("file")            # v3.49.6 當時決策檔
+        from pathlib import Path as _P
+        if dec and (_P("artifacts") / "decisions" / dec).exists():
+            z.write(_P("artifacts") / "decisions" / dec, f"decision/{dec}")
+        if (res.get("books") or {}).get("h"):                                         # v3.49.6 四帳日結與逐筆追溯
+            for f in sorted((_P("artifacts") / "books").glob("*.csv")):
+                z.write(f, f"books/{f.name}")
+        if res.get("evidence"):                                                       # v3.49.7 研究證據（每張表一個 CSV＋完整 JSON）
+            from .evidence import tables
+            for nm, t in tables(res["evidence"]).items():
+                z.writestr(f"evidence/{nm}.csv", t.to_csv(index=False).encode("utf-8-sig"))
+            z.writestr("evidence/evidence.json", json.dumps(res["evidence"], ensure_ascii=False, indent=1, default=lambda o: o.item() if hasattr(o, "item") else str(o)))
+        if (res.get("b1b") or {}).get("h"):
+            z.writestr("evidence/b1b.json", json.dumps({k: v for k, v in res["b1b"].items() if k != "horizons"}, ensure_ascii=False, indent=1, default=lambda o: o.item() if hasattr(o, "item") else str(o)))
+        js = lambda x: json.dumps(x, ensure_ascii=False, indent=1, default=lambda o: o.item() if hasattr(o, "item") else str(o))                    # noqa: E731
+        if (res.get("b1c") or {}).get("h"):                                           # v3.49.8 修正基準 B1c（含逐步差異）、第二組研究證據、影子線當日封存
+            z.writestr("evidence/b1c.json", js({k: v for k, v in res["b1c"].items() if k != "horizons"}))
+        if res.get("evidence2"):
+            from .evidence2 import tables as t2
+            for nm, t in t2(res["evidence2"]).items():
+                z.writestr(f"evidence/{nm}.csv", t.to_csv(index=False).encode("utf-8-sig"))
+            z.writestr("evidence/evidence2.json", js(res["evidence2"]))
+        if (res.get("lines") or {}).get("rows"):
+            z.writestr("evidence/sealed_lines.json", js(res["lines"]))
+        if (res.get("openday") or {}).get("rows"):
+            z.writestr("evidence/開盤後檢驗.csv", pd.DataFrame(res["openday"]["rows"]).to_csv(index=False).encode("utf-8-sig"))
+        if res.get("verdicts"):
+            z.writestr("evidence/verdicts.json", js({"rows": res["verdicts"]["rows"], "multi": (res.get("watch") or {}).get("multi")}))
         z.writestr("README.txt", (
             "Kosto Lab 測試報告\n"
             "report.html          完整報告（手機/電腦瀏覽器開啟）\n"

@@ -2,7 +2,7 @@
 
 每個因子在全市場的百分位 → 分 8 族平均 → 族百分位 → 族權重加總成 0～100 分。
 族權重兩個候選：C1＝族 IC-IR（只用已到期的歷史、每 6 個月重估、與等權各半、單族 ≤35%）；C2＝等權。
-驗證：十分組單調性、門檻 {60,65,70,75,80} 在開發期選、盲測期只報告；同一批訊號日與正式模型的名單比較。
+驗證：十分組單調性、門檻 {60,65,70,75,80} 在開發期選、歷史留出期只報告；同一批訊號日與正式模型的名單比較。
 只做排名與研究，不直接改正式模型；要改模型只能走影子模型 W15／W16（kosto/watch.py）前瞻 120 個交易日。
 """
 from __future__ import annotations
@@ -37,8 +37,7 @@ FAMILIES = {
     "kosto": ("科斯托蘭尼", ()),   # k_*
 }
 FAM_ZH = {k: v[0] for k, v in FAMILIES.items()}
-FAM_COLOR = {"mom": "#f0464b", "tech": "#f59e0b", "risk": "#64748b", "chip": "#8b5cf6", "rev": "#0ea5e9", "fund": "#16a34a",
-             "link": "#14b8a6", "kosto": "#e9a23b"}
+FAM_COLOR = {"mom": "#2743d3", "tech": "#e0a100", "risk": "#7f8fe8", "chip": "#a3246f", "rev": "#159a90", "fund": "#d9632b", "link": "#5f636c", "kosto": "#b9bdc6"}      # v3.49.9 與全站圖表同一組色
 
 
 def family_of(name: str) -> str | None:
@@ -159,7 +158,7 @@ def family_ic(B, h: str, P: np.ndarray, el: np.ndarray) -> np.ndarray:
 
 
 class Calendar:
-    """與正式研究相同的時間切分：第一個樣本外日、每 6 個月重估點、最後 12 個月盲測。"""
+    """與正式研究相同的時間切分：第一個樣本外日、每 6 個月重估點、最後 12 個月歷史留出。"""
 
     def __init__(self, B):
         r = (B.meta.get("config") or {}).get("research") or {}
@@ -225,6 +224,19 @@ def _tstat(x: np.ndarray, H: int, step: int) -> float:
     return float(x.mean() / (x.std(ddof=1) / np.sqrt(len(x))) * np.sqrt(min(1.0, step / max(H, 1))))
 
 
+MIN_KNOWN = 0.80                                # 母池裡至少八成股票有到期報酬，這一天才算到期
+
+
+def _excess(f: np.ndarray, sel, uni) -> float:
+    """一份名單的超額：名單在 t 日凍結；買不到或沒有報酬的席位留現金（0），不換人、也不因為一檔停牌就丟掉整天。母池平均只算買得到的。
+    v3.49.8：門檻驗證與正式模型共用這一個函式（以前一個整日作廢、一個逐檔跳過，兩邊不能比）。"""
+    u = f[uni]
+    k = np.isfinite(u)
+    if not len(sel) or k.sum() < 30 or k.mean() < MIN_KNOWN:
+        return float("nan")
+    return float(np.nan_to_num(f[sel]).mean() - u[k].mean())
+
+
 def threshold_series(S: np.ndarray, fwd: np.ndarray, el: np.ndarray, T: float) -> tuple[np.ndarray, np.ndarray]:
     """Select using information at t. No substitution when a selected outcome is missing."""
     ex = np.full(S.shape[0], np.nan)
@@ -234,8 +246,7 @@ def threshold_series(S: np.ndarray, fwd: np.ndarray, el: np.ndarray, T: float) -
         sel = idx[S[i,idx]>=T]
         sel = sel[np.argsort(-S[i,sel], kind="stable")[:15]]
         n[i] = len(sel)
-        if len(sel) and len(idx)>=30 and np.isfinite(fwd[i,idx]).all():
-            ex[i] = float(fwd[i,sel].mean()-fwd[i,idx].mean())
+        ex[i] = _excess(fwd[i], sel, idx)
     return ex, n
 
 
@@ -263,17 +274,16 @@ def main_model_series(B, tranches, fwd: np.ndarray, el: np.ndarray) -> np.ndarra
         i = int(r["i"])
         if i >= fwd.shape[0]:
             continue
-        js = [tix[t] for t in r["picks"] if t in tix and np.isfinite(fwd[i, tix[t]])]
-        base = el[i] & np.isfinite(fwd[i])
-        if js and base.sum() >= 30:
-            out[i] = float(np.mean(fwd[i, js]) - np.mean(fwd[i, base]))
+        out[i] = _excess(fwd[i], [tix[t] for t in r["picks"] if t in tix], np.flatnonzero(el[i]))
     return out
 
 
 def _seg(x: np.ndarray, rows, H: int, step: int, cost: float = 0.0) -> dict:
     v = x[rows]
     v = v[np.isfinite(v)] - cost
-    return {"n": int(len(v)), "mean": float(v.mean()) if len(v) else np.nan, "t": _tstat(v, H, step),
+    from .evidence import block_ci
+    lo, hi = block_ci(v, max(1, int(np.ceil(H / step))), overlap=True)                     # v3.49.8 日期區塊自助法 90% 區間（重疊持有期不是獨立樣本）
+    return {"n": int(len(v)), "mean": float(v.mean()) if len(v) else np.nan, "lo": lo, "hi": hi, "t": _tstat(v, H, step),
             "hit": float((v > 0).mean()) if len(v) else np.nan}
 
 
@@ -291,7 +301,7 @@ def run(B, res: dict | None = None, horizons=HZ, log=None) -> dict:
             out[h] = _one(B, h, int(hd[h]), cal, el, ((res or {}).get("horizons") or {}).get(h, {}).get("tranches"))
             if log:
                 v = out[h]["valid"]
-                log(f"綜合分 {HZ_ZH[h]}：採用 {out[h]['mode']}、門檻 {out[h]['T']}、盲測扣成本 {v['hold']['mean']:+.2%}（t={v['hold']['t']:.1f}）"
+                log(f"綜合分 {HZ_ZH[h]}：採用 {out[h]['mode']}、門檻 {out[h]['T']}、歷史留出扣成本 {v['hold']['mean']:+.2%}（t={v['hold']['t']:.1f}）"
                     f"、十分組相關 {v['mono']:.2f} → {'通過' if v['pass'] else '未通過'}")
         except Exception as e:  # noqa: BLE001
             out[h] = {"error": f"{type(e).__name__}: {e}"}
@@ -331,7 +341,7 @@ def _one(B, h: str, H: int, cal: Calendar, el: np.ndarray, tranches) -> dict:
         row = {"T": T, "n_avg": float(finite_mean(n[dev])) if len(dev) else np.nan,
                "few": float(np.mean(n[dev] <= 3)) if len(dev) else np.nan,
                "dev_gross": dg["mean"], "dev": d["mean"], "dev_t": d["t"], "dev_hit": d["hit"],
-               "hold": ho["mean"], "hold_t": ho["t"], "hold_hit": ho["hit"], "n_dev": d["n"], "n_hold": ho["n"]}
+               "hold": ho["mean"], "hold_lo": ho["lo"], "hold_hi": ho["hi"], "hold_t": ho["t"], "hold_hit": ho["hit"], "n_dev": d["n"], "n_hold": ho["n"]}
         tab.append(row)
         if row["n_avg"] >= 5 and np.isfinite(row["dev_t"]):
             if best is None or row["dev_t"] > best["dev_t"] + 0.1:
@@ -342,7 +352,7 @@ def _one(B, h: str, H: int, cal: Calendar, el: np.ndarray, tranches) -> dict:
     dec = deciles(S_, fwd, el, hold)
     dd = np.array(dec, float)
     mono = rank_corr(dd, np.arange(10)) if np.isfinite(dd).sum() >= 8 else np.nan
-    hold_ok = bool(np.isfinite(best["hold"]) and best["hold"] > 0 and np.isfinite(best["hold_t"]) and best["hold_t"] >= 1.0)
+    hold_ok = bool(np.isfinite(best["hold"]) and best["hold"] > 0 and np.isfinite(best["hold_t"]) and best["hold_t"] >= 1.0 and np.isfinite(best["hold_lo"]) and best["hold_lo"] > 0)      # v3.49.8：另要 90% 區塊區間下緣 > 0；以前只看 t ≥ 1 太鬆
     passed = bool(calibrated and hold_ok and np.isfinite(mono) and mono >= 0.8)
     mm = main_model_series(B, tranches, fwd, el)
     ex_best, _ = threshold_series(S_, fwd, el, best["T"])
@@ -362,7 +372,7 @@ def _one(B, h: str, H: int, cal: Calendar, el: np.ndarray, tranches) -> dict:
             "ic_dev": {m: cand[m]["ic_dev"] for m in cand}, "ic_hold": {m: cand[m]["ic_hold"] for m in cand},
             "weights": dict(zip(fams, np.round(w_now, 4).tolist())), "hist": cand[mode]["hist"], "fam_ic": fam_ic,
             "table": tab, "T": int(best["T"]), "deciles": dec, "cmp": cmp_, "series": series,
-            "valid": {"hold": {"mean": best["hold"], "t": best["hold_t"], "n": best["n_hold"]}, "mono": mono, "pass": passed,
+            "valid": {"hold": {"mean": best["hold"], "t": best["hold_t"], "n": best["n_hold"], "lo": best["hold_lo"], "hi": best["hold_hi"]}, "mono": mono, "pass": passed,
                       "dev_from": str(cal.dates[cal.first_oos].date()) if cal.first_oos < cal.S else "",
                       "hold_from": str(cal.dates[cal.holdout].date()) if cal.holdout < cal.S else ""},
             "latest": latest, "asof": str(cal.dates[-1].date())}

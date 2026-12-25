@@ -153,7 +153,7 @@ def render_progress(st, status: dict, repo: str, local: bool) -> None:
     stage = status.get("stage", "")
     pct = float(status.get("percent", 0) or 0)
     if stage == "done" or status.get("research"):
-        st.success("✅ 資料與研究已完成。若畫面沒更新，請按右上角 ⋮ → Rerun，或稍候 1~2 分鐘。")
+        st.success("✓ 資料與研究已完成。若畫面沒更新，請按右上角 ⋮ → Rerun，或稍候 1~2 分鐘。")
     st.progress(min(pct, 1.0), text=f"資料庫完成度 {pct:.0%}" + (f"（約剩 {eta_hours(status, local):.1f} 小時）" if pct < 1 else ""))
     cols = st.columns(5)
     for k, (g, zh) in enumerate(GROUP_ZH.items()):

@@ -177,6 +177,8 @@ def fetch_watch(scope,text,years=5):
         raise ValueError("限 1 至 80 檔，台股用數字或代號.TWO，美股用英文字母，空格分隔")
     if len({t.split(".")[0] for t in codes})<len(codes) and m=="TW":raise ValueError("股票代碼重複")
     if years not in (5,10,18):raise ValueError("自選池歷史年數限 5、10 或 18 年")
+    from .netsafe import guard
+    guard("yahoo")
     end=local(m)
     duration={"range":"5y"} if years==5 else {"period1":int((end-pd.DateOffset(years=years)).timestamp()),"period2":int(end.timestamp())}
     def get(t):

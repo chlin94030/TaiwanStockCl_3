@@ -27,7 +27,7 @@ LABELS = {"up3": ("漲幅超過3%", "bull"), "dn3": ("跌幅超過3%", "bear"),
           "lu_open": ("漲停打開", "bear"), "ld_open": ("跌停打開", "bull"),
           "x_ma5_up": ("突破5MA", "bull"), "x_ma5_dn": ("跌破5MA", "bear"),
           "vol_5": ("突破5日大量", "vol"), "vol_20": ("突破20日大量", "vol"), "vol_60": ("突破60日大量", "vol")}
-STYLE = {"bull": "#f0464b", "bear": "#16a35f", "vol": "#e9a23b", "stale": "#64748b"}
+STYLE = {"bull": "#d3262f", "bear": "#12804a", "vol": "#8a6400", "stale": "#5f636c"}
 
 
 def levels(daily: pd.DataFrame, today, prev_close: float) -> dict:
@@ -179,9 +179,9 @@ def timeline_html(evs: list[dict]) -> str:
     rows = {}
     for e in evs:
         rows.setdefault(e["time"], []).append(e)
-    h = [f"<div style='font-weight:700;margin-bottom:4px'>今日盤中訊號：目前累計成立 <span style='color:#e9a23b'>{len(evs)}</span> 訊號</div>"]
+    h = [f"<div style='font-weight:700;margin-bottom:4px'>今日盤中訊號：目前累計成立 <span style='color:var(--warn)'>{len(evs)}</span> 訊號</div>"]
     for k, tm in enumerate(sorted(rows, reverse=True)):
-        bg = "background:color-mix(in srgb,#e9a23b 10%,transparent);" if k == 0 else ""
+        bg = "background:var(--panel2);" if k == 0 else ""
         h.append(f"<div style='display:flex;gap:10px;align-items:center;padding:6px 8px;border-bottom:1px solid var(--line2);{bg}'>"
                  f"<span class='kq-mono' style='min-width:62px;color:var(--muted)'>{pd.Timestamp(tm):%H:%M:%S}</span>"
                  f"<span>{''.join(tag(e) for e in rows[tm])}</span></div>")

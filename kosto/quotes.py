@@ -38,6 +38,20 @@ def _levels(x) -> list[float]:
     return out
 
 
+def _first_size(px, qty) -> float:
+    """最佳一檔（跳過 0＝市價）的張數；沒有就 NaN。只供顯示，不主張可成交量。"""
+    p, q = _levels(px), _levels(qty)
+    return next((float(q[i]) for i, v in enumerate(p) if v > 0 and i < len(q)), np.nan)
+
+
+def _tlong(x):
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return None
+    return v / 1000.0 if np.isfinite(v) and v > 1e11 else None
+
+
 def parse_mis(payload: dict) -> pd.DataFrame:
     rows = []
     for m in payload.get("msgArray", []) or []:
@@ -69,6 +83,9 @@ def parse_mis(payload: dict) -> pd.DataFrame:
                      "open": _num(m.get("o")), "high": _num(m.get("h")), "low": _num(m.get("l")),
                      "volume": _num(m.get("v")), "bid": bid, "ask": ask, "limit_up": up, "limit_down": dn, "lock": lock,
                      "time": m.get("t") or m.get("%", ""), "date": m.get("d", ""),
+                     "vendor_ts": _tlong(m.get("tlong")),                     # v3.49.5 證交所快照時間（毫秒）
+                     "trade_ts": None,                                        # v3.49.6 快照沒有成交時間；由 TradeTracker 依累計量推定
+                     "bid_size": _first_size(m.get("b"), m.get("g")), "ask_size": _first_size(m.get("a"), m.get("f")),
                      "chg": (last / prev - 1) if np.isfinite(last) and np.isfinite(prev) and prev > 0 else np.nan})
     df = pd.DataFrame(rows)
     return df.drop_duplicates("ticker", keep="last") if len(df) else df
@@ -86,6 +103,7 @@ class Quotes:
         self._warm = 0.0
         self._fail = 0.0                 # 上次失敗時間：失敗後 cooldown 秒內不再嘗試（避免每次重新整理都卡住）
         self.error = ""
+        self.raw = None                  # v3.49.6 原始封包留存（kosto/rawlog.py；預設關）
 
     def _warmup(self):
         if time.time() - self._warm > 600:
@@ -135,22 +153,26 @@ class Quotes:
 
     def get_batch(self, channels: list[str]) -> pd.DataFrame:
         """v3.29 給 QuoteHub：一次請求（最多約 80 檔），失敗或空回應就丟例外（由 QuoteHub 統一退避、限流），這裡不重試。"""
+        from .feeds import FeedError, check_response, classify
         self._warmup()
         try:
             r = self.s.get(f"{MIS}/api/getStockInfo.jsp",
                            params={"ex_ch": "|".join(channels), "json": "1", "delay": "0", "_": int(time.time() * 1000)}, timeout=self.timeout)
+            if self.raw is not None:
+                self.raw("twse", "getStockInfo", getattr(r, "status_code", 0), getattr(r, "text", ""))
+            check_response(r, "證交所")                      # v3.49.4 分清楚是被擋（403／429／HTML 擋頁）還是網路問題
             r.raise_for_status()
             js = r.json()
-        except (requests.RequestException, ValueError) as e:
+        except (requests.RequestException, ValueError, FeedError) as e:
             self.s = requests.Session()                      # 證交所偶爾斷掉閒置連線 → 下次換新連線、重新暖機
             self.s.headers.update(UA)
             self._warm = 0.0
-            _health("twse", False, f"{type(e).__name__}: {e}")
+            _health("twse", False, f"{classify(e)}｜{type(e).__name__}: {e}")
             raise
         df = parse_mis(js)
         if channels and df.empty:
             _health("twse", False, "empty")
-            raise RuntimeError(f"證交所沒有回傳報價（{js.get('rtmessage') or js.get('rtcode') or 'empty'}）")
+            raise FeedError("empty", f"證交所沒有回傳報價（{js.get('rtmessage') or js.get('rtcode') or 'empty'}）")
         _health("twse", True)
         return df
 
@@ -167,38 +189,67 @@ def _health(src: str, ok: bool, err: str = ""):
 FUGLE = os.environ.get("KOSTO_FUGLE_HOST", "https://api.fugle.tw/marketdata/v1.0/stock")      # v3.42 測試可指向模擬伺服器
 
 
-def fugle_quotes(tickers, key: str, timeout: float = 5.0, session=None) -> pd.DataFrame:
-    """v3.29 選用的第二個即時來源：富果行情 API（使用者自己的 FUGLE_API_KEY）。證交所被擋時，只補畫面上的幾檔（最多 30 檔）。
-    欄位：lastPrice／closePrice、previousClose／referencePrice、openPrice、highPrice、lowPrice、total.tradeVolume、lastUpdated（微秒）。"""
+def parse_fugle(t: str, j: dict) -> dict:
+    """富果 intraday/quote → 一列。v3.49.6：官方文件寫明 lastPrice「包含試撮」，所以成交價只用 lastTrade.price、成交時間只用 lastTrade.time；
+    試撮階段（isTrial）標 trial；沒有 lastTrade 就沒有成交時間，不再拿 lastUpdated 代替。bids／asks 價格 0＝市價委託，跳過。"""
+    from .feeds import to_epoch
+    lt = j.get("lastTrade") if isinstance(j.get("lastTrade"), dict) else {}
+    lr = j.get("lastTrial") if isinstance(j.get("lastTrial"), dict) else {}
+    trial = bool(j.get("isTrial"))
+    px, src = _num(lt.get("price")), "fugle"
+    if not np.isfinite(px):
+        px, src = (_num(lr.get("price")), "trial") if trial else (_num(j.get("closePrice")), "pz")
+    prev = _num(j.get("previousClose") or j.get("referencePrice"))
+    ref = _num(j.get("referencePrice"))
+    prev = ref if np.isfinite(ref) else prev                                    # 除權息日以參考價算漲跌
+    trade_ep, vendor_ep = to_epoch(lt.get("time")), to_epoch(j.get("lastUpdated"))
+    halt = j.get("tradingHalt")
+    halted = bool((halt.get("isHalted") if isinstance(halt, dict) else halt) or j.get("isTradingHalt") or j.get("isLimitUpHalt") or j.get("isLimitDownHalt")
+                  or j.get("isDelayedOpen") or j.get("isDelayedClose"))
+    show = trade_ep if trade_ep is not None else vendor_ep
+    tm = pd.Timestamp(show, unit="s", tz="UTC").tz_convert("Asia/Taipei") if show is not None else None
+
+    def best(xs):
+        for x in xs or []:
+            v = _num((x or {}).get("price"))
+            if np.isfinite(v):
+                return v, _num((x or {}).get("size"))
+        return np.nan, np.nan
+    (bid, bs), (ask, as_) = best(j.get("bids")), best(j.get("asks"))
+    tot = j.get("total") or {}
+    return {"ticker": str(t), "name": j.get("name", ""), "price": px, "src": src, "prev": prev, "open": _num(j.get("openPrice")), "high": _num(j.get("highPrice")),
+            "low": _num(j.get("lowPrice")), "volume": _num(tot.get("tradeVolume")), "bid": bid, "ask": ask, "bid_size": bs, "ask_size": as_, "limit_up": np.nan,
+            "limit_down": np.nan, "lock": "up" if j.get("isLimitUpPrice") else ("down" if j.get("isLimitDownPrice") else ""),
+            "time": f"{tm:%H:%M:%S}" if tm is not None else "", "date": f"{tm:%Y%m%d}" if tm is not None else str(j.get("date", "")).replace("-", ""),
+            "trade_ts": trade_ep if src == "fugle" else None, "trade_basis": "vendor_trade_time" if trade_ep is not None and src == "fugle" else "unknown",
+            "vendor_ts": vendor_ep, "trial": trial, "halted": halted, "serial": lt.get("serial"),
+            "chg": (px / prev - 1) if np.isfinite(px) and np.isfinite(prev) and prev > 0 else np.nan}
+
+
+def fugle_quotes(tickers, key: str, timeout: float = 5.0, session=None, raw=None) -> pd.DataFrame:
+    """富果行情 API（使用者自己的 FUGLE_API_KEY；一檔一個 HTTP 請求）。429 立即停手並回報 Retry-After；raw＝原始封包留存函式（不含金鑰）。"""
+    from .feeds import FeedError, retry_after
     s = session or requests.Session()
-    rows = []
+    rows, limited = [], None
     for t in list(dict.fromkeys(tickers))[:30]:
         try:
             r = s.get(f"{FUGLE}/intraday/quote/{t}", headers={"X-API-KEY": key}, timeout=timeout)
+            if raw is not None:
+                raw("fugle", f"intraday/quote/{t}", getattr(r, "status_code", 0), getattr(r, "text", ""))
             if r.status_code == 429:
+                limited = FeedError("blocked", "富果 HTTP 429（額度用完）", 429, retry_after(r))
                 break
             r.raise_for_status()
             j = r.json()
         except (requests.RequestException, ValueError):
             continue
-        last = _num(j.get("lastPrice") or j.get("closePrice"))
-        prev = _num(j.get("previousClose") or j.get("referencePrice"))
-        tot = j.get("total") or {}
-        tm = None
-        try:
-            tm = pd.Timestamp(int(j.get("lastUpdated")), unit="us", tz="UTC").tz_convert("Asia/Taipei") if j.get("lastUpdated") else None
-        except (TypeError, ValueError, OverflowError):
-            tm = None
-        bids, asks = j.get("bids") or [], j.get("asks") or []
-        rows.append({"ticker": str(t), "name": j.get("name", ""), "price": last, "src": "fugle", "prev": prev,
-                     "open": _num(j.get("openPrice")), "high": _num(j.get("highPrice")), "low": _num(j.get("lowPrice")),
-                     "volume": _num(tot.get("tradeVolume")), "bid": _num((bids[0] or {}).get("price")) if bids else np.nan,
-                     "ask": _num((asks[0] or {}).get("price")) if asks else np.nan, "limit_up": np.nan, "limit_down": np.nan,
-                     "lock": "up" if j.get("isLimitUpPrice") else ("down" if j.get("isLimitDownPrice") else ""),
-                     "time": f"{tm:%H:%M:%S}" if tm is not None else "",
-                     "date": f"{tm:%Y%m%d}" if tm is not None else str(j.get("date", "")).replace("-", ""),
-                     "chg": (last / prev - 1) if np.isfinite(last) and np.isfinite(prev) and prev > 0 else np.nan})
-    return pd.DataFrame(rows)
+        rows.append(parse_fugle(t, j))
+    if limited is not None and not rows:
+        raise limited
+    df = pd.DataFrame(rows)
+    if limited is not None:
+        df.attrs["limited"] = limited.retry_after or 60.0
+    return df
 
 
 def now_tw() -> pd.Timestamp:

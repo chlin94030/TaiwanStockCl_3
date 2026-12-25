@@ -12,12 +12,12 @@ from .config import STAGES
 
 # 原著的定義（成交量、持股人數）與該做的事
 STAGE_INFO = {
-    "A1": dict(name="修正階段（上漲起點）", book="成交量小、持股人數少", act="買入", color="#3b82f6"),
-    "A2": dict(name="相隨階段（上漲）", book="成交量和持股人數增加", act="等待、保留股票", color="#22c55e"),
-    "A3": dict(name="過熱階段（上漲末段）", book="成交量異常活躍、持股人數多；X 點最高", act="賣出", color="#f59e0b"),
-    "B1": dict(name="修正階段（下跌起點）", book="成交量小、持股人數開始下降", act="賣出", color="#ef4444"),
-    "B2": dict(name="相隨階段（下跌）", book="成交量增加、持股人數繼續降低", act="等待、保留現金", color="#a855f7"),
-    "B3": dict(name="過熱階段（下跌末段）", book="成交量很大、持股人數很低；Y 點最低", act="買入", color="#06b6d4"),
+    "A1": dict(name="修正階段（上漲起點）", book="成交量小、持股人數少", act="買入", color="#2743d3"),
+    "A2": dict(name="相隨階段（上漲）", book="成交量和持股人數增加", act="等待、保留股票", color="#8fa2ff"),
+    "A3": dict(name="過熱階段（上漲末段）", book="成交量異常活躍、持股人數多；X 點最高", act="賣出", color="#ffd21f"),
+    "B1": dict(name="修正階段（下跌起點）", book="成交量小、持股人數開始下降", act="賣出", color="#d9632b"),
+    "B2": dict(name="相隨階段（下跌）", book="成交量增加、持股人數繼續降低", act="等待、保留現金", color="#a3246f"),
+    "B3": dict(name="過熱階段（下跌末段）", book="成交量很大、持股人數很低；Y 點最低", act="買入", color="#159a90"),
 }
 
 # 原著原則 → 模型做法 → 歷史驗證 → 狀態（v1.1～v3.3 的結論）
@@ -208,7 +208,7 @@ def egg_svg(stage: str, scores: dict | None = None, width: int = 560) -> str:
         r = 30 if on else 22
         s.append(f"<circle cx='{x}' cy='{y}' r='{r}' fill='{info['color'] if on else 'var(--panel2)'}' stroke='{info['color']}' stroke-width='{3 if on else 1.5}'"
                  + (" style='filter:drop-shadow(0 0 8px " + info["color"] + ")'" if on else "") + "/>")
-        s.append(f"<text x='{x}' y='{y + 5}' text-anchor='middle' fill='{'#0b1020' if on else 'var(--strong)'}' font-size='{15 if on else 13}' font-weight='700'>{k}</text>")
+        s.append(f"<text x='{x}' y='{y + 5}' text-anchor='middle' fill='{'#16171b' if on else 'var(--strong)'}' font-size='{15 if on else 13}' font-weight='700'>{k}</text>")
         if sc is not None and np.isfinite(sc):
             s.append(f"<text x='{x}' y='{y + (r + 14)}' text-anchor='middle' fill='var(--muted)' font-size='10.5'>{sc:.2f}</text>")
     s.append("</svg>")

@@ -23,76 +23,92 @@ def _arrays(B):
 
 
 def stock_entries(B, log: list[dict], h: str | None = None) -> pd.DataFrame:
-    """每一份名單 × 每一檔：持有期間報酬（未到期算到最新收盤）、同期 0050、超額。"""
+    """每一份名單 × 每一席：狀態、持有期間報酬（未到期算到最新收盤）、同期 0050、超額。v3.49.8：和逐份統計、正式重播共用 kosto.seatbook 的規則。"""
     if not log or "R" not in B.a:
         return pd.DataFrame()
-    days = B.days
-    R, OC, GAP, bench = _arrays(B)
-    tix = {t: j for j, t in enumerate(B.tickers)}
-    rows = []
+    from .seatbook import score_list, tradable_arrays
+    A, tix, rows = tradable_arrays(B), {t: j for j, t in enumerate(B.tickers)}, []
     for x in log:
         if h and x.get("h") != h:
             continue
-        d = pd.Timestamp(x["date"])
-        t = int(days.searchsorted(d))
-        if t >= len(days) or days[t] != d or t + 1 >= len(days):
+        s = score_list(B, x, A, tix)
+        if s is None or not np.isfinite(s["bench"]):
             continue
-        e, H = t + 1, int(x.get("days", 20))
-        last = min(t + H, len(days) - 1)
-        matured = t + H + 1 < len(days)
-        b = float(np.prod(1 + bench[e: last + 1]) - 1)
-        for s in x.get("picks", []):
-            j = tix.get(s)
-            if j is None:
-                continue
-            v = (1 + np.nan_to_num(OC[e, j])) * np.prod(1 + np.nan_to_num(R[e + 1: last + 1, j]))
-            if matured:
-                v *= 1 + np.nan_to_num(GAP[t + H + 1, j])
-            rows.append({"date": d, "h": x.get("h"), "ticker": s, "ret": float(v - 1), "bench": b,
-                         "excess": float(v - 1 - b), "matured": matured, "held": last - t})
+        for q in s["seats"]:
+            rows.append({"date": pd.Timestamp(x["date"]), "h": x.get("h"), "ticker": q["ticker"], "ret": q["ret"], "bench": s["bench"], "excess": q["ret"] - s["bench"],
+                         "matured": s["matured"], "held": s["held_days"], "seat": q["seat"], "state": q["state"], "comparable": s["comparable"]})
     return pd.DataFrame(rows)
 
 
 def tranche_nav(B, log: list[dict], h: str) -> pd.DataFrame:
-    """照名單實際操作：每天 1/H 資金買進當天名單，在手批次等權。回傳每日 strat／bench 報酬與在手批次數。"""
+    """照名單實際操作：每天一批資金買進當天名單，在手批次等權。欄位：
+      strat  正式名次權重、扣成本前      net  同上、扣掉每一席真的發生的買賣成本      equal  同一份名單改等權、扣成本前      bench  同一段時間持有 0050      n  在手批次數
+    v3.49.8：買不到、查不到的席位留現金，不再把其他席位放大；出場日賣不掉就續抱到能賣的開盤。
+    v3.49.9：(1) 一批買進後就不再平衡，和逐份統計、回測引擎一致（以前每天把 8 檔拉回等權）；(2) 用正式的名次權重，等權另列；
+    (3) 另列扣成本後的淨值——以前畫面上最大的那個數字是扣成本前的等權，沒有註明；(4) 出場日之後只剩賣不掉的那幾席時，批次只按剩下的比例計，0050 也按同一比例，不再拿 0 去平均。"""
     if not log or "R" not in B.a:
         return pd.DataFrame()
+    from .benchwin import arrays
+    from .seatbook import COST_BUY, COST_SELL, positions, seat, tilt_weights, tradable_arrays
     days = B.days
-    R, OC, GAP, bench = _arrays(B)
+    A = tradable_arrays(B)
+    bench = B.a["BENCH"].astype(float)
     tix = {t: j for j, t in enumerate(B.tickers)}
     D = len(days)
-    acc = np.zeros(D)
-    cnt = np.zeros(D)
-    first = None
+    acc, cnt, bacc = {k: np.zeros(D) for k in ("strat", "net", "equal")}, np.zeros(D), np.zeros(D)
+    A0, first = arrays(B), None
     for x in log:
-        if x.get("h") != h:
+        if x.get("h") != h or not x.get("picks"):
             continue
-        d = pd.Timestamp(x["date"])
-        t = int(days.searchsorted(d))
-        if t >= D or days[t] != d or t + 1 >= D:
-            continue
-        js = [tix[s] for s in x.get("picks", []) if s in tix]
-        if not js:
+        t = positions(B, x)
+        if t is None or t + 1 >= D:
             continue
         H = int(x.get("days", 20))
-        e = t + 1
+        e, n = t + 1, len(x["picks"])
         first = e if first is None else min(first, e)
-        for k in range(e, min(t + H + 1, D - 1) + 1):
-            if k == e:
-                r = np.nanmean(OC[e, js])                  # 進場日：開盤買到收盤
-            elif k == t + H + 1:
-                r = np.nanmean(GAP[k, js])                 # 出場日：前一天收盤到開盤賣
-            else:
-                r = np.nanmean(R[k, js])
-            if np.isfinite(r):
-                acc[k] += r
-                cnt[k] += 1
+        path = np.zeros((D, n))
+        buy, sell = np.zeros(n, bool), np.full(n, -1)
+        for k, s in enumerate(x["picks"]):
+            j = tix.get(s)
+            q = seat(A, j, t, H)
+            if j is None or q["state"] == "未成交":
+                continue
+            buy[k] = True
+            end = q["exit"] if q["exit"] is not None else D
+            path[e, k] = A["OC"][e, j]
+            path[e + 1: end, k] = A["R"][e + 1: end, j]
+            if q["exit"] is not None:
+                path[q["exit"], k] = A["GAP"][q["exit"], j]
+                sell[k] = q["exit"]
+        z = min(t + H + 1, D - 1)
+        stop = max([z, *(int(q) for q in sell)]) if (sell >= 0).any() else z
+        if (buy & (sell < 0)).any() and t + H + 1 < D:                                        # 到期了但到今天都還賣不掉：一直算在手上
+            stop = D - 1
+        val = np.cumprod(1 + path[e: stop + 1], axis=0)                                       # 每一席從進場起的淨值（1＝剛買）
+        fee = np.where(buy, 1 - COST_BUY, 1.0) * np.where((np.arange(e, stop + 1)[:, None] >= sell) & (sell >= 0), 1 - COST_SELL, 1.0)
+        hold = buy & (np.arange(e, stop + 1)[:, None] <= np.where(sell >= 0, sell, D))        # 當天還有沒有這一席（出場當天算有）
+        wt = {"strat": tilt_weights(n), "net": tilt_weights(n), "equal": np.full(n, 1 / n)}
+        size = np.ones(stop - e + 1)
+        late = np.arange(e, stop + 1) > t + H + 1
+        if late.any():
+            prev = np.vstack([np.ones((1, n)), val[:-1]])
+            size[late] = ((prev * hold) @ wt["strat"] / (prev @ wt["strat"]))[late]
+        for k, w in wt.items():
+            v = (val * fee if k == "net" else val) @ w
+            r = v / np.r_[1.0, v[:-1]] - 1
+            acc[k][e: stop + 1] += r
+        cnt[e: stop + 1] += size
+        for k in range(e, stop + 1):
+            q = A0["oc"][k] if k == e else (A0["gap"][k] if k == t + H + 1 else A0["r"][k])      # v3.49.7：每一批的 0050 用同一段時間（進場日盤中、出場日隔夜）
+            bacc[k] += (q if np.isfinite(q) else A0["r"][k]) * size[k - e]
     if first is None:
         return pd.DataFrame()
     idx = slice(first, D)
+    on = cnt[idx] > 1e-12
     with np.errstate(invalid="ignore"):
-        strat = np.where(cnt[idx] > 0, acc[idx] / np.maximum(cnt[idx], 1), 0.0)
-    return pd.DataFrame({"strat": strat, "bench": np.nan_to_num(bench[idx]), "n": cnt[idx]}, index=days[idx])
+        out = {k: np.where(on, v[idx] / np.where(on, cnt[idx], 1), 0.0) for k, v in acc.items()}
+        ben = np.where(on, bacc[idx] / np.where(on, cnt[idx], 1), np.nan_to_num(bench[idx]))
+    return pd.DataFrame({**out, "bench": ben, "n": cnt[idx]}, index=days[idx])
 
 
 def _mdd(r: np.ndarray) -> float:
@@ -107,6 +123,10 @@ def nav_stats(nv: pd.DataFrame) -> dict:
     out = {"days": int(len(nv)), "start": str(nv.index[0].date()), "end": str(nv.index[-1].date()),
            "ret": float(np.prod(1 + s) - 1), "bench": float(np.prod(1 + b) - 1), "mdd": _mdd(s), "b_mdd": _mdd(b)}
     out["excess"] = out["ret"] - out["bench"]
+    if "net" in nv:                                                       # v3.49.9：扣成本後才是照著做會拿到的
+        x = nv["net"].to_numpy(float)
+        out.update({"ret_net": float(np.prod(1 + x) - 1), "mdd_net": _mdd(x), "ret_equal": float(np.prod(1 + nv["equal"].to_numpy(float)) - 1)})
+        out["excess_net"] = out["ret_net"] - out["bench"]
     if len(s) >= 10 and np.std(b) > 0:
         out["beta"] = float(np.cov(s, b, ddof=1)[0, 1] / np.var(b, ddof=1))
         out["corr"] = float(np.corrcoef(s, b)[0, 1])
@@ -128,14 +148,17 @@ def list_stats(B, log: list[dict]) -> dict:
     if t.empty:                                   # v3.49.1：只有今天一份（還沒有任何報酬）時不算，避免 NaT 讓整頁出錯
         return out
     t["excess"] = t["ret"] - t["bench"]
-    span = len(pd.bdate_range(pd.Timestamp(t["date"].min()), pd.Timestamp(B.days[-1])))
+    span = int((pd.DatetimeIndex(B.days) >= pd.Timestamp(t["date"].min())).sum())                 # v3.50.0 真正的交易日數（以前把國定假日也算進去，獨立份數略為高估）
     for h, g in t.groupby("h"):
         H = int(g["days"].iloc[0]) if "days" in g else 20
-        m, o = g[g["matured"]], g[~g["matured"]]
-        r = {"n": int(len(g)), "matured": int(len(m)), "open": int(len(o)), "H": H, "eff_n": round(span / max(H, 1), 1)}
+        mm, o = g[g["matured"].astype(bool)], g[~g["matured"].astype(bool)]
+        m = mm[mm["comparable"].astype(bool)]                                                  # v3.49.8：近似基準、缺件、賣不掉的不進平均與勝率
+        r = {"n": int(len(g)), "matured": int(len(mm)), "open": int(len(o)), "H": H, "eff_n": round(span / max(H, 1), 1), "comparable": int(len(m)), "excluded": int(len(mm) - len(m))}
         if len(m):
             r.update({"m_ret": float(m["ret"].mean()), "m_bench": float(m["bench"].mean()), "m_ex": float(m["excess"].mean()),
                       "m_win": float((m["excess"] > 0).mean())})
+            y = m["net_w"] - m["bench_net"]
+            r.update({"m_net": float(y.mean()), "m_net_win": float((y > 0).mean())})
         if len(o):
             r.update({"o_ex": float(o["excess"].mean()), "o_win": float((o["excess"] > 0).mean())})
         dn, up = g[g["bench"] < 0], g[g["bench"] > 0]
@@ -181,13 +204,18 @@ def verdict(sm: dict) -> list[str]:
         if not ls or not nv:
             continue
         zh = HZ_ZH[h]
-        s = f"{zh}：照名單操作 {nv['days']} 個交易日 {nv['ret']:+.1%}（0050 {nv['bench']:+.1%}），最大回撤 {nv['mdd']:.1%}（0050 {nv['b_mdd']:.1%}）"
+        net = nv.get("ret_net")
+        s = (f"{zh}：照名單操作 {nv['days']} 個交易日，扣成本後 {net:+.1%}、扣成本前 {nv['ret']:+.1%}（同期持有 0050 {nv['bench']:+.1%}），最大回撤 {nv['mdd_net']:.1%}（0050 {nv['b_mdd']:.1%}）" if net is not None else
+             f"{zh}：照名單操作 {nv['days']} 個交易日 {nv['ret']:+.1%}（0050 {nv['bench']:+.1%}），最大回撤 {nv['mdd']:.1%}（0050 {nv['b_mdd']:.1%}）")
         if np.isfinite(nv.get("beta", np.nan)):
             s += f"；貝他值 {nv['beta']:.2f}"
             if np.isfinite(nv.get("down_cap", np.nan)) and np.isfinite(nv.get("up_cap", np.nan)):
                 s += f"、上漲捕獲 {nv['up_cap']:.0%}／下跌捕獲 {nv['down_cap']:.0%}"
-        if ls.get("matured"):
-            s += f"。已到期 {ls['matured']} 份平均超額 {ls['m_ex']:+.1%}、勝率 {ls['m_win']:.0%}"
+        if ls.get("comparable"):
+            s += (f"。已到期且可比 {ls['comparable']} 份，名次權重、兩邊都扣成本的平均超額 {ls['m_net']:+.1%}、勝率 {ls['m_net_win']:.0%}（等權扣成本前 {ls['m_ex']:+.1%}）" if "m_net" in ls else
+                  f"。已到期且可比 {ls['comparable']} 份平均超額 {ls['m_ex']:+.1%}、勝率 {ls['m_win']:.0%}")
+        if ls.get("excluded"):
+            s += f"（另有 {ls['excluded']} 份到期但缺行情、賣不掉或 0050 只有收盤近似，不計入）"
         en = f"約 {ls['eff_n']:.0f} 個" if ls["eff_n"] >= 1 else "不到 1 個"
         s += f"（獨立樣本{en}，{'太少、只能看方向' if ls['eff_n'] < 12 else '開始有參考性'}）。"
         lines.append(s)
@@ -200,8 +228,8 @@ def verdict(sm: dict) -> list[str]:
 
 
 # ------------------------------------------------------------------ 因子可參考性（長期 × 近一年 × 近 3 個月）
-CATS = {"core": ("核心・可參考", "#15803d"), "weak": ("長期有效、近期轉弱", "#a16207"), "rev": ("近一年反向・觀察", "#b45309"),
-        "rev2": ("連續兩季反向・依規則做影子", "#b91c1c"), "new": ("沒有權重、近期強・需先研究", "#2563eb"), "noise": ("證據不足", "#64748b")}
+CATS = {"core": ("核心・可參考", "#2743d3"), "weak": ("長期有效、近期轉弱", "#8a6400"), "rev": ("近一年反向・觀察", "#8a6400"),
+        "rev2": ("連續兩季反向・依規則做影子", "#a3246f"), "new": ("沒有權重、近期強・需先研究", "#1b31a6"), "noise": ("證據不足", "#5f636c")}
 
 
 def window_ic(ic: np.ndarray, sig_dates, start=None, n_rows: int | None = None) -> tuple[np.ndarray, np.ndarray]:

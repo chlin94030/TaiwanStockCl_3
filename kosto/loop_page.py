@@ -1,8 +1,10 @@
-"""v3.49.1「研究室 → 🔁 實績閉環」分頁：燈號、封存鏈、前瞻成績榜、實帳匯入與落差、調整提案與簽核。
+"""v3.49.1「研究室 → 實績閉環」分頁：燈號、封存鏈、前瞻成績榜、實帳匯入與落差、調整提案與簽核。
 
 只顯示與提示：不改模型、不下單、不上傳任何使用者資料（實帳 CSV 只在這次連線內處理）。
 """
 from __future__ import annotations
+
+import io
 
 import pandas as pd
 import streamlit as st
@@ -22,7 +24,7 @@ def render(res: dict | None, B=None) -> None:
     res = res or {}
     lp = res.get("loop") or {}
     chain = (res.get("auto") or {}).get("seals") or []
-    st.markdown(ui.section("🔁 實績驗效閉環（3.49.1）",
+    st.markdown(ui.section("實績驗效閉環（3.49.1）",
                            "真實資料每天回到系統：正式封存＋雜湊鏈、停滯偵測、前瞻成績榜、實帳落差、調整提案；只提示，不改模型、不下單"),
                 unsafe_allow_html=True)
     if not lp:
@@ -33,11 +35,11 @@ def render(res: dict | None, B=None) -> None:
     stl = hb.get("stale") or {}
     st.markdown(ui.cards([("燈號", f"<span style='color:{col}'>●</span> {name}", "警示（紫紅）＝停滯、鏈斷、落後警戒；留意（琥珀）＝停發、IC 轉負、不完整；正常＝藍"),
                           ("最新正式封存", ui.esc(stl.get("last_official") or "–"), f"應有 {ui.esc(stl.get('expected') or '–')}"),
-                          ("封存鏈", f"{len(chain)} 筆", "完整" if (hb.get("verify") or {}).get("ok", True) else "⚠ 驗證不過"),
+                          ("封存鏈", f"{len(chain)} 筆", "完整" if (hb.get("verify") or {}).get("ok", True) else "驗證不過"),
                           ("待處理提案", f"{sum(1 for x in lp.get('proposals') or [] if not x.get('signed'))} 件", "A 自動、B／C／D 需簽核")]),
                 unsafe_allow_html=True)
     views = {"燈號總覽": lambda: _lights(lp), "封存鏈": lambda: _chain(chain), "前瞻成績榜": lambda: _board(lp, res),
-             "實帳匯入與落差": lambda: _ledger(B, chain), "調整提案與簽核": lambda: _proposals(lp), "規則": _rules}
+             "實帳匯入與落差": lambda: _ledger(B, chain, res), "調整提案與簽核": lambda: _proposals(lp), "規則": _rules}
     pick = st.segmented_control("檢視", list(views), default="燈號總覽", key="loop_view") or "燈號總覽"
     views[pick]()
     st.caption("僅供研究參考，非投資建議；系統不接券商、不會自動下單、不會自動換模型。")
@@ -76,7 +78,7 @@ def _chain(chain: list) -> None:
         st.error(f"雜湊鏈在第 {vf['bad']} 筆驗證不過：{vf['why']}")
     if chain:
         rows = [[r["seq"], ui.esc(r["role"]), ui.esc(r["data_asof"]), ui.esc((r["payload"].get("ts") or {}).get("sealed", "")),
-                 ui.esc(r["payload"]["lines_sha256"][:12]), "–" if "same_as_official" not in r else ("相同" if r["same_as_official"] else "⚠ 不同")]
+                 ui.esc(r["payload"]["lines_sha256"][:12]), "–" if "same_as_official" not in r else ("相同" if r["same_as_official"] else "不同")]
                 for r in chain[-15:][::-1]]
         st.markdown(ui.table(["序", "身分", "交易日", "封存時間", "名單雜湊", "與正式封存比"], rows), unsafe_allow_html=True)
         st.download_button("下載封存鏈（JSONL，自己保存一份）", LP.export_jsonl(chain), file_name="kosto_seals.jsonl", mime="application/json")
@@ -91,7 +93,113 @@ def _chain(chain: list) -> None:
     st.caption("規則：台北 23:00 之後第一次「資料已定版」的執行＝當天正式封存；之後重跑只記成稽核，不會取代。名單與時間戳都在雜湊裡。")
 
 
+def _books(res: dict) -> None:
+    """v3.49.6 四帳日結：同一套帳、同本金、同日期；沒有資料的帳寫缺件。"""
+    from .frontpage import H_ZH
+    from .replay import BOOKS_ZH
+    bk = res.get("books") or {}
+    st.markdown(ui.section("四帳日結", "封存名單用交易帳重算：開盤前定股數、T＋2、低消、合法檔位、漲跌停、股息；0050 用同一套規則"), unsafe_allow_html=True)
+    if not bk:
+        st.caption("還沒有資料。更新到 3.49.6 後的第一次每日研究會開始記錄。")
+        return
+    rows = []
+    for h, x in (bk.get("h") or {}).items():
+        a, b, c = x.get("B0R"), x.get("0050"), x.get("compare") or {}
+        if not a:
+            rows.append([H_ZH.get(h, h), ui.esc(x.get("state", "")), str(x.get("entries", 0)), "–", "–", "–", "–", "–", "–"])
+            continue
+        if a.get("grade") == "僅供參考":
+            st.warning(f"{H_ZH.get(h, h)}：有 {a.get('capacity_unknown', 0)} 筆容量未知、{a.get('unresolved_corp', 0)} 筆除權息未解，成績只供參考。")
+        k = [f"空手 {a['flat_lists']}" if a.get("flat_lists") else "", f"沒產生 {a['missing_lists']}" if a.get("missing_lists") else "", f"來源故障 {a['source_fail_lists']}" if a.get("source_fail_lists") else "",
+             f"拒收 {a['rejected_lists']}" if a.get("rejected_lists") else "", f"缺件 {a['missing_tickers']} 檔" if a.get("missing_tickers") else ""]
+        k = "、".join(z for z in k if z)
+        rows.append([H_ZH.get(h, h), f"{a['from']} 起 {a['days']} 天", str(x["entries"]) + (f"（{k}）" if k else ""), f"{a['net_pnl']:+,.0f}", f"{b['net_pnl']:+,.0f}", _pp(c.get("log_excess")),
+                     f"{_pp(a['mdd'])}／{_pp(b['mdd'])}", f"{a['fees'] + a['taxes']:,.0f}", f"{a['min_fee_orders']}／{a['orders']}"])
+    st.markdown(ui.table(["期間", "範圍", "封存名單", "名單淨損益（元）", "0050 淨損益（元）", "費後對數差", "回撤 名單／0050", "費用＋稅", "碰低消"], rows, left=(0, 1)), unsafe_allow_html=True)
+    st.caption(f"本金 {bk.get('capital', 0):,.0f} 元的試算，不是實際成交。{BOOKS_ZH['B1b']}：{(bk.get('B1b') or {}).get('state')}。{BOOKS_ZH['REAL']}：{(bk.get('REAL') or {}).get('state')}。"
+               "逐筆追溯（名單 → 目標股數 → 委託 → 成交 → 交割日）在驗證報告 zip 的 books 資料夾。")
+    bad = [(h, u) for h, x in (bk.get("h") or {}).items() for u in x.get("unresolved") or []]
+    if bad:
+        st.warning("有除權息還沒有類別資料，淨值先不補差額：" + "、".join(f"{u['ticker']}（{u['day']}）" for _, u in bad[:8]))
+
+
+def _broker(raw: bytes | None, B=None, res: dict | None = None) -> None:
+    """v3.49.7 成交回報閉環：自己的成交明細 → 對帳 → 差異拆解 → 滑價校準 → 重播參數。只在這個工作階段的記憶體裡處理。"""
+    from . import broker as BR
+    from .replay import Policy
+    st.markdown(ui.section("成交回報閉環", "匯入自己的成交明細，看建議和實際差在哪裡；檔案不會儲存或上傳"), unsafe_allow_html=True)
+    st.caption("用上面同一份成交明細；加上「下單時價格」欄可以把等待和價差分開。有帳號、姓名等欄位會整份拒收，請先刪掉。")
+    if raw is None:
+        st.markdown(f"<div class='kq-muted'>{BR_NOTE}</div>", unsafe_allow_html=True)
+        return
+    try:
+        fills = BR.parse(raw)
+    except BR.PrivateColumn as e:
+        st.error(str(e))
+        return
+    except Exception as e:  # noqa: BLE001
+        st.error("檔案讀不出來：" + str(e)[:160])
+        return
+    st.success(f"讀到 {len(fills)} 筆成交、{fills['ticker'].nunique()} 檔、{fills['date'].min()}～{fills['date'].max()}")
+    auto = _sealed(B, res, fills) if B is not None else None                # v3.49.8：直接用當天封存的名單對帳，不必自己做建議檔
+    g = st.file_uploader("或自己放當天建議（CSV：代號、買賣別、股數、參考價、期末價）", type=["csv", "txt"], key="br_g")
+    if g is None and auto:
+        return
+    if g is None:
+        st.info("再放入當天的建議檔，就能拆出「沒買、少買、沒成交、價差、費稅」各差多少。")
+        return
+    try:
+        q = pd.read_csv(io.BytesIO(g.getvalue()), dtype=str).rename(columns=lambda c: str(c).strip())
+        plan = [{"ticker": r["代號"], "side": "B" if "買" in r["買賣別"] else "S", "shares": int(r["股數"]), "ref": float(r["參考價"])} for _, r in q.iterrows()]
+        end = {r["代號"]: float(r["期末價"]) for _, r in q.iterrows()}
+        for t in set(fills["ticker"]) - set(end):
+            end[t] = float(fills[fills["ticker"] == t]["price"].iloc[-1])
+        a = BR.attribute(plan, fills, end)
+    except Exception as e:  # noqa: BLE001
+        st.error("建議檔讀不出來：" + str(e)[:160])
+        return
+    st.markdown(ui.table(["步驟", "損益（元）", "和上一步差"], [[ui.esc(r["step"]), f"{r['pnl']:+,.0f}", "—" if r["diff"] is None else f"{r['diff']:+,.0f}"] for r in a["rows"]], left=(0,)), unsafe_allow_html=True)
+    st.caption(f"建議到實帳合計差 {a['total']:+,.0f} 元，逐步加總{'一致' if a['check'] else '不一致'}。沒下單：{'、'.join(a['missed']) or '無'}；名單外：{'、'.join(a['extra']) or '無'}。"
+               + ("" if a["fees_known"] else "部分成交沒有手續費欄，用模型費率估。"))
+    o = fills.merge(pd.DataFrame(plan)[["ticker", "side", "ref"]], on=["ticker", "side"], how="inner")
+    cal = BR.calibrate(o, str(fills["date"].max()))
+    p, t = BR.to_policy(cal, Policy())
+    st.caption("回灌重播參數：" + t + "。" + ("" if p == Policy() else "只在這個畫面試算，不會自動改掉每日四帳的設定。"))
+
+
+def _sealed(B, res: dict | None, fills) -> bool:
+    """封存名單 × 成交明細，逐席對帳＋損益拆解。"""
+    from . import broker as BR
+    from .frontpage import H_ZH
+    log = ((res or {}).get("auto") or {}).get("picks_log") or []
+    a, b, c = st.columns(3)
+    day = a.selectbox("成交日", sorted(fills["date"].astype(str).unique(), reverse=True), key="br_day")
+    h = b.selectbox("照哪一份名單", ["mid", "short", "long"], format_func=lambda x: H_ZH.get(x, x), key="br_h")
+    cap = c.number_input("這份名單投入的金額（元）", 1000.0, 1e9, 100000.0, 1000.0, key="br_cap")
+    p = BR.sealed_plan(B, log, h, day, cap)
+    if p.get("error"):
+        st.info("不能自動對帳：" + p["error"] + "。")
+        return False
+    x = BR.sealed_check(p, fills)
+    st.markdown(ui.table(["席", "代號", "應買股數", "開盤", "實買", "均價", "滑價", "結果"], [[r["seat"], r["ticker"], f"{r['shares']:,}", r["ref"] or "–", f"{r['filled']:,}", f"{r['avg_price']:.2f}" if r["avg_price"] else "–", _bp(r["slip_bp"]), r["state"]] for r in x["rows"]], left=(1, 7)), unsafe_allow_html=True)
+    st.caption(f"名單 {p['list_date']} 封存，{p['fill_day']} 進場，{p['settle']} 交割。買到 {x['count']['買到']}、部分 {x['count']['部分買到']}、沒下單 {x['count']['沒下單']}、開盤買不到 {x['count']['開盤買不到']}；名單外：{'、'.join(x['extra']) or '無'}。"
+               f"可用滑價樣本 {x['fills']}／{x['need']} 筆，滿了才會用來校準成本。")
+    pl = [{"ticker": r["ticker"], "side": "B", "shares": r["shares"], "ref": r["ref"]} for r in p["rows"] if r["shares"] and r["ref"]]
+    f = fills[(fills["date"].astype(str) == day) & (fills["side"] == "B")]
+    end = {r["ticker"]: r["end"] for r in p["rows"] if r["end"]}
+    end.update({t: float(f[f["ticker"] == t]["price"].iloc[-1]) for t in set(f["ticker"]) - set(end)})
+    if pl and len(f):
+        q = BR.attribute(pl, f, end)
+        st.markdown(ui.table(["步驟", "損益（元）", "和上一步差"], [[ui.esc(r["step"]), f"{r['pnl']:+,.0f}", "—" if r["diff"] is None else f"{r['diff']:+,.0f}"] for r in q["rows"]], left=(0,)), unsafe_allow_html=True)
+        st.caption(f"用最新收盤估到今天。逐步加總{'一致' if q['check'] else '不一致'}。")
+    return True
+
+
+BR_NOTE = "還沒有匯入。沒有券商成交時，實帳欄會一直寫「缺件」，不會用試算代填。"
+
+
 def _board(lp: dict, res: dict) -> None:
+    _books(res)
     bd = lp.get("board") or {}
     rows = bd.get("rows") or []
     if rows:
@@ -115,7 +223,7 @@ def _board(lp: dict, res: dict) -> None:
                     unsafe_allow_html=True)
     ic = (res.get("r349") or {}).get("ic_monthly") or []
     if ic:
-        st.markdown(ui.section("快軌：R2′ 每月（不重疊）訊號檢查", "總分 IC 與 Q5−Q1；連續 2 個月 IC < 0 亮黃燈、人工檢視，不改權重"),
+        st.markdown(ui.section("快軌：R2′ 每月（不重疊）訊號檢查", "總分 IC 與 Q5−Q1；最近 12 個月有 10 個月 IC < 0 才亮黃燈，只觸發人工檢視"),
                     unsafe_allow_html=True)
         st.markdown(ui.table(["截面", "總分 IC", "Q5−Q1", "動能", "營收", "估值", "穩健"],
                              [[x["date"], _n(x.get("ic")), _pp(x.get("q51")), _n(x.get("mom")), _n(x.get("rev")), _n(x.get("val")), _n(x.get("risk"))]
@@ -126,7 +234,7 @@ def _n(x) -> str:
     return "–" if x is None or not ui.ok(x) else f"{float(x):+.3f}"
 
 
-def _ledger(B, chain: list) -> None:
+def _ledger(B, chain: list, res: dict | None = None) -> None:
     st.markdown(ui.section("實帳匯入與落差（只在這次連線內處理，不會上傳）",
                            "券商成交明細 CSV → 對照開盤價的滑價、最低手續費、未成交；每組 ≥ 30 筆且偏差 > 5bp 才產生成本提案（待簽核）"),
                 unsafe_allow_html=True)
@@ -134,6 +242,7 @@ def _ledger(B, chain: list) -> None:
     f = st.file_uploader("上傳成交明細 CSV（代號請保留前導零）", type=["csv"], key="loop_fills")
     if f is None:
         st.caption("欄位：日期、代號、買賣（買／賣）、股數、價格；選填：手續費、交易稅、委託股數、類別（整股／零股，沒填依股數判斷）。")
+        _broker(None)
         return
     try:
         fills = LP.read_fills(f.getvalue())
@@ -159,6 +268,7 @@ def _ledger(B, chain: list) -> None:
         if fr.get("n"):
             st.caption(f"{line}：正式封存建議 {fr['n']} 檔次，封存後 2 個交易日內買進 {fr['followed']} 檔次（{_pp(fr['rate'], 0)}）——落差歸因的「使用者選擇」一步。")
     st.download_button("下載對照結果（CSV）", dr["rows"].to_csv(index=False).encode("utf-8-sig"), file_name="kosto_fill_drift.csv", mime="text/csv")
+    _broker(f.getvalue(), B, res)
 
 
 def _bp(x) -> str:
@@ -189,7 +299,7 @@ def _proposals(lp: dict) -> None:
     reg = lp.get("registry") or {}
     if reg:
         (st.caption if reg.get("ok") else st.error)(f"研究登錄表（config/research_registry.jsonl，只能追加）：{reg.get('n', 0)} 筆，計入變體數 N 的 {reg.get('N', 0)} 條"
-                                                     + ("" if reg.get("ok") else f"；⚠ 第 {reg.get('changed')} 筆被改寫"))
+                                                     + ("" if reg.get("ok") else f"；第 {reg.get('changed')} 筆被改寫"))
 
 
 def _rules() -> None:

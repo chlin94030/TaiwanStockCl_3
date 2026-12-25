@@ -10,9 +10,10 @@ Arrays (S = signal dates, D = trading days from first signal, N = tickers ever i
   RANKS  int16  [P,S,N]  pool rank per rule (1 = best, 0 = not eligible)
   STAGE  int8   [S,N]    stock egg stage (0 unknown, 1..6 = A1..B3)
   DTOP   bool   [S,N]    M double-top flag ; WSUP bool [S,N] W support / stabilisation flag
-  TRADE  bool   [S,N]    traded at the signal close ; CAP float32[S,N] 20-day average traded value
+  TRADE  bool   [S,N]    traded at the signal close ; CAP float32[S,N] 20 日平均「成交金額」（不是市值；市值是 MCAP）
   BENCH  float32[D]      0050 daily return ; MKT float32[S,7] market stage scores + code
   WORLD  float32[D,K]    v1.7 國際市場收盤（美股/匯率＝美國日期 ≤ T−1，日韓＝T 日；meta.world_keys）
+  X_BUY／X_SELL bool [D,N]  v3.49.8 開盤能不能買／賣（真正的漲跌停價）；B1C_*：修正基準 B1c 的輸入（kosto/b1c.py）；B0 都不用
   VOL60  float32[S,N]    60 日報酬波動（波動倒數加權用） ; meta.groups = 產業鏈族群
 """
 from __future__ import annotations
@@ -214,6 +215,21 @@ def fin_pack(fin: pd.DataFrame | None, tickers, n: int = 8) -> tuple[np.ndarray 
     return out, labels
 
 
+def corp_table(P: Panel, qdays, tickers) -> list:
+    """[[日期, 代號, 類別, 每股現金, 每股配股率, 發放日]]；金額不明（權息混合、舊資料沒有類別）→ 不列，重播時會標「未解」。"""
+    f = getattr(P, "corp", None)
+    if f is None or f.empty:
+        return []
+    f = f[f["ticker"].astype(str).isin(set(tickers)) & (f["date"] >= qdays[0])]
+    out = []
+    for r in f.itertuples(index=False):
+        kind, cash, stock = str(r.xkind or ""), float(r.cash), float(r.stock)
+        if kind not in ("息", "權", "權息") or not (np.isfinite(cash) and np.isfinite(stock)):
+            continue
+        out.append([str(pd.Timestamp(r.date).date()), str(r.ticker), kind, round(cash, 6), round(stock, 8), None])
+    return out
+
+
 def data_dates(P: Panel) -> dict:
     """v2.0 各資料集最新日期（App 顯示「分析依據」與過期警示）。"""
     def last_valid(df):
@@ -255,6 +271,14 @@ def build_bundle(P: Panel, cfg: dict, log=print) -> Bundle:
     maxsize = max(cfg["pools"]["sizes"])
     ever = np.zeros(len(P.tickers), bool)
     for rk in ranks.values():
+        ever |= ((rk >= 1) & (rk <= maxsize)).any(axis=0)
+    from . import b1b as B1                                   # v3.49.7 修正基準：另外存，不動 B0 的任何陣列
+    fx = B1.panel_arrays(P, inp, sig_dates, pos, cfg)
+    for rk in fx["ranks"].values():
+        ever |= ((rk >= 1) & (rk <= maxsize)).any(axis=0)
+    from . import b1c as C1                                  # v3.49.8 從原始列重做的修正基準；同樣另外存
+    cx = C1.panel_arrays(P, ctx, inp, sig_dates, pos)
+    for rk in cx["ranks"].values():
         ever |= ((rk >= 1) & (rk <= maxsize)).any(axis=0)
     cols = np.where(ever)[0]
     log(f"曾進入任一母池的股票 {len(cols)} 檔")
@@ -314,6 +338,28 @@ def build_bundle(P: Panel, cfg: dict, log=print) -> Bundle:
          "MKT_DAILY": mk[list(STAGES) + ["confidence", "index", "drawdown", "turnover_ratio", "breadth"]]
          .reindex(days).to_numpy(np.float32),
          "MKT_DAILY_CODE": np.array([STAGE_CODES.get(s, 0) for s in mk["stage"].reindex(days).fillna("UNKNOWN")], np.int8)}
+    a["B1_RANKS"] = np.stack([fx["ranks"][r_][:, cols] for r_ in B1.RULES_FIXED]).astype(np.int16)
+    a["B1_HANDS"] = _universe_rank(fx["hands"], elig)[:, cols]
+    a["B1_MSTATE"], a["B1_RSTATE"], a["B1_INSTDAYS"] = fx["mstate"][:, cols], fx["rstate"][:, cols], fx["inst_days"][:, cols]
+    meta["b1b"] = fx["meta"]
+    names = [f for f in (*C1.CHIP_INST, *C1.CHIP_MARGIN, *C1.VALUE, *C1.REVENUE, *C1.FOREIGN) if f in cx["factors"]]
+    a["B1C_U"] = np.stack([_universe_rank(cx["factors"][f], elig)[:, cols] for f in names], axis=2)
+    a["B1C_RANKS"] = np.stack([cx["ranks"][r_][:, cols] for r_ in ("INST2Y", "KOSTO")]).astype(np.int16)
+    a["B1C_LOST"] = cx["lost"][:, cols]
+    a["X_BUY"], a["X_SELL"] = cx["buy"][d0:, cols], cx["sell"][d0:, cols]
+    lab = [C1.forward_state(R, OC, a["X_BUY"], a["X_SELL"], sig_rel, cfg["horizons"][h]["days"]) for h in HORIZON_KEYS]
+    a["B1C_FWD"], a["B1C_KNOWN"], a["B1C_STATE"] = (np.stack([x[k] for x in lab]) for k in range(3))      # v3.50.0 標籤、哪一天才知道、狀態
+    a["B1C_MST"], a["B1C_IST"], a["B1C_VST"] = cx["mstate"][:, cols], cx["istate"][:, cols], cx["vstate"][:, cols]
+    meta["b1c"], meta["b1c_factors"] = cx["meta"], names
+    from . import extra as EX                                # v3.49.8 研究候選（集保集中度、同業內估值、獲利品質）：另外存，正式模型選不到
+    try:
+        xf, meta["x1"] = EX.panel_arrays(P, ctx, pos, elig, cx["vstate"], P["pe"].to_numpy(float)[pos], P["pb"].to_numpy(float)[pos])
+        meta["x1_factors"] = list(xf)
+        a["X1_U"] = np.stack([_universe_rank(xf[f], elig)[:, cols] for f in xf], axis=2)
+        a["X_AGE"] = np.minimum(P["listed_days"].to_numpy(float)[pos][:, cols], 32000).astype(np.int16)
+    except Exception as e:  # noqa: BLE001  研究候選失敗不影響正式名單，但要留下原因
+        meta["x1"], meta["x1_factors"] = {"error": f"{type(e).__name__}: {e}"}, []
+        log(f"研究候選因子失敗（不影響選股）：{e}")
     # ---- v1.7 國際市場（已對齊到台股 T 日收盤後可知）、60 日波動、產業鏈族群
     W = P.world if P.world is not None else pd.DataFrame(index=P.dates)
     meta["world_keys"] = [str(k) for k in W.columns]
@@ -379,6 +425,7 @@ def build_bundle(P: Panel, cfg: dict, log=print) -> Bundle:
     a["Q_TAIEX"] = (P.taiex.reindex(qdays).to_numpy(np.float32) if P.taiex is not None
                     else np.full(len(qdays), np.nan, np.float32))
     meta["q_days"] = [str(d.date()) for d in qdays]
+    meta["corp"] = corp_table(P, qdays, [str(t) for t in P.tickers[cols]])     # v3.49.6 公司行動表（交易帳重播用）
     # The daily desk uses a separate per-close panel. The research anchor must not drift.
     for key in ("f_rev_yoy3","f_rev_accel","f_margin_chg","f_eps_rev"):
         data = REGISTRY[key].func(ctx)

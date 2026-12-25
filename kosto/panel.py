@@ -36,6 +36,11 @@ class Panel:
     etf_div: pd.DataFrame = None                     # v2.0 ETF 除息
     mkt_off: pd.DataFrame = None                     # v2.0 上市官方合計（三大法人買賣金額、融資金額）index=date
     fin: pd.DataFrame = None                         # v2.1 每季綜合損益（累計至該季）：ticker yq revenue gross op net eps
+    corp: pd.DataFrame = None                        # v3.49.6 公司行動（除權息類別、現金、配股率）；只供交易帳重播，不進因子
+    src_days: dict = field(default_factory=dict)     # v3.49.7 各來源「有檔案」的日子；分得出沒有資料與真的 0（只給 B1b 用）
+    holders_raw: pd.DataFrame = None                 # v3.49.8 集保股權分散（每週原始列，date＝資料日，不是公布日）
+    src_rows: dict = field(default_factory=dict)     # v3.49.8 各來源每天每檔有沒有原始列（DataFrame bool）
+    src_files: dict = field(default_factory=dict)    # v3.49.8 各來源的 date、ticker（算每個市場每天的檔案狀態）
     synthetic: bool = False
     quality: dict = field(default_factory=dict)
 
@@ -99,6 +104,7 @@ def build_panel(store: Store, start=None, end=None, min_names_per_day: int = 50)
 
     exr = store.read("exright", start, end)
     exref = _pivot(exr, "ref", dates, tickers) if not exr.empty else _pivot(None, "ref", dates, tickers)
+    P.corp = exr[[c for c in ("date", "ticker", "xkind", "cash", "stock") if c in exr]].copy() if not exr.empty and "xkind" in exr else None
     close = P.m["close"]
     prev_close = close.ffill().shift(1)
     ref = close - P.m["change"]
@@ -160,16 +166,22 @@ def build_panel(store: Store, start=None, end=None, min_names_per_day: int = 50)
     inst = store.read("institutional", start, end)
     for c in ("foreign", "trust", "dealer", "total"):
         P.m[c] = _pivot(inst, c, dates, tickers).where(P.m["tradable"]).fillna(0).astype(F32)
+    P.src_days["institutional"] = pd.DatetimeIndex(inst["date"].unique()) if not inst.empty else None
+    P.src_rows["institutional"] = _pivot(inst, "total", dates, tickers).notna()      # v3.49.8 當天檔案裡有沒有這一檔（只給 B1c 與狀態表用）
     P.quality["institutional_coverage"] = float((inst["date"].nunique() / len(dates)) if not inst.empty else 0)
     P.quality["institutional_last"] = str(pd.Timestamp(inst["date"].max()).date()) if not inst.empty else None
     mg = store.read("margin", start, end)
     for c in ("mbal", "mlimit", "sbal"):
         P.m[c] = _pivot(mg, c, dates, tickers).ffill(limit=5).astype(F32)
+    P.src_days["margin"] = pd.DatetimeIndex(mg["date"].unique()) if not mg.empty else None
+    P.m["mbal_raw"] = _pivot(mg, "mbal", dates, tickers)                             # v3.49.8 原始餘額（沒有沿用前值）
+    P.src_files = {"institutional": inst[["date", "ticker"]] if not inst.empty else None, "margin": mg[["date", "ticker"]] if not mg.empty else None}
     P.quality["margin_coverage"] = float((mg["date"].nunique() / len(dates)) if not mg.empty else 0)
     P.quality["margin_last"] = str(pd.Timestamp(mg["date"].max()).date()) if not mg.empty else None
 
     # TDCC weekly big holders (optional; forward-filled up to 3 weeks)
     ho = store.read("holders", start, end)
+    P.holders_raw = ho if not ho.empty else None                 # v3.49.8 每週原始列（資料日）；研究因子依公布時間另外對齊
     for c in ("big400", "big1000", "retail50", "holders"):
         P.m[c] = _pivot(ho, c, dates, tickers).reindex(dates)
         if not ho.empty:
@@ -249,19 +261,40 @@ def build_panel(store: Store, start=None, end=None, min_names_per_day: int = 50)
     return P
 
 
+def day_after_deadline(dates: pd.DatetimeIndex, due: pd.Timestamp) -> pd.Timestamp:
+    """期限遇假日順延到第一個營業日；公司可以在期限當天深夜才申報，所以再下一個交易日才算「一定看得到」。"""
+    if len(dates) and due < dates[0]:
+        return due + pd.offsets.BDay(1)
+    i = int(np.searchsorted(dates, due))
+    if i + 1 < len(dates):
+        return dates[i + 1]
+    d = dates[i] if i < len(dates) else pd.offsets.BDay(0).rollforward(due)                    # 還沒到的期限：先跳過週末；真正的休市日等有行情才知道
+    return d + pd.offsets.BDay(1)
+
+
 def revenue_daily(P: Panel, func) -> pd.DataFrame:
     """Map a monthly revenue-derived matrix (index ym) to trading days using the filing deadline."""
     if P.rev_m is None or P.rev_m.empty:
         return pd.DataFrame(np.nan, index=P.dates, columns=P.tickers, dtype=F32)
-    monthly = func(P.rev_m.sort_index())
-    avail = pd.DatetimeIndex([revenue_available_date(ym) for ym in monthly.index])
-    monthly.index = avail
-    monthly = monthly[~monthly.index.duplicated(keep="last")]
-    # a value is usable on the first trading day >= its availability date
-    out = monthly.reindex(monthly.index.union(P.dates)).ffill(limit=None).reindex(P.dates)
-    # Availability is per security. An unrelated filing must not refresh stale values.
-    stamp = pd.DataFrame(np.broadcast_to(monthly.index.to_numpy()[:,None], monthly.shape),
-                         index=monthly.index, columns=monthly.columns).where(monthly.notna())
-    stamp = stamp.reindex(monthly.index.union(P.dates)).ffill().reindex(P.dates)
-    out = out.where(stamp.ge(P.dates - pd.Timedelta(days=75), axis="index"))
+    table = func(P.rev_m.sort_index())
+    exact = getattr(P, "rev_exact", False)                                # v3.49.9 修正基準 B1c：展延與保險業的真正期限；B0 維持「次月 10 日」
+
+    def spread(monthly, due):
+        monthly = monthly.copy()
+        monthly.index = pd.DatetimeIndex([due(ym) for ym in monthly.index])
+        monthly = monthly[~monthly.index.duplicated(keep="last")]
+        # a value is usable on the first trading day >= its availability date
+        out = monthly.reindex(monthly.index.union(P.dates)).ffill(limit=None).reindex(P.dates)
+        # Availability is per security. An unrelated filing must not refresh stale values.
+        stamp = pd.DataFrame(np.broadcast_to(monthly.index.to_numpy()[:,None], monthly.shape),
+                             index=monthly.index, columns=monthly.columns).where(monthly.notna())
+        stamp = stamp.reindex(monthly.index.union(P.dates)).ffill().reindex(P.dates)
+        return out.where(stamp.ge(P.dates - pd.Timedelta(days=75), axis="index"))
+    if not exact:
+        return spread(table, revenue_available_date).astype(F32)
+    from .sources.official import INSURERS, revenue_due
+    out = spread(table, lambda ym: day_after_deadline(P.dates, revenue_due(ym)))
+    ins = [c for c in table.columns if str(c) in INSURERS]
+    if ins:
+        out[ins] = spread(table[ins], lambda ym: day_after_deadline(P.dates, revenue_due(ym, True)))
     return out.astype(F32)

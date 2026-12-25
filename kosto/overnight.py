@@ -26,6 +26,7 @@ SYMS = [("NVDA", "輝達"), ("TSM", "台積電 ADR"), ("AMD", "超微"), ("AVGO"
         ("ANET", "Arista"), ("AAPL", "蘋果")]            # v3.31 加上費半／那指 ETF（指數本身沒有夜盤）與 AI 伺服器、蘋果供應鏈
 ET, TPE = ZoneInfo("America/New_York"), ZoneInfo("Asia/Taipei")
 TW_CUT = (13, 30)                     # 台股收盤
+BAR_MIN = 5                           # 5 分鐘 K 的時間戳是「開始時間」：13:30 那根要到 13:35 才走完，不能算進 13:30 以前
 KEEP = 500
 
 
@@ -38,14 +39,23 @@ def session(day) -> tuple[pd.Timestamp, pd.Timestamp]:
 
 
 def active(now: pd.Timestamp | None = None) -> bool:
-    """現在是不是美股夜盤時段（台北週一～週五、START 之後；美國假日不另判斷）。"""
+    """現在是不是美股夜盤時段（台北週一～週五、START 之後）。v3.49.8：隔天美股休市就沒有夜盤（感恩節、聖誕節…用交易行事曆判斷；行事曆沒有涵蓋的年份只看星期）。"""
     from .quotes import now_tw
     now = pd.Timestamp(now) if now is not None else now_tw()
     now = now.tz_convert("Asia/Taipei").tz_localize(None) if now.tzinfo else now
     if now.normalize() < pd.Timestamp(START) or now.weekday() >= 5:
         return False
+    if not us_open(now):
+        return False
     a, b = session(now.normalize())
     return bool(a <= now < b)
+
+
+def us_open(day) -> bool:
+    """這個台北日期的夜盤屬於哪一個美股交易日：同一天。美股那天休市 → 沒有夜盤。"""
+    from . import sessions as SS
+    d = pd.Timestamp(day).date()
+    return SS.trading("US", d) if d.year in SS.CLOSED["US"] else d.weekday() < 5
 
 
 def parse_ext(payload: dict) -> dict | None:
@@ -113,7 +123,7 @@ def stats(d: dict | None, day, now: pd.Timestamp | None = None) -> dict:
     if not len(w) or not np.isfinite(base) or base <= 0:
         return out
     cut = pd.Timestamp.combine(pd.Timestamp(day).date(), dt.time(*TW_CUT))
-    w13 = w[t[w] <= cut]
+    w13 = w[t[w] + pd.Timedelta(minutes=BAR_MIN) <= cut]      # v3.49.8 只收 13:30 以前已經走完的 5 分鐘 K
     step = max(1, len(w) // 60)
     out.update({"n": int(len(w)), "price": float(c[w[-1]]), "ret": float(c[w[-1]] / base - 1), "time": str(t[w[-1]])[:16],
                 "spark": [float(x) for x in c[w][::step]] + ([float(c[w[-1]])] if (len(w) - 1) % step else []),
@@ -150,13 +160,18 @@ def adr_premium(adr_usd: float, fx: float, tw_px: float, ratio: float = 5.0) -> 
 
 
 def update_log(prev: list | None, B, fetch=None) -> list:
-    """每日研究：記下研究資料最新交易日（台北）的夜盤統計（只紀錄；START 之前不記）。"""
+    """每日研究：記下研究資料最新交易日（台北）的夜盤統計（只紀錄；START 之前不記）。
+    v3.49.8：重跑時抓不到（n＝0）或抓得比較少，保留先前已經存到的那一筆，不用空值蓋掉；美股休市的日子標 closed。"""
     log = list(prev or [])
     day = pd.Timestamp(B.days[-1]).normalize()
     if day < pd.Timestamp(START):
         return log
     rows = live(day, fetch=fetch, now=pd.Timestamp.combine(day.date(), dt.time(23, 59)))
-    rec = {"date": str(day.date()), **{r["sym"]: {k: r[k] for k in ("n", "ret", "ret_1330")} for r in rows}}
+    rec = {"date": str(day.date()), **{r["sym"]: {k: r[k] for k in ("n", "ret", "ret_1330")} for r in rows}, **({} if us_open(day) else {"closed": True})}
+    old = next((x for x in log if isinstance(x, dict) and x.get("date") == rec["date"]), None)
+    for sym, v in (old or {}).items():
+        if isinstance(v, dict) and int(v.get("n") or 0) > int((rec.get(sym) or {}).get("n") or 0):
+            rec[sym] = v
     log = [x for x in log if x.get("date") != rec["date"]] + [rec]
     return log[-KEEP:]
 

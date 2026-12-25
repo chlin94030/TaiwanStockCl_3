@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 from kosto import impact, supply
+from kosto import photo as PH
 from kosto import ui
 
 AI_TAG = {2: ("AI 核心", "gold"), 1: ("部分 AI", ""), 0: ("", "")}
@@ -28,10 +29,12 @@ def metrics(B) -> pd.DataFrame:
     C = pd.DataFrame(B.a["Q_C"].astype(float), columns=list(B.tickers)).ffill()
     RF = pd.DataFrame(B.a["Q_RF"].astype(float), columns=list(B.tickers)) if "Q_RF" in B.a else C.shift(1)
     V = pd.DataFrame(B.a["Q_V"].astype(float), columns=list(B.tickers)) if "Q_V" in B.a else C * np.nan
-    last = C.iloc[-1]
-    out = pd.DataFrame({"r1": last / RF.iloc[-1].where(RF.iloc[-1] > 0) - 1})
+    from .ta import adj_close
+    A = pd.DataFrame(adj_close(B), columns=list(B.tickers)).ffill()                 # v3.50.0 跨日漲跌用還原價；以前用原始收盤，除權息旺季會少算股息、面額分割會變成大跌
+    last = A.iloc[-1]
+    out = pd.DataFrame({"r1": C.iloc[-1] / RF.iloc[-1].where(RF.iloc[-1] > 0) - 1})
     for n in (5, 20, 60):
-        out[f"r{n}"] = last / C.iloc[-1 - n] - 1 if len(C) > n else np.nan
+        out[f"r{n}"] = last / A.iloc[-1 - n] - 1 if len(A) > n else np.nan
     out["amt20"] = (V * C).tail(20).mean() * 1000 / 1e8          # 張 × 元 → 億元
     out["name"] = list(B.meta["names"])
     return out
@@ -64,31 +67,29 @@ def heat(x: float, scale: float = 0.10) -> str:
 
 # ------------------------------------------------------------------ 全景圖
 CSS = """<style>
-.cm-layer{display:flex;gap:12px;align-items:stretch;margin:0}
-.cm-lab{flex:0 0 190px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
-.cm-lab .n{font-weight:700;color:var(--strong);font-size:14px}.cm-lab .d{font-size:12px;color:var(--muted);margin-top:2px;line-height:1.35}
-.cm-chips{flex:1;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start}
-.cm-chip{display:block;min-width:150px;flex:0 1 auto;border:1px solid var(--line);border-radius:12px;padding:7px 10px;text-decoration:none!important;
- color:var(--text)!important;box-shadow:var(--shadow)}
-.cm-chip:hover{border-color:var(--accent)}.cm-chip.sel{outline:2px solid var(--accent)}
-.cm-chip .n{font-weight:600;color:var(--strong);font-size:13.5px}.cm-chip .s{font-size:11.5px;color:var(--muted);margin-top:2px}
-.cm-arrow{text-align:left;padding-left:84px;color:var(--faint);font-size:18px;line-height:20px;min-height:20px}
-.cm-arrow small{font-size:12.5px;margin-left:6px}
-.cm-cust{display:flex;flex-wrap:wrap;gap:8px}.cm-cust span{border:1px dashed var(--line);border-radius:12px;padding:6px 10px;font-size:12.5px}
+.cm-layer{display:grid;grid-template-columns:104px 216px minmax(0,1fr);gap:4px 20px;align-items:start;margin:0;padding:14px 0 16px;border-top:1px solid var(--ink)} .cm-layer.np{grid-template-columns:216px minmax(0,1fr)}
+.cm-layer .kq-im{width:104px}
+.cm-lab .n{font-weight:900;color:var(--ink);font-size:20px;line-height:1.25}.cm-lab .d{font-size:13.5px;color:var(--text);margin-top:4px;line-height:1.55}.cm-lab .d span{font-family:var(--kai);color:var(--muted)!important}
+.cm-chips{display:flex;flex-wrap:wrap;gap:6px;align-content:flex-start}
+.cm-chip{display:block;min-width:150px;flex:0 1 auto;border:0;padding:8px 11px 9px;text-decoration:none!important;color:var(--text)!important;box-shadow:inset 0 0 0 1px var(--line)}
+.cm-chip:hover{box-shadow:inset 0 0 0 1.5px var(--ink)}.cm-chip.sel{box-shadow:inset 0 0 0 3px var(--ink)}
+.cm-chip .n{font-weight:700;color:var(--strong);font-size:14px}.cm-chip .s{font-size:12.5px;color:var(--text);margin-top:3px}
+.cm-arrow{font-family:var(--kai);font-size:15.5px;color:var(--muted);padding:2px 0 8px}
+.cm-cust{display:flex;flex-wrap:wrap;gap:4px 26px}.cm-cust span{font-size:13.5px;line-height:1.6}
 .cm-leg{font-size:12px;color:var(--muted);margin:2px 0 8px}
 .cm-step{display:flex;gap:10px;align-items:flex-start;margin:4px 0}.cm-step .k{flex:0 0 26px;height:26px;border-radius:50%;background:var(--accent);
  color:#111;font-weight:700;text-align:center;line-height:26px;font-size:13px}.cm-step .t{flex:1;font-size:13.5px;line-height:1.5}
 .cm-bar{display:inline-block;height:10px;border-radius:3px;vertical-align:middle}
 .cm-svg text{font-family:'Noto Sans TC',sans-serif}
-@media (max-width:760px){.cm-layer{flex-direction:column;gap:6px}.cm-lab{flex:none}.cm-arrow{padding-left:12px}
- .cm-chip{flex:1 1 calc(50% - 8px);min-width:0;padding:6px 8px}.cm-chip .n{font-size:12.5px}.cm-chip .s{font-size:10.5px}
- .cm-chip .kq-tag{font-size:10px;padding:0 5px}}
+@media (max-width:760px){.cm-layer,.cm-layer.np{grid-template-columns:76px minmax(0,1fr);gap:10px 14px}.cm-layer.np{grid-template-columns:1fr}.cm-layer .kq-im{width:76px}.cm-chips{grid-column:1/-1}
+ .cm-chip{flex:1 1 calc(50% - 8px);min-width:0;padding:6px 8px}.cm-chip .n{font-size:12.5px}.cm-chip .s{font-size:12px}
+ .cm-chip .kq-tag{font-size:12px;padding:0 5px}}
 </style>"""
 
 
 def overview_html(gs: pd.DataFrame, sel: str | None = None, base_url: str = "./chain") -> str:
     out = [CSS, "<div class='cm-leg'>方塊顏色＝細族群代表股近 20 日相對大盤（紅＝強、綠＝弱，越深差越多）；點方塊看拆解。"
-                "<b>AI 核心</b>＝營收大多來自 AI／資料中心。箭頭＝上游供應給下游。</div>"]
+                "<b>AI 核心</b>＝營收大多來自 AI／資料中心。由上往下＝上游供應給下游。</div>"]
     for k, (lid, lname, desc, analogy) in enumerate(supply.LAYERS):
         chips = []
         for gid, d in supply.SUBGROUPS.items():
@@ -102,12 +103,12 @@ def overview_html(gs: pd.DataFrame, sel: str | None = None, base_url: str = "./c
             chips.append(f"<a class='cm-chip{' sel' if gid == sel else ''}' href='{base_url}?g={gid}' target='_self' "
                          f"style='background:{heat(x20)}'><div class='n'>{esc(d['name'])}{badge}</div><div class='s'>{sub}"
                          f"{'｜' if sub else ''}{int(r['n']) if r is not None else 0} 檔</div></a>")
-        out.append(f"<div class='cm-layer'><div class='cm-lab'><div class='n'>{k + 1}. {esc(lname)}</div><div class='d'>{esc(desc)}"
+        sc = "s_" + PH.LAYER.get(lid, "solids")                                                           # v3.50.0 每一層一張照片
+        im = PH.crop(sc) if PH.has(sc) else ""
+        out.append(f"<div class='cm-layer{'' if im else ' np'}'>{im}<div class='cm-lab'><div class='n'>{k + 1}　{esc(lname)}</div><div class='d'>{esc(desc)}"
                    f"<br><span style='color:var(--faint)'>比喻：{esc(analogy)}</span></div></div><div class='cm-chips'>{''.join(chips)}</div></div>")
-        if k < len(supply.LAYERS) - 2:
-            out.append("<div class='cm-arrow'>↓</div>")
-        elif k == len(supply.LAYERS) - 2:
-            out.append("<div class='cm-arrow'>↓<small>賣給國外終端客戶</small></div><div class='cm-cust' style='margin:0 0 10px 0'>"
+        if k == len(supply.LAYERS) - 2:
+            out.append("<div class='cm-arrow'>最後賣給國外終端客戶：</div><div class='cm-cust' style='margin:0 0 10px 0'>"
                        + "".join(f"<span><b>{esc(n)}</b>：{esc(d)}</span>" for n, d in supply.CUSTOMERS) + "</div>"
                        "<div class='cm-leg' style='margin-top:8px'>延伸族群（不在晶片→伺服器主線上，但跟 AI 機房與新應用有關）：</div>")
     return "".join(out)
@@ -237,7 +238,7 @@ def depth_bar(x: int) -> str:
     if x == 0:
         return "<span class='kq-muted'>幾乎無</span>"
     w = abs(int(x)) * 16
-    col = "#16a35f" if x < 0 else "#f0464b"
+    col = "var(--dn)" if x < 0 else "var(--up)"
     return (f"<span style='white-space:nowrap'><span class='cm-bar' style='width:{w}px;background:{col}'></span> <b style='color:{col}'>"
             f"{'受傷' if x < 0 else '受惠'}・{['', '淺', '中', '深'][min(abs(int(x)), 3)]}</b></span>")
 
@@ -316,15 +317,17 @@ def treemap_frame(B, met: pd.DataFrame, labels: dict, top: int = 400, elec_only:
 def treemap_figure(df: pd.DataFrame, period: str = "r1", dark: bool = True, height: int = 620):
     import plotly.graph_objects as go
     lim = PERIODS[period][1]
-    mid = "#2b3140" if dark else "#e3e7ee"
+    mid = "#2a2d34" if dark else "#eceef1"
     ids, labels, parents, values, colors, texts = [], [], [], [], [], []
 
     def wavg(x):
         v = x[period].to_numpy(float); w = x["amt"].to_numpy(float)
         ok = np.isfinite(v)
         return float(np.average(v[ok], weights=w[ok])) if ok.any() else np.nan
+    top = "全部"                                                                                          # v3.49.9 自己給一個最外層：不給的話 plotly 會畫一圈深灰框，而且改不掉
+    ids.append(top); labels.append(top); parents.append(""); values.append(float(df["amt"].sum())); colors.append(0.0); texts.append("")
     for b, xb in df.groupby("board", sort=False):
-        ids.append(b); labels.append(b); parents.append(""); values.append(float(xb["amt"].sum())); c = wavg(xb); colors.append(c)
+        ids.append(b); labels.append(b); parents.append(top); values.append(float(xb["amt"].sum())); c = wavg(xb); colors.append(c)
         texts.append(ui.pct(c, 1) if np.isfinite(c) else "")
         for g, xg in xb.groupby("group", sort=False):
             gid = f"{b}/{g}"
@@ -337,10 +340,10 @@ def treemap_figure(df: pd.DataFrame, period: str = "r1", dark: bool = True, heig
     fig = go.Figure(go.Treemap(
         ids=ids, labels=labels, parents=parents, values=values, branchvalues="total", text=texts,
         texttemplate="<b>%{label}</b><br>%{text}", hovertemplate="<b>%{label}</b><br>%{text}<br>成交額 %{value:.1f} 億/日<extra></extra>",
-        marker=dict(colors=col, colorscale=[[0, "#0f7a45"], [0.5, mid], [1, "#c62a33"]], cmin=-lim, cmax=lim, cmid=0,
-                    line=dict(width=1, color="#0b1020" if dark else "#ffffff")),
-        tiling=dict(pad=2), pathbar=dict(visible=True, thickness=22), maxdepth=3, insidetextfont=dict(size=12),
-        textfont=dict(family="Noto Sans TC, Inter, sans-serif", color="#ffffff" if dark else "#0d1626")))
+        marker=dict(colors=col, colorscale=[[0, "#12804a" if dark else "#57ae82"], [0.5, mid], [1, "#d3262f" if dark else "#ea777c"]], cmin=-lim, cmax=lim, cmid=0,
+                    line=dict(width=1, color="#111216" if dark else "#ffffff")),
+        tiling=dict(pad=2), pathbar=dict(visible=True, thickness=22), maxdepth=4, insidetextfont=dict(size=12),
+        textfont=dict(family="Noto Sans TC, Inter, sans-serif", color="#ffffff" if dark else "#16171b")))
     fig.update_layout(height=height, margin=dict(l=2, r=2, t=26, b=2), paper_bgcolor="rgba(0,0,0,0)",
                       font=dict(family="Noto Sans TC, Inter, sans-serif"))
     return fig
@@ -348,7 +351,7 @@ def treemap_figure(df: pd.DataFrame, period: str = "r1", dark: bool = True, heig
 
 # ------------------------------------------------------------------ v3.2 AI 晶片陣營輪動
 CAMP_LABEL = {"nv": "輝達陣營", "amd": "AMD 陣營", "asic": "ASIC 陣營", "shared": "三陣營共用"}
-CAMP_COLOR = {"nv": "#76b900", "amd": "#ed1c24", "asic": "#4285f4", "shared": "#94a3b8"}
+CAMP_COLOR = {"nv": "#76b900", "amd": "#ed1c24", "asic": "#4285f4", "shared": "#8b8f98"}
 
 
 def camp_rows(camps, hist: pd.DataFrame | None, paths: pd.DataFrame | None, cell) -> tuple[list, list]:

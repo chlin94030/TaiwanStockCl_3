@@ -21,15 +21,45 @@ def _world(B, key: str) -> pd.Series | None:
     return pd.Series(np.asarray(B.a["WORLD"], float)[:, keys.index(key)], index=pd.DatetimeIndex(B.days)).ffill()
 
 
+BETA_DAYS, BETA_MIN = 250, 60
+
+
 def nvda_news(B) -> pd.DataFrame | None:
-    """每個台股交易日：輝達前一晚報酬 x、那指 m、輝達特有 e＝x − b·m（b 用全期 OLS）。"""
+    """每個台股交易日：輝達前一晚報酬 x、那指 m、輝達特有 e＝x − b_pit·m。
+    v3.49.7（RC14 第 9 頁）：b_pit 只用「前一天以前」最近 250 個有效日估（至少 60 個，不足就沒有 e），以後的行情不能改寫過去的事件。
+    b＝最新一天可用的係數（只供畫面顯示）。"""
     nv, ix = _world(B, "NVDA"), _world(B, "IXIC")
     if nv is None or ix is None:
         return None
+    from .xmarket import new_us_session, world_frame
     x, m = nv / nv.shift(1) - 1, ix / ix.shift(1) - 1
-    ok = x.notna() & m.notna() & (x != 0)
-    b = float(np.cov(x[ok], m[ok])[0, 1] / np.var(m[ok], ddof=1)) if ok.sum() > 60 else 1.0
-    return pd.DataFrame({"x": x, "m": m, "e": (x - b * m).where(ok), "b": b})
+    ok = x.notna() & m.notna() & pd.Series(new_us_session(nv.index, world_frame(B)), index=nv.index)
+    xv, mv = x[ok], m[ok]
+    r = dict(window=BETA_DAYS, min_periods=BETA_MIN)
+    cov = (xv * mv).rolling(**r).mean() - xv.rolling(**r).mean() * mv.rolling(**r).mean()
+    var = (mv * mv).rolling(**r).mean() - mv.rolling(**r).mean() ** 2
+    b = (cov / var.where(var > 0)).reindex(x.index).ffill().shift(1)                   # 到前一天為止
+    last = b.dropna()
+    return pd.DataFrame({"x": x, "m": m, "e": (x - b * m).where(ok), "b_pit": b, "b": float(last.iloc[-1]) if len(last) else np.nan})
+
+
+def lock_events(old: list | None, B, thr: float = SHOCK, now=None) -> dict:
+    """事件名單鎖定：第一次認定後寫入並保留當時的數字；之後重算若不同，只列差異，不改寫。old＝先前鎖定的事件。"""
+    nd = nvda_news(B)
+    keep = {e["date"]: dict(e) for e in old or []}
+    if nd is None:
+        return {"events": list(keep.values()), "new": [], "drift": [], "error": "沒有輝達或那斯達克收盤"}
+    new, drift = [], []
+    cur = {str(d.date()): (float(r.e), float(r.b_pit)) for d, r in zip(nd.index, nd.itertuples()) if np.isfinite(r.e) and abs(r.e) >= thr}
+    for d, (e, b) in cur.items():
+        if d not in keep:
+            keep[d] = {"date": d, "e": round(e, 6), "b_pit": round(b, 6), "locked_at": str(now or pd.Timestamp.now(tz="Asia/Taipei").isoformat(timespec="seconds"))}
+            new.append(d)
+        elif abs(keep[d]["e"] - e) > 1e-4:
+            drift.append({"date": d, "locked": keep[d]["e"], "now": round(e, 6)})
+    first = str(nd.index[0].date())
+    drift += [{"date": d, "locked": k["e"], "now": None} for d, k in keep.items() if d not in cur and d >= first]
+    return {"events": [keep[d] for d in sorted(keep)], "new": new, "drift": drift}
 
 
 def _daily(B):
@@ -41,9 +71,23 @@ def _daily(B):
     return R, gap
 
 
-def _liquid(B, top: int) -> np.ndarray:
-    cap = np.nan_to_num(np.asarray(B.a["CAP"][-1], float))
-    return np.argsort(-cap)[:top]
+def _liquid(B, top: int, t: int | None = None) -> np.ndarray:
+    """市值前 top 檔。t＝第幾個交易日：用那一天以前最近一個換股日的市值（v3.49.7；歷史事件不能用今天的市值挑股票）。
+    v3.49.8：真的讀 MCAP（以前讀 CAP＝20 日平均成交額）；t 早於第一個換股日 → 空清單，不拿未來的第一列代替。"""
+    if "MCAP" not in B.a:
+        raise LookupError("資料包沒有市值（MCAP），不能用成交額代替")
+    A = np.asarray(B.a["MCAP"], float)
+    sp = np.asarray(getattr(B, "sig_pos", []), int)
+    k = len(A) - 1
+    if t is not None:
+        if len(sp) != len(A):
+            raise LookupError("市值的日期數和換股日對不上")
+        k = int(np.searchsorted(sp, t, "right")) - 1
+        if k < 0:
+            return np.zeros(0, int)
+    v = np.nan_to_num(A[k])
+    o = np.argsort(-v, kind="stable")
+    return o[v[o] > 0][:top]
 
 
 def linkage(B, top: int = 400, days: int = 750, min_obs: int = 250) -> dict:
@@ -54,7 +98,7 @@ def linkage(B, top: int = 400, days: int = 750, min_obs: int = 250) -> dict:
     R, _ = _daily(B)
     sl = slice(max(0, len(B.days) - days), len(B.days))
     x, e = nd["x"].to_numpy()[sl], nd["e"].to_numpy()[sl]
-    cols = _liquid(B, top)
+    cols = _liquid(B, top, sl.start)                            # v3.49.8：母池鎖在估計期的第一天，不用今天的市值回頭挑
     tick, groups = list(B.tickers), list(B.meta.get("groups") or [""] * len(B.tickers))
     rows = []
     for j in cols:
@@ -72,7 +116,7 @@ def linkage(B, top: int = 400, days: int = 750, min_obs: int = 250) -> dict:
     df = pd.DataFrame(rows)
     g = (df.groupby("group").agg(n=("ticker", "size"), beta=("beta", "median"), beta_idio=("beta_idio", "median"), corr=("corr", "median"))
          .query("n >= 3").sort_values("beta_idio", ascending=False))
-    return {"asof": str(pd.Timestamp(B.days[-1]).date()), "days": int(min(days, len(B.days))), "b_nasdaq": float(nd["b"].iloc[0]),
+    return {"asof": str(pd.Timestamp(B.days[-1]).date()), "days": int(min(days, len(B.days))), "universe_asof": str(pd.Timestamp(B.days[sl.start]).date()), "b_nasdaq": float(nd["b"].iloc[0]),
             "stocks": df.sort_values("beta_idio", ascending=False).round(4).to_dict("records"),
             "groups": g.reset_index().round(4).to_dict("records")}
 
@@ -88,21 +132,27 @@ def episode(B, start: str, trough: str, end: str | None = None, top: int = 400) 
     bn = np.nan_to_num(np.asarray(B.a["BENCH"], float))
 
     def cum(r, i0, i1):
-        return float(np.prod(1 + np.nan_to_num(r[i0 + 1: i1 + 1])) - 1) if i1 > i0 else np.nan
+        """v3.49.8：停牌或缺價不當成 0%。資料包沒有成交旗標時，只要有一天缺值就算不出來（NaN）。"""
+        x = r[i0 + 1: i1 + 1]
+        return float(np.prod(1 + x) - 1) if i1 > i0 and np.isfinite(x).all() else np.nan
+    halted = np.asarray(~np.isfinite(np.asarray(B.a["OC"], float))[a + 1: z + 1], bool)
     b_down, b_up = cum(bn, a, t), cum(bn, t, z)
-    cols = _liquid(B, top)
+    cols = _liquid(B, top, a)
     tick, groups = list(B.tickers), list(B.meta.get("groups") or [""] * len(B.tickers))
-    rows = []
+    rows, n_halt = [], 0
     for j in cols:
         if not np.isfinite(R[a + 1: z + 1, j]).any():
             continue
         dn, up = cum(R[:, j], a, t), cum(R[:, j], t, z)
+        if halted[:, j].mean() > 0.2:                                                          # 區間內超過兩成日子沒有成交：不能當成「沒跌」
+            n_halt += 1
+            continue
         rows.append({"ticker": tick[j], "group": groups[j], "down": dn, "up": up, "down_rel": dn - b_down, "up_rel": up - b_up,
                      "recover": (1 + dn) * (1 + up) - 1})
     df = pd.DataFrame(rows)
     g = df.groupby("group").agg(n=("ticker", "size"), down=("down", "median"), up=("up", "median"), recover=("recover", "median")).query("n >= 3")
     return {"start": str(days[a].date()), "trough": str(days[t].date()), "end": str(days[z].date()), "bench_down": b_down, "bench_up": b_up,
-            "rebound_days": int(z - t), "stocks": df.round(4).to_dict("records"), "groups": g.reset_index().round(4).to_dict("records"),
+            "rebound_days": int(z - t), "excluded_halted": n_halt, "stocks": df.round(4).to_dict("records"), "groups": g.reset_index().round(4).to_dict("records"),
             "corr_down_up": float(df[["down", "up"]].corr().iloc[0, 1]) if len(df) > 10 and z > t else None}
 
 
@@ -114,11 +164,11 @@ def shock_study(B, thr: float = SHOCK, top: int = 300, lookback: int = 250) -> d
         return {"error": "研究資料包沒有輝達（NVDA）或那斯達克的收盤"}
     R, gap = _daily(B)
     e = nd["e"].to_numpy()
-    cols = _liquid(B, top)
     D = len(B.days)
     ev = [t for t in np.where(np.abs(np.nan_to_num(e)) >= thr)[0] if lookback <= t < D - 1]
     out = []
     for t in ev:
+        cols = _liquid(B, top, t)
         w = slice(t - lookback, t)
         ew = e[w]
         okx = np.isfinite(ew)
@@ -136,7 +186,7 @@ def shock_study(B, thr: float = SHOCK, top: int = 300, lookback: int = 250) -> d
             return s * (np.nanmean(arr_fn(hi)) - np.nanmean(arr_fn(lo)))
 
         def fwd(k):
-            return lambda c: np.prod(1 + np.nan_to_num(R[t + 1: t + 1 + k][:, c]), axis=0) - 1 if t + k < D else np.full(len(c), np.nan)
+            return lambda c: np.prod(1 + R[t + 1: t + 1 + k][:, c], axis=0) - 1 if t + k < D else np.full(len(c), np.nan)      # v3.49.8：缺值就是缺值，平均時略過
         row = {"date": str(pd.Timestamp(B.days[t]).date()), "e": float(e[t]), "x": float(nd["x"].iloc[t]),
                "gap": spread(lambda c: gap[t, c]), "d0": spread(lambda c: R[t, c])}
         for k, nm in ((5, "d5"), (20, "d20"), (60, "d60")):

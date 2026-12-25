@@ -5,7 +5,7 @@
    （指數 10 分鐘 1%＝警示、2%＝重大；個股 2.5%／5%；VIX、殖利率、美元、黃金、原油各自的級距），可調敏感度與時間窗。
 2. 可能原因：同一時間窗內「跨資產指紋」（股、債、美元、VIX、黃金、原油誰在動）＋ 行事曆（CPI、聯準會等公布時間）
    ＋ 同時段新聞標題的關鍵字（川普／關稅、聯準會、地緣政治、半導體…）→ 依分數排出 1～3 個「可能」原因。
-   ⚠️ 只是推測：價格先動、新聞後到很常見；新聞與價格同時段不代表因果。
+   只是推測：價格先動、新聞後到很常見；新聞與價格同時段不代表因果。
 3. 接下來怎麼做：空手觀望／分批加碼／減碼避險／續抱（不追高），依急漲急跌程度、是否已止穩、台股市況與交易時段；
    附「接下來觀盤重點」。這些規則是參考（未回測，10 分鐘資料只有近幾週）；有引用到的歷史統計會標出處。
 不改選股模型、不下單。
@@ -39,7 +39,7 @@ SYM = {k: s for k, s, _, _, _ in INSTR}
 THR = {"index": (0.006, 0.01, 0.02), "stock": (0.015, 0.025, 0.05), "vix": (0.08, 0.15, 0.25), "yield": (4.0, 7.0, 12.0),
        "fx": (0.003, 0.005, 0.01), "gold": (0.008, 0.015, 0.03), "oil": (0.015, 0.03, 0.05)}
 LEVEL_ZH = ["平穩", "注意", "警示", "重大"]
-LEVEL_COL = ["#64748b", "#8a94a6", "#d4a72c", "#e5484d"]          # v3.34：不用整片橘色，等級只用細色條與小標籤
+LEVEL_COL = ["#8b8f98", "#5f636c", "#8a6400", "#a3246f"]          # v3.34：不用整片橘色，等級只用細色條與小標籤
 SENS = {"敏感": 0.7, "標準": 1.0, "只看大事": 1.5}
 WINDOWS = (5, 10, 15, 30)
 EQ = ("NQF", "ESF", "YMF")
@@ -101,10 +101,41 @@ def fetch_all(keys=None, timeout: float = 4) -> dict:
         return {k: d for k, d in ex.map(one, keys) if d}
 
 
+# ---------------------------------------------------------------------------------------------- 開盤狀態（v3.49.7：沒有資料不能寫成休市）
+def futures_clock(now=None) -> dict:
+    """美股指數期貨現在有沒有交易：美東週日 18:00 到週五 17:00，每天 17:00～18:00 休息一小時（夏令時間自動換算；假日提早收盤不在這裡判斷）。
+    → {open, why: '' | '週末' | '每日休息', next: 台北時間的下一次開盤}"""
+    n = pd.Timestamp(now) if now is not None else pd.Timestamp.now(tz=TZ)
+    et = (n.tz_localize(TZ) if n.tzinfo is None else n).tz_convert("America/New_York").tz_localize(None)
+    wd, h = et.weekday(), et.hour
+    weekend = wd == 5 or (wd == 4 and h >= 17) or (wd == 6 and h < 18)
+    why = "週末" if weekend else "每日休息" if h == 17 else ""
+    nxt = None
+    if why:
+        d = et.normalize() + pd.Timedelta(days=(6 - wd) % 7 if weekend else 0) + pd.Timedelta(hours=18)
+        nxt = d.tz_localize("America/New_York").tz_convert(TZ).tz_localize(None)
+    return {"open": not why, "why": why, "next": nxt}
+
+
+def idle_state(now=None, data: dict | None = None, enabled: bool = True) -> dict:
+    """沒有任何即時指標時，照實說原因：未開啟｜休市｜抓不到｜沒有新成交。只有行事曆說休市才寫休市。"""
+    if not enabled:
+        return {"code": "off", "zh": "快訊未開啟", "why": "分時資料來自 Yahoo，尚未確認使用條款；這裡不判斷市場有沒有開盤"}
+    c = futures_clock(now)
+    if not c["open"]:
+        t = c["next"]
+        return {"code": "closed", "zh": "美股期貨" + ("週末休市" if c["why"] == "週末" else "每日休息一小時"),
+                "why": f"{t:%m/%d}（{'一二三四五六日'[t.weekday()]}）{t:%H:%M}（台北）恢復交易"}
+    last = [d["s"].index[-1] for d in (data or {}).values() if d.get("s") is not None and len(d["s"])]
+    if not last:
+        return {"code": "fail", "zh": "分時資料抓不到", "why": "不是休市；每 30 秒重試一次"}
+    return {"code": "stale", "zh": "沒有新的成交", "why": f"最後一筆 {max(last):%m/%d %H:%M}；可能是假日提早收盤，或來源停止更新"}
+
+
 # ---------------------------------------------------------------------------------------------- 偵測
 def window_move(s: pd.Series, minutes: float = 10, now=None, kind: str = "index", stale_min: float = 20) -> dict | None:
     """最近 minutes 分鐘的變化：move＝最新 ÷ 時間窗起點 − 1（殖利率：差幾個基點）；hi／lo＝時間窗內高低；
-    rec＝從時間窗內極端值收復了多少（0～1）；stale＝最新一筆離 now 太久（休市中）。"""
+    rec＝從時間窗內極端值收復了多少（0～1）；stale＝最新一筆離 now 太久（休市，或來源沒有更新）。"""
     s = s.dropna() if s is not None else None
     if s is None or len(s) < 3:
         return None
@@ -276,8 +307,15 @@ def causes(sc: dict, now=None, news: list | None = None, near_events: list | Non
 
 
 # ---------------------------------------------------------------------------------------------- 怎麼做
-STANCE = {"watch": ("空手觀望", "#5a6f96"), "trim": ("減碼避險", "#e5484d"), "add": ("分批加碼", "#16a35f"),
-          "hold": ("續抱不動", "#2f7dd1"), "hold_up": ("續抱・不追高", "#2f7dd1")}
+STANCE = {"watch": ("空手觀望", "#5f636c"), "trim": ("減碼避險", "#a3246f"), "add": ("分批加碼", "#2743d3"),
+          "hold": ("續抱不動", "#2743d3"), "hold_up": ("續抱・不追高", "#2743d3")}
+
+PAPER = {  # v3.50.0 因模型新增的部位上限 0% 時的說法：（標題, 名單, 核心）。只講狀態與風險，不寫照名單買賣
+    "watch": ("先看不動", "名單：只供觀察；急跌的前 30 分鐘波動最大。", "核心 ETF：不因一則快訊改變。"),
+    "trim": ("風險升高", "已經持有的人：先檢查跌破警戒價、急跌風險高的部位。", "核心 ETF：不加碼、不用融資。"),
+    "add": ("急跌後收復", "名單：只供觀察。", "核心 ETF：照原本的計畫，不因一則快訊一次用完現金。"),
+    "hold": ("沒有異常", "名單：只供觀察。", "核心 ETF：照原本的計畫。"),
+    "hold_up": ("急漲", "名單：只供觀察；急漲時追價成本最高。", "核心 ETF：不追高（v3.16 已回測：預估開高 ≥1% 的日子，大型股盤中多半回落）。")}
 
 
 PRIORITY = ("NQF", "ESF", "TWII", "YMF", "SOXX", "NVDA", "TSM")
@@ -302,6 +340,8 @@ def stance(al: list[dict], ctx: dict | None = None) -> dict:
     reg, tone, ph = ctx.get("regime", "normal"), ctx.get("tone", "amber"), ctx.get("phase", "盤中")
     weak = reg in ("correction", "crash") or tone == "red"
     tw_open = ph in ("盤中", "盤前試撮")
+    if not a and ctx.get("paper"):                                       # v3.50.0 模型還沒過檢查點：不寫照名單買賣
+        return {"code": "hold", "zh": PAPER["hold"][0], "color": STANCE["hold"][1], "level": 0, "why": "目前沒有指標超過門檻。", "short": PAPER["hold"][1], "long": PAPER["hold"][2], "next": []}
     if not a:
         return {"code": "hold", "zh": STANCE["hold"][0], "color": STANCE["hold"][1], "level": 0,
                 "why": "目前沒有指標超過門檻：照原本的名單與計畫執行。", "short": "短線：照名單與價位尺。", "long": "中長線：續抱。", "next": []}
@@ -332,6 +372,10 @@ def stance(al: list[dict], ctx: dict | None = None) -> dict:
              "watch": "中長線：名單續抱，不因一則快訊換股（回測：機械式停損會拖累報酬）。",
              "hold_up": "中長線：續抱；開高不追（v3.16 已回測：預估開高 ≥1% 的日子，大型股盤中多半回落）。",
              "hold": "中長線：續抱。"}[code]
+    zh = STANCE[code][0]
+    if ctx.get("paper"):
+        zh, short, long_ = PAPER[code]
+        why = why.split("：")[0] + "。" if code in ("add", "hold_up") else why
     if not tw_open:
         long_ += f"台股現在沒開盤：這是給下一個交易日（{ctx.get('next_open', '下一個開盤')}）的準備。"
         m4 = ctx.get("m4") or {}
@@ -339,7 +383,7 @@ def stance(al: list[dict], ctx: dict | None = None) -> dict:
             long_ += (f"歷史上（2024 年後）預估開低 ≤−1% 的 {m4['n']} 天，大型股開盤→收盤平均 {m4['oc300'] * 100:+.2f}%"
                       "：開低不殺。")
     nx = watch_points(a, al, ctx)
-    return {"code": code, "zh": STANCE[code][0], "color": STANCE[code][1], "level": lv, "why": why, "short": short, "long": long_,
+    return {"code": code, "zh": zh, "color": STANCE[code][1], "level": lv, "why": why, "short": short, "long": long_,
             "next": nx, "main": a}
 
 

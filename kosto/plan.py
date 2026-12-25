@@ -93,8 +93,8 @@ def rebase(p: Plan | None, ref: float) -> Plan | None:
 
 
 # ------------------------------------------------------------------ 盤中狀態
-STATUS_STYLE = {"buy": "#2563eb", "dip": "#0891b2", "wait": "#d97706", "warn": "#dc2626", "lock": "#6b7280",
-                "hold": "#7c3aed", "none": "#6b7280"}
+STATUS_STYLE = {"buy": "#2743d3", "dip": "#1b31a6", "wait": "#8a6400", "warn": "#a3246f", "lock": "#5f636c",
+                "hold": "#16171b", "none": "#5f636c"}
 
 
 STATUS_HELP = {"buy": "現價在建議買進區（或略高但未超過追價上限）→ 可分批進場",
@@ -143,8 +143,8 @@ def price_pos(price: float, plan: Plan | None) -> float:
     return 0.85 + 0.15 * seg(p, ch, ch * 1.05)
 
 
-FIT = {"buy": ("適合（買進區內）", "#15803d"), "dip": ("便宜（拉回買點）", "#15803d"), "buy_s": ("略高・可小量", "#a16207"),
-       "wait": ("偏高・等拉回", "#b45309"), "warn": ("跌破警戒", "#b91c1c"), "lock": ("漲停不追", "#b91c1c"), "none": ("無報價", "#64748b")}
+FIT = {"buy": ("適合（買進區內）", "#2743d3"), "dip": ("便宜（拉回買點）", "#2743d3"), "buy_s": ("略高・可小量", "#8a6400"),
+       "wait": ("偏高・等拉回", "#8a6400"), "warn": ("跌破警戒", "#a3246f"), "lock": ("漲停不追", "#a3246f"), "none": ("無報價", "#5f636c")}
 
 
 def price_fit(price: float, plan: Plan | None, limit_up: float = np.nan) -> tuple[str, str, str]:
@@ -286,9 +286,9 @@ PROFILES = {
     "積極型": {"short": 0.60, "long": 0.40},
 }
 PROFILE_NOTE = {
-    "保守型": "一半放 0050 當核心，另一半用中、長線模型增強；每月看一次即可。",
-    "穩健型": "中線＋長線為主、0050 兩成；每週花 10 分鐘調整中線的一份資金。",
-    "積極型": "短線每週檢查換股＋長線抱趨勢；報酬與回撤都最大。",
+    "保守型": "0050 一半、中長線模型一半。",
+    "穩健型": "0050 兩成、中長線模型八成。",
+    "積極型": "沒有 0050，短線與長線模型；歷史上起伏最大。",
 }
 
 
@@ -349,7 +349,7 @@ def lots(amount: float, price: float) -> tuple[int, int]:
 
 
 # ------------------------------------------------------------------ v3.11 個股診斷：空手／持有的處理建議
-HOLD_STYLE = {"add": "#2563eb", "hold": "#5b21b6", "trim": "#d97706", "sell": "#dc2626", "own": "#6b7280"}
+HOLD_STYLE = {"add": "#2743d3", "hold": "#16171b", "trim": "#8a6400", "sell": "#a3246f", "own": "#5f636c"}
 
 
 def entry_advice(code: str, plan: Plan | None) -> str:

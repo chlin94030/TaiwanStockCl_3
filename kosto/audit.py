@@ -8,13 +8,15 @@
   - 多個（模型 × O）同時檢定 → Benjamini–Hochberg 的 q 值（控制錯誤發現率）。
 * 預先寫好的判斷（docs/v3.32_audit.md）：平均超額 > 0、勝率 ≥ 55%、NW t ≥ 1.96、自助法 p ≤ 0.05、q ≤ 0.10 → 「顯著勝出」；
   平均超額 > 0 但沒全過 →「勝出但不顯著」；平均超額 ≤ 0 →「落後」。
-* 誠實限制：台股模型的設計（因子、母池、參數）用了 2019～2025 的資料，過去三年大部分在「開發期」→ 只有最近 12 個月盲測與上線後的前瞻紀錄是真的樣本外；
+* 誠實限制：台股模型的設計（因子、母池、參數）用了 2019～2025 的資料，過去三年大部分在「開發期」→ 只有最近 12 個月歷史留出與上線後的前瞻紀錄是真的樣本外；
   另外分開列出。
 """
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+
+from . import sessions as SS
 
 OS = (5, 20, 60, 120, 250)
 O_ZH = {5: "1 週", 20: "1 個月", 60: "1 季", 120: "半年", 250: "1 年"}
@@ -193,8 +195,8 @@ def data_checks(B, res: dict | None = None, today=None) -> list[dict]:
     xd = int(q.get("x_days_using_prev_close", 0) or 0)
     add("標 X 但沒有除權息紀錄的日子用前一日收盤當參考價", "ok", f"{xd} 筆", "證交所在創新板、全額交割等日子也會標 X")
     if today is not None:
-        lag = int(np.busday_count(days[-1].date(), pd.Timestamp(today).date()))
-        add("研究資料是最新的（≤ 2 個交易日）", "ok" if lag <= 2 else ("warn" if lag <= 5 else "fail"), f"最新資料日 {days[-1].date()}，落後 {lag} 個工作日")
+        lag = SS.opens_between(days[-1], today)                        # v3.50.0 用交易日曆，不把國定假日算成落後
+        add("研究資料是最新的（≤ 2 個交易日）", "ok" if lag <= 2 else ("warn" if lag <= 5 else "fail"), f"最新資料日 {days[-1].date()}，落後 {lag} 個交易日")
     if "OK" in B.a:
         n_ok = np.asarray(B.a["OK"]).sum(axis=1)
         recent = n_ok[-250:] if len(n_ok) > 250 else n_ok
