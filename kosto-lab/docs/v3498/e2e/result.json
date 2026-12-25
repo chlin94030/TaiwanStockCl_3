@@ -1,0 +1,124 @@
+{
+ "1 正常：提示亮起": {
+  "ok": true,
+  "after_s": 54.6,
+  "held_s": 0.0,
+  "lit": 17,
+  "expired": 0,
+  "withheld": 0,
+  "blank": 0,
+  "both": 0
+ },
+ "2a 冷門：60 秒後撤提示": {
+  "ok": true,
+  "after_s": 49.2,
+  "held_s": 15,
+  "lit": 0,
+  "expired": 0,
+  "withheld": 10,
+  "blank": 0,
+  "both": 0
+ },
+ "2b 冷門：120 秒後現價留空": {
+  "ok": true,
+  "after_s": 44.9,
+  "held_s": 5,
+  "lit": 0,
+  "expired": 0,
+  "withheld": 10,
+  "blank": 17,
+  "both": 0
+ },
+ "2c 恢復成交": {
+  "ok": true,
+  "after_s": 5.2,
+  "held_s": 0.0,
+  "lit": 16,
+  "expired": 0,
+  "withheld": 1,
+  "blank": 1,
+  "both": 0
+ },
+ "3 來源被擋：提示撤下": {
+  "ok": true,
+  "after_s": 19.2,
+  "held_s": 25,
+  "lit": 0,
+  "expired": 0,
+  "withheld": 10,
+  "blank": 1,
+  "both": 0
+ },
+ "4 來源恢復": {
+  "ok": true,
+  "after_s": 25.6,
+  "held_s": 0.0,
+  "lit": 17,
+  "expired": 0,
+  "withheld": 0,
+  "blank": 0,
+  "both": 0
+ },
+ "6 回前景：先撤下舊提示": {
+  "ok": true,
+  "lit": 0,
+  "expired": 17,
+  "withheld": 0,
+  "blank": 0,
+  "both": 0
+ },
+ "6b 下一次更新後重新亮": {
+  "ok": true,
+  "after_s": 9.3,
+  "held_s": 0.0,
+  "lit": 17,
+  "expired": 0,
+  "withheld": 0,
+  "blank": 0,
+  "both": 0
+ },
+ "畫面延遲（相對最快一次）": {
+  "ok": true,
+  "max_s": 1.15,
+  "n": 764
+ },
+ "5 伺服器中斷且沒有腳本：提示自己到期": {
+  "ok": true,
+  "after_s": 7.4,
+  "held_s": 10,
+  "lit": 0,
+  "expired": 17,
+  "withheld": 0,
+  "blank": 0,
+  "both": 0
+ },
+ "7 獨立稽核": {
+  "verdict": "通過",
+  "chain_ok": true,
+  "first_bad_line": null,
+  "raw_packets": 50,
+  "prompts": 151,
+  "prompts_without_packet": 0,
+  "lit_seconds": 1320.2,
+  "false_lit": {},
+  "price_mismatch": [],
+  "price_mismatch_n": 0,
+  "plan": [
+   {
+    "day": "2026-10-27",
+    "ontime": false,
+    "n": 16
+   }
+  ],
+  "plan_changed": false,
+  "beat_gap_minutes": 90,
+  "beat_gap_whole_day": 265,
+  "source_failures": 2,
+  "day_complete": false,
+  "day_incomplete_why": [
+   "預定清單沒有在 09:00 前封存",
+   "09:00–13:30 有 265 分鐘沒有心跳"
+  ],
+  "minutes_with_prompt": 5
+ }
+}

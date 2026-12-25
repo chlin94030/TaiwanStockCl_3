@@ -1,0 +1,361 @@
+{
+ "spec": "kosto-quote-verdict-v2",
+ "thresholds": {
+  "snap_ok": 20.0,
+  "trade_ok": 60.0,
+  "blank_after": 120.0,
+  "incident_after": 600.0
+ },
+ "skew": 2.0,
+ "auctions_minutes": [
+  [
+   510,
+   540
+  ],
+  [
+   805,
+   811
+  ]
+ ],
+ "cases": [
+  {
+   "name": "合格：成交 4 秒、快照 2 秒、收件 1 秒",
+   "quote": {
+    "src": "trade",
+    "price": 1500.0,
+    "bid": 1495.0,
+    "ask": 1500.0,
+    "trade_ts": 1797817796.0,
+    "vendor_ts": 1797817798.0,
+    "recv_ts": 1797817799.0
+   },
+   "now": "2026-12-21 09:50:00",
+   "delayed_only": false,
+   "expect_state": "review",
+   "expect_show_price": true,
+   "expect_review": true,
+   "expect_ttl": 18.0
+  },
+  {
+   "name": "邊界：成交剛好 60 秒",
+   "quote": {
+    "src": "trade",
+    "price": 1500.0,
+    "bid": 1495.0,
+    "ask": 1500.0,
+    "trade_ts": 1797817740.0,
+    "vendor_ts": 1797817798.0,
+    "recv_ts": 1797817799.0
+   },
+   "now": "2026-12-21 09:50:00",
+   "delayed_only": false,
+   "expect_state": "review",
+   "expect_show_price": true,
+   "expect_review": true,
+   "expect_ttl": 0.0
+  },
+  {
+   "name": "成交 61 秒",
+   "quote": {
+    "src": "trade",
+    "price": 1500.0,
+    "bid": 1495.0,
+    "ask": 1500.0,
+    "trade_ts": 1797817739.0,
+    "vendor_ts": 1797817798.0,
+    "recv_ts": 1797817799.0
+   },
+   "now": "2026-12-21 09:50:00",
+   "delayed_only": false,
+   "expect_state": "no_action",
+   "expect_show_price": true,
+   "expect_review": false,
+   "expect_ttl": 0.0
+  },
+  {
+   "name": "快照 21 秒",
+   "quote": {
+    "src": "trade",
+    "price": 1500.0,
+    "bid": 1495.0,
+    "ask": 1500.0,
+    "trade_ts": 1797817770.0,
+    "vendor_ts": 1797817779.0,
+    "recv_ts": 1797817799.0
+   },
+   "now": "2026-12-21 09:50:00",
+   "delayed_only": false,
+   "expect_state": "no_action",
+   "expect_show_price": true,
+   "expect_review": false,
+   "expect_ttl": 0.0
+  },
+  {
+   "name": "冷門：來源正常，最後成交 5 分鐘前",
+   "quote": {
+    "src": "trade",
+    "price": 1500.0,
+    "bid": 1495.0,
+    "ask": 1500.0,
+    "trade_ts": 1797817500.0,
+    "vendor_ts": 1797817798.0,
+    "recv_ts": 1797817799.0
+   },
+   "now": "2026-12-21 09:50:00",
+   "delayed_only": false,
+   "expect_state": "thin",
+   "expect_show_price": false,
+   "expect_review": false,
+   "expect_ttl": 0.0
+  },
+  {
+   "name": "故障：來源 5 分鐘沒更新",
+   "quote": {
+    "src": "trade",
+    "price": 1500.0,
+    "bid": 1495.0,
+    "ask": 1500.0,
+    "trade_ts": 1797817490.0,
+    "vendor_ts": 1797817500.0,
+    "recv_ts": 1797817501.0
+   },
+   "now": "2026-12-21 09:50:00",
+   "delayed_only": false,
+   "expect_state": "blank",
+   "expect_show_price": false,
+   "expect_review": false,
+   "expect_ttl": 0.0
+  },
+  {
+   "name": "事故：收件 11 分鐘前",
+   "quote": {
+    "src": "trade",
+    "price": 1500.0,
+    "bid": 1495.0,
+    "ask": 1500.0,
+    "trade_ts": 1797817080.0,
+    "vendor_ts": 1797817140.0,
+    "recv_ts": 1797817140.0
+   },
+   "now": "2026-12-21 09:50:00",
+   "delayed_only": false,
+   "expect_state": "incident",
+   "expect_show_price": false,
+   "expect_review": false,
+   "expect_ttl": 0.0
+  },
+  {
+   "name": "成交時間未明",
+   "quote": {
+    "src": "trade",
+    "price": 1500.0,
+    "bid": 1495.0,
+    "ask": 1500.0,
+    "trade_ts": null,
+    "vendor_ts": 1797817798.0,
+    "recv_ts": 1797817799.0
+   },
+   "now": "2026-12-21 09:50:00",
+   "delayed_only": false,
+   "expect_state": "no_action",
+   "expect_show_price": true,
+   "expect_review": false,
+   "expect_ttl": 0.0
+  },
+  {
+   "name": "未來時間",
+   "quote": {
+    "src": "trade",
+    "price": 1500.0,
+    "bid": 1495.0,
+    "ask": 1500.0,
+    "trade_ts": 1797817830.0,
+    "vendor_ts": 1797817830.0,
+    "recv_ts": 1797817799.0
+   },
+   "now": "2026-12-21 09:50:00",
+   "delayed_only": false,
+   "expect_state": "no_action",
+   "expect_show_price": false,
+   "expect_review": false,
+   "expect_ttl": 0.0
+  },
+  {
+   "name": "成交晚於快照 8 秒",
+   "quote": {
+    "src": "trade",
+    "price": 1500.0,
+    "bid": 1495.0,
+    "ask": 1500.0,
+    "trade_ts": 1797817798.0,
+    "vendor_ts": 1797817790.0,
+    "recv_ts": 1797817799.0
+   },
+   "now": "2026-12-21 09:50:00",
+   "delayed_only": false,
+   "expect_state": "no_action",
+   "expect_show_price": true,
+   "expect_review": false,
+   "expect_ttl": 0.0
+  },
+  {
+   "name": "單邊報價",
+   "quote": {
+    "src": "trade",
+    "price": 1500.0,
+    "bid": 1495.0,
+    "ask": null,
+    "trade_ts": 1797817796.0,
+    "vendor_ts": 1797817798.0,
+    "recv_ts": 1797817799.0
+   },
+   "now": "2026-12-21 09:50:00",
+   "delayed_only": false,
+   "expect_state": "no_action",
+   "expect_show_price": true,
+   "expect_review": false,
+   "expect_ttl": 0.0
+  },
+  {
+   "name": "委買不低於委賣",
+   "quote": {
+    "src": "trade",
+    "price": 1500.0,
+    "bid": 1500.0,
+    "ask": 1500.0,
+    "trade_ts": 1797817796.0,
+    "vendor_ts": 1797817798.0,
+    "recv_ts": 1797817799.0
+   },
+   "now": "2026-12-21 09:50:00",
+   "delayed_only": false,
+   "expect_state": "no_action",
+   "expect_show_price": true,
+   "expect_review": false,
+   "expect_ttl": 0.0
+  },
+  {
+   "name": "試撮",
+   "quote": {
+    "src": "trade",
+    "price": 1500.0,
+    "bid": 1495.0,
+    "ask": 1500.0,
+    "trade_ts": 1797817796.0,
+    "vendor_ts": 1797817798.0,
+    "recv_ts": 1797817799.0,
+    "trial": true
+   },
+   "now": "2026-12-21 09:50:00",
+   "delayed_only": false,
+   "expect_state": "no_action",
+   "expect_show_price": true,
+   "expect_review": false,
+   "expect_ttl": 0.0
+  },
+  {
+   "name": "暫緩撮合",
+   "quote": {
+    "src": "trade",
+    "price": 1500.0,
+    "bid": 1495.0,
+    "ask": 1500.0,
+    "trade_ts": 1797817796.0,
+    "vendor_ts": 1797817798.0,
+    "recv_ts": 1797817799.0,
+    "halted": true
+   },
+   "now": "2026-12-21 09:50:00",
+   "delayed_only": false,
+   "expect_state": "no_action",
+   "expect_show_price": true,
+   "expect_review": false,
+   "expect_ttl": 0.0
+  },
+  {
+   "name": "同一序號價格不符",
+   "quote": {
+    "src": "trade",
+    "price": 1500.0,
+    "bid": 1495.0,
+    "ask": 1500.0,
+    "trade_ts": 1797817796.0,
+    "vendor_ts": 1797817798.0,
+    "recv_ts": 1797817799.0,
+    "conflict": true
+   },
+   "now": "2026-12-21 09:50:00",
+   "delayed_only": false,
+   "expect_state": "conflict",
+   "expect_show_price": false,
+   "expect_review": false,
+   "expect_ttl": 0.0
+  },
+  {
+   "name": "兩來源價差過大",
+   "quote": {
+    "src": "trade",
+    "price": 1500.0,
+    "bid": 1495.0,
+    "ask": 1500.0,
+    "trade_ts": 1797817796.0,
+    "vendor_ts": 1797817798.0,
+    "recv_ts": 1797817799.0,
+    "suspect": true
+   },
+   "now": "2026-12-21 09:50:00",
+   "delayed_only": false,
+   "expect_state": "no_action",
+   "expect_show_price": true,
+   "expect_review": false,
+   "expect_ttl": 0.0
+  },
+  {
+   "name": "備援容量外",
+   "quote": {
+    "src": "trade",
+    "price": 1500.0,
+    "bid": 1495.0,
+    "ask": 1500.0,
+    "trade_ts": 1797817796.0,
+    "vendor_ts": 1797817798.0,
+    "recv_ts": 1797817799.0,
+    "tier": "browse"
+   },
+   "now": "2026-12-21 09:50:00",
+   "delayed_only": false,
+   "expect_state": "no_action",
+   "expect_show_price": true,
+   "expect_review": false,
+   "expect_ttl": 0.0
+  },
+  {
+   "name": "只有委買價",
+   "quote": {
+    "src": "bid",
+    "price": 1500.0,
+    "bid": 1495.0,
+    "ask": 1500.0,
+    "trade_ts": 1797817796.0,
+    "vendor_ts": 1797817798.0,
+    "recv_ts": 1797817799.0
+   },
+   "now": "2026-12-21 09:50:00",
+   "delayed_only": false,
+   "expect_state": "no_action",
+   "expect_show_price": true,
+   "expect_review": false,
+   "expect_ttl": 0.0
+  },
+  {
+   "name": "只剩延遲分 K",
+   "quote": null,
+   "now": "2026-12-21 09:50:00",
+   "delayed_only": true,
+   "expect_state": "blank",
+   "expect_show_price": false,
+   "expect_review": false,
+   "expect_ttl": 0.0
+  }
+ ]
+}

@@ -1,0 +1,41 @@
+把 3.49.8 的新測試原封不動放回 3.49.7（標籤 v3.49.7）執行。
+30 項失敗（其中逐席記帳、市值母池、綜合分門檻 10 項用的是舊版就有的入口：數字不同，或舊版沒有把狀態列出來）；7 個檔需要新模組，舊版無法載入。沒有任何一項通過。
+
+FAILED etf.py::test_a_missing_exit_price_never_replaces_the_loser
+FAILED etf.py::test_suspension_uses_the_first_price_after_it_resumes
+FAILED etf.py::test_unfilled_entry_stays_in_cash_and_pays_no_cost
+FAILED etf.py::test_illiquid_etfs_are_excluded_with_the_turnover_of_that_day
+FAILED etf.py::test_future_prices_cannot_change_a_past_list_or_category
+FAILED etf.py::test_latest_and_validation_share_the_same_selection
+FAILED etf.py::test_delisted_etfs_are_kept_for_validation_only
+FAILED fills.py::test_plan_uses_sealed_list_open_price_and_marks_locked_limit_up
+FAILED fills.py::test_unsealed_list_is_refused - AttributeEr...
+FAILED fills.py::test_seat_states_and_slippage_sign - Attrib...
+FAILED news.py::test_expected_file_date_follows_the_trading_calendar[2026-12-23 23:00-2026-12-23]
+FAILED news.py::test_expected_file_date_follows_the_trading_calendar[2026-12-23 19:59-2026-12-22]
+FAILED news.py::test_expected_file_date_follows_the_trading_calendar[2026-12-25 23:00-2026-12-24]
+FAILED news.py::test_expected_file_date_follows_the_trading_calendar[2026-12-28 09:00-2026-12-24]
+FAILED news.py::test_yesterdays_cache_is_not_todays_silence
+FAILED news.py::test_market_reaction_time_is_not_model_execution_time
+FAILED news.py::test_every_run_leaves_a_heartbeat_and_stale_rows_are_not_new
+FAILED news.py::test_corrections_point_back_to_the_original
+FAILED news.py::test_the_1330_bar_is_not_finished_at_1330 - ...
+FAILED news.py::test_us_holiday_has_no_overnight_session_and_empty_reruns_keep_the_record
+FAILED seats.py::test_missing_seat_stays_cash_and_weights_are_not_redistributed
+FAILED seats.py::test_list_with_no_prices_at_all_does_not_vanish
+FAILED seats.py::test_no_open_print_is_not_a_fill - KeyError...
+FAILED seats.py::test_exit_locked_limit_down_waits_for_first_sellable_open
+FAILED seats.py::test_formal_average_excludes_lists_without_a_true_0050_open
+FAILED seats.py::test_three_views_of_the_same_list_agree - a...
+FAILED seats.py::test_large_cap_pools_use_market_value_not_turnover
+FAILED seats.py::test_dates_before_the_first_market_value_are_refused_not_filled_from_the_future
+FAILED seats.py::test_stock_links_universe_is_market_value_too
+FAILED seats.py::test_composite_threshold_keeps_the_day_and_books_cash_for_a_halted_pick
+ERROR b1c.py
+ERROR catalog.py
+ERROR entry.py
+ERROR extra.py
+ERROR govern.py
+ERROR seal.py
+ERROR states.py
+30 failed, 7 errors in 1.39s

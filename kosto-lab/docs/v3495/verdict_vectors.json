@@ -1,0 +1,138 @@
+{
+ "spec": "kosto-quote-verdict-v1",
+ "thresholds": {
+  "snap_ok": 20.0,
+  "trade_ok": 60.0,
+  "blank_after": 120.0,
+  "incident_after": 600.0
+ },
+ "cases": [
+  {
+   "name": "只有延遲分K",
+   "now": "2026-12-21 09:50:00",
+   "quote": null,
+   "delayed_only": true,
+   "expect_state": "blank",
+   "expect_show_price": false
+  },
+  {
+   "name": "快照新、成交 48 分前",
+   "now": "2026-12-21 09:50:00",
+   "quote": {
+    "src": "trade",
+    "trade_ts": 1797814883.0,
+    "vendor_ts": 1797817799.0,
+    "recv_ts": 1797817799.0
+   },
+   "delayed_only": false,
+   "expect_state": "blank",
+   "expect_show_price": false
+  },
+  {
+   "name": "最近成交時間未明",
+   "now": "2026-12-21 09:50:00",
+   "quote": {
+    "src": "pz",
+    "date": "20261221",
+    "time": "09:49:59",
+    "recv_ts": 1797817799.0
+   },
+   "delayed_only": false,
+   "expect_state": "no_action",
+   "expect_show_price": true
+  },
+  {
+   "name": "試撮",
+   "now": "2026-12-21 09:50:00",
+   "quote": {
+    "src": "trade",
+    "trial": true,
+    "trade_ts": 1797817798.0,
+    "vendor_ts": 1797817799.0,
+    "recv_ts": 1797817799.0
+   },
+   "delayed_only": false,
+   "expect_state": "no_action",
+   "expect_show_price": true
+  },
+  {
+   "name": "來源衝突",
+   "now": "2026-12-21 09:50:00",
+   "quote": {
+    "src": "trade",
+    "conflict": true,
+    "trade_ts": 1797817796.0,
+    "recv_ts": 1797817799.0
+   },
+   "delayed_only": false,
+   "expect_state": "conflict",
+   "expect_show_price": false
+  },
+  {
+   "name": "成交4秒快照2秒收件1秒",
+   "now": "2026-12-21 09:50:00",
+   "quote": {
+    "src": "trade",
+    "trade_ts": 1797817796.0,
+    "vendor_ts": 1797817798.0,
+    "recv_ts": 1797817799.0
+   },
+   "delayed_only": false,
+   "expect_state": "review",
+   "expect_show_price": true
+  },
+  {
+   "name": "成交 90 秒前",
+   "now": "2026-12-21 09:50:00",
+   "quote": {
+    "src": "trade",
+    "trade_ts": 1797817710.0,
+    "vendor_ts": 1797817798.0,
+    "recv_ts": 1797817799.0
+   },
+   "delayed_only": false,
+   "expect_state": "no_action",
+   "expect_show_price": true
+  },
+  {
+   "name": "收件 25 秒前",
+   "now": "2026-12-21 09:50:00",
+   "quote": {
+    "src": "trade",
+    "trade_ts": 1797817770.0,
+    "vendor_ts": 1797817773.0,
+    "recv_ts": 1797817775.0
+   },
+   "delayed_only": false,
+   "expect_state": "no_action",
+   "expect_show_price": true
+  },
+  {
+   "name": "收件 11 分鐘前",
+   "now": "2026-12-21 09:50:00",
+   "quote": {
+    "src": "trade",
+    "trade_ts": 1797817136.0,
+    "vendor_ts": 1797817138.0,
+    "recv_ts": 1797817140.0
+   },
+   "delayed_only": false,
+   "expect_state": "incident",
+   "expect_show_price": false
+  },
+  {
+   "name": "暫停交易",
+   "now": "2026-12-21 09:50:00",
+   "quote": {
+    "src": "trade",
+    "halted": true,
+    "trade_ts": 1797817796.0,
+    "vendor_ts": 1797817798.0,
+    "recv_ts": 1797817799.0
+   },
+   "delayed_only": false,
+   "expect_state": "no_action",
+   "expect_show_price": true
+  }
+ ]
+}

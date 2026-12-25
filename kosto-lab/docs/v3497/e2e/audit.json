@@ -1,0 +1,29 @@
+{
+  "verdict": "通過",
+  "chain_ok": true,
+  "first_bad_line": null,
+  "raw_packets": 33,
+  "prompts": 152,
+  "prompts_without_packet": 0,
+  "lit_seconds": 1538.7,
+  "false_lit": {},
+  "price_mismatch": [],
+  "price_mismatch_n": 0,
+  "plan": [
+    {
+      "day": "2026-10-27",
+      "ontime": false,
+      "n": 16
+    }
+  ],
+  "plan_changed": false,
+  "beat_gap_minutes": 90,
+  "beat_gap_whole_day": 265,
+  "source_failures": 2,
+  "day_complete": false,
+  "day_incomplete_why": [
+    "預定清單沒有在 09:00 前封存",
+    "09:00–13:30 有 265 分鐘沒有心跳"
+  ],
+  "minutes_with_prompt": 4
+}

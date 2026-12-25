@@ -1,0 +1,22 @@
+{
+  "verdict": "通過",
+  "chain_ok": true,
+  "first_bad_line": null,
+  "raw_packets": 50,
+  "prompts": 152,
+  "prompts_without_packet": 0,
+  "lit_seconds": 1408.8,
+  "false_lit": {},
+  "price_mismatch": [],
+  "price_mismatch_n": 0,
+  "plan": [
+    {
+      "day": "2026-10-27",
+      "ontime": false,
+      "n": 16
+    }
+  ],
+  "plan_changed": false,
+  "beat_gap_minutes": 90,
+  "source_failures": 2
+}
