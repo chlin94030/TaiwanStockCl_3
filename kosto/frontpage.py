@@ -22,10 +22,15 @@ def status(cutoff, expected, phase: str, contract_ok: bool | None = True, contra
 
 
 def record(entries: pd.DataFrame | None) -> list[dict]:
-    """已到期名單的絕對與相對成績。entries＝forward.entry_returns（h、ret、bench、matured）。沒有到期就寫 0 份，不用未到期的湊。"""
+    """已到期名單的絕對與相對成績。entries＝forward.entry_returns。沒有到期就寫 0 份，不用未到期的湊。
+    v3.51.0（RC17 P0-E）：賺不賺錢、贏不贏 0050 都看扣成本以後（個股與 0050 各扣自己的來回成本、每席同一段時間）；舊資料沒有這些欄位才退回扣成本前。"""
     out = []
     for h in ("short", "mid", "long"):
         g = entries[(entries["h"] == h) & entries["matured"].astype(bool)] if entries is not None and len(entries) else pd.DataFrame()
+        net = {"net_w", "bench_net", "excess_net_net"} <= set(g)
+        if net and len(g):
+            g = g[g["comparable"].astype(bool)] if "comparable" in g else g
+            g = g.assign(ret=g["net_w"], bench=g["net_w"] - g["excess_net_net"])
         g = g.dropna(subset=["ret", "bench"]) if len(g) else g
         n = len(g)
         if not n:
@@ -33,14 +38,14 @@ def record(entries: pd.DataFrame | None) -> list[dict]:
             continue
         r, b = g["ret"].astype(float).to_numpy(), g["bench"].astype(float).to_numpy()
         out.append({"h": h, "zh": H_ZH[h], "n": n, "win_abs": int((r > 0).sum()), "win_rel": int((r > b).sum()), "rel_but_loss": int(((r > b) & (r <= 0)).sum()),
-                    "ret": float(r.mean()), "bench": float(b.mean()), "worst": float(r.min())})
+                    "ret": float(r.mean()), "bench": float(b.mean()), "worst": float(r.min()), "net": net})
     return out
 
 
 def record_text(x: dict) -> str:
     if not x["n"]:
         return f"{x['zh']}：還沒有到期的名單"
-    return (f"{x['zh']} {x['n']} 份到期：賺錢 {x['win_abs']}、贏 0050 {x['win_rel']}（其中 {x['rel_but_loss']} 份贏了仍虧錢）；平均 {x['ret']:+.2%}，同期 0050 {x['bench']:+.2%}")
+    return (f"{x['zh']} {x['n']} 份到期：賺錢 {x['win_abs']}、贏 0050 {x['win_rel']}（其中 {x['rel_but_loss']} 份贏了仍虧錢）；平均 {x['ret']:+.2%}，同期 0050 {x['bench']:+.2%}" + ("（都扣了成本）" if x.get("net") else ""))
 
 
 def same_signal(log: list | None, a: str = "short", b: str = "mid") -> dict:

@@ -107,8 +107,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download "$DATA_TAG" -p "data-${{ matrix.group }}.tar.gz" -D . --clobber || echo "第一次執行：尚無資料"
-          if [ -f "data-${{ matrix.group }}.tar.gz" ]; then python cli.py unpack "data-${{ matrix.group }}.tar.gz"; fi
+          # v3.49.9：先問清楚「有沒有這個檔」。讀不到清單或下載失敗就停（下一次排程再試），不可以當成第一次執行、從頭重抓再蓋掉既有資料
+          set -euo pipefail
+          f="data-${{ matrix.group }}.tar.gz"
+          gh release view "$DATA_TAG" --json assets --jq '.assets[].name' > have.txt
+          if grep -Fxq "$f" have.txt; then
+            gh release download "$DATA_TAG" -p "$f" -D . --clobber || { sleep 20; gh release download "$DATA_TAG" -p "$f" -D . --clobber; }
+            python cli.py unpack "$f"
+          else
+            echo "第一次執行：尚無資料"
+          fi
       - name: 更新 ${{ matrix.group }}（可續傳）
         env:
           FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}

@@ -79,6 +79,6 @@ def test_docs_and_app_wired_v33():
     doc = (root / "docs" / "v3.3_kostolany_review.md").read_text(encoding="utf-8")
     assert "## 二、結果" in doc and "B3" in doc and "預先宣告" in doc
     app = (root / "app.py").read_text(encoding="utf-8")
-    for s in ("def kostolany_tab", '"🥚 科斯托蘭尼"', "def stock_egg_html", "max_entries=1)\ndef load_github", "live_n"):
+    for s in ("def kostolany_tab", '"科斯托蘭尼"', "def stock_egg_html", "max_entries=1)\ndef load_github", "live_n"):
         assert s in app
     assert "其餘放現金" not in app

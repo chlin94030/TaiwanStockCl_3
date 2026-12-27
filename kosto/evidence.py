@@ -52,7 +52,8 @@ FIRM_N, FIRM_IND = 150, 12
 
 
 def firm(n: int, block: int = 1) -> bool:
-    """這個樣本數能不能用「有／沒有」這種確定的話：至少 150 期，而且不重疊份數至少 12 份。模擬裡低於這個長度，號稱 90% 的區間在持續性風險下只蓋到 77～86%。"""
+    """這個樣本數能不能用「有／沒有」這種確定的話：至少 150 期，而且不重疊份數至少 12 份。模擬裡低於這個長度，號稱 90% 的區間在持續性風險下只蓋到 77～86%。
+    滿 150 期也只是最低門檻，不是保證：同樣的壓力下號稱 90% 的區間實際蓋到 85～88%（docs/v3500/interval_stress.csv）。放行部位不用這個，用校準過的 kosto.capgate。"""
     return n >= FIRM_N and n // max(int(block), 1) >= FIRM_IND
 
 
@@ -65,19 +66,19 @@ def reading(lo: float, hi: float, n: int, block: int, pos: str, neg: str, none: 
 
 
 def fixed_b_ci(x: np.ndarray, q=(0.05, 0.95), b: float = 0.5) -> tuple[float, float]:
-    """固定頻寬的長期變異區間（只給平均數用）：把一半樣本長度以內的自相關都算進變異數，臨界值隨頻寬放大。風險會連續好幾個月偏同一邊時，區塊自助法看不到，這個看得到。"""
+    """固定頻寬的長期變異區間（只給平均數用）：把一半樣本長度以內的自相關都算進變異數，臨界值隨頻寬放大。風險會連續好幾個月偏同一邊時，區塊自助法看不到，這個看得到。
+    v3.51.0（第二份審查）：兩邊的分位數可以不對稱，各查各的臨界值；以前只看上面那一邊，左右一律一樣寬。"""
     x = np.asarray(x, float)
     n = len(x)
-    hi = round(max(q), 4)
-    if n < 8 or hi not in KV:
+    qa, qb = round(1 - min(q), 4), round(max(q), 4)
+    if n < 8 or qa not in KV or qb not in KV:
         return float("nan"), float("nan")
     d, M = x - x.mean(), max(2, int(b * n))
     f = np.correlate(d, d, "full")[n - 1:] / n
     k = np.arange(1, M)
     v = max(float(f[0] + 2 * ((1 - k / M) * f[1:M]).sum()), 0.0)
-    a = KV[hi]
-    h = (a[0] + a[1] * b + a[2] * b * b + a[3] * b ** 3) * np.sqrt(v / n)
-    return float(x.mean() - h), float(x.mean() + h)
+    h = lambda a: (a[0] + a[1] * b + a[2] * b * b + a[3] * b ** 3) * np.sqrt(v / n)                        # noqa: E731
+    return float(x.mean() - h(KV[qa])), float(x.mean() + h(KV[qb]))
 
 
 def stationary_ci(x: np.ndarray, block: int, stat=np.mean, boot: int = BOOT, q=(0.05, 0.95), seed: int = SEED) -> tuple[float, float]:

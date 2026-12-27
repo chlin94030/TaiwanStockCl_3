@@ -134,7 +134,7 @@ def test_flash_not_orange_and_app_docs():
     assert "#ea580c" not in css and ".kq-mrow" in css
     app = (ROOT / "app.py").read_text(encoding="utf-8")
     for s in ("def checkup_section", "def checkup_data", "def money_section", "def cyber_html", "CK.choose(", "AL.plan(", "checkup_section()",
-              "money_section()", "🛡️ 資安股", "tab=cyber"):
+              "money_section()", "資安股", "tab=cyber"):
         assert s in app, s
     pro = (ROOT / "docs" / "v3.34_protocol.md").read_text(encoding="utf-8")
     for s in ("K1", "K8", "Calmar", "2 個百分點", "3 個百分點", "選股因子不變", "台積電"):

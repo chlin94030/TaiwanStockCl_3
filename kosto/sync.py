@@ -18,6 +18,7 @@ import numpy as np
 import pandas as pd
 
 from . import netsafe as NS
+from . import sessions as SS
 
 TPE, ET = ZoneInfo("Asia/Taipei"), ZoneInfo("America/New_York")
 # (鍵, Yahoo 代號, 中文, 類別)；類別 tw＝台股時段、fut＝期貨約 23 小時、us＝美股（含盤前盤後與夜盤）
@@ -101,11 +102,14 @@ def sessions(start: pd.Timestamp, end: pd.Timestamp) -> list[dict]:
     day = d0
     to_tpe = lambda d, h, m, tz: pd.Timestamp(dt.datetime.combine(d, dt.time(h, m), tz).astimezone(TPE).replace(tzinfo=None))  # noqa: E731
     while day <= d1:
-        if day.weekday() < 5:                                         # 台股（台北的週一～五）
+        if SS.is_open(day):                                           # 台股開盤日（v3.50.0 國定假日不畫色帶）
             out.append({"kind": "tw", "a": pd.Timestamp(dt.datetime.combine(day, dt.time(9, 0))), "b": pd.Timestamp(dt.datetime.combine(day, dt.time(13, 30)))})
-            out.append({"kind": "us", "a": to_tpe(day, 9, 30, ET), "b": to_tpe(day, 16, 0, ET)})          # 美東當天的正規盤
+        if SS.is_open(day, "US"):                                     # 美東當天的正規盤；感恩節隔天、平安夜提早收
+            a, b = SS.hours("US", day)
+            out.append({"kind": "us", "a": to_tpe(day, a // 60, a % 60, ET), "b": to_tpe(day, b // 60, b % 60, ET)})
+        if day.weekday() < 5:
             out.append({"kind": "brk", "a": to_tpe(day, 17, 0, ET), "b": to_tpe(day, 18, 0, ET)})          # 期貨休息一小時
-        if day.weekday() < 5 and day.weekday() != 4 or day.weekday() == 6:   # 美東週日～週四晚上 21:00 開夜盤
+        if SS.is_open(day + dt.timedelta(days=1), "US"):              # 美東晚上 21:00 開夜盤：隔天美股有開才有（和 overnight.py 同一條規則）
             out.append({"kind": "on", "a": to_tpe(day, 21, 0, ET), "b": to_tpe(day + dt.timedelta(days=1), 4, 0, ET)})
         day += dt.timedelta(days=1)
     for o in out:
@@ -225,14 +229,14 @@ def figure(data: dict, items, start, end, dark: bool = True, height_row: int = 1
     from plotly.subplots import make_subplots
     rows = [(k, s, z, kd, frame(data.get(s), start, end)) for k, s, z, kd in items]
     n = len(rows)
-    ink = "#e6edf7" if dark else "#14202e"
+    ink = "#dcdde0" if dark else "#24262c"
     grid = "rgba(148,163,184,.16)" if dark else "rgba(15,23,42,.08)"
     titles = []
     for k, s, z, kd, f in rows:
         if f:
-            col = "#ff5d5d" if f["chg"] > 0 else "#2fbf71" if f["chg"] < 0 else ink
+            col = "#d3262f" if f["chg"] > 0 else "#12804a" if f["chg"] < 0 else ink
             stale = f"（延遲 {f['stale'] / 60:.0f} 分）" if f["stale"] and f["stale"] > 300 else ""
-            dcol = "#ff5d5d" if f["day"] > 0 else "#2fbf71" if f["day"] < 0 else ink
+            dcol = "#d3262f" if f["day"] > 0 else "#12804a" if f["day"] < 0 else ink
             q = quote_txt(f["last"], f["day"]) if np.isfinite(f["day"]) else f"{f['last']:,.{digits_of(f['last'])}f}"
             acc = "（App 累積的報價點）" if (data.get(s) or {}).get("acc") else ""
             titles.append(f"<b>{z}</b>  <span style='color:{dcol}'>{q}</span>  24h <span style='color:{col}'>{f['chg']:+.2%}</span>"
@@ -244,7 +248,7 @@ def figure(data: dict, items, start, end, dark: bool = True, height_row: int = 1
         if not f:
             continue
         p = f["pct"]
-        col = "#ff5d5d" if f["chg"] > 0 else "#2fbf71" if f["chg"] < 0 else "#94a3b8"
+        col = "#d3262f" if f["chg"] > 0 else "#12804a" if f["chg"] < 0 else "#8b8f98"
         fig.add_trace(go.Scatter(x=p.index, y=p.values, mode="lines", line=dict(color=col, width=1.8), name=z, showlegend=False, connectgaps=False,
                                  hovertemplate=f"{z}<br>%{{x|%m/%d %H:%M}}<br>%{{y:+.2f}}%<extra></extra>"), row=i, col=1)
         fig.add_hline(y=0, line=dict(color=grid, width=1), row=i, col=1)

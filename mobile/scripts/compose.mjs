@@ -3,7 +3,7 @@ import {readFileSync,writeFileSync} from 'node:fs';
 const src=name=>readFileSync('src/'+name,'utf8');
 const app=['constants.js','engine.js','ui.js'].map(src).join('\n');
 const icon=src('icon.txt').trim();
-const manifest={id:'/',name:'KOSTO 每日決策',short_name:'KOSTO',lang:'zh-Hant',start_url:'/',scope:'/',display:'standalone',orientation:'any',background_color:'#080d18',theme_color:'#080d18',icons:[{src:'/icon.png',sizes:'512x512',type:'image/png',purpose:'any'}]};
+const manifest={id:'/',name:'KOSTO 每日決策',short_name:'KOSTO',lang:'zh-Hant',start_url:'/',scope:'/',display:'standalone',orientation:'any',background_color:'#ffffff',theme_color:'#ffffff',icons:[{src:'/icon.png',sizes:'512x512',type:'image/png',purpose:'any'}]};
 const page=src('index.html').replace('/*STYLE*/',()=>src('style.css')).replace('/*APP*/',()=>app);
 const worker=['const manifest='+JSON.stringify(manifest)+';', 'const icon='+JSON.stringify(icon)+';', 'const page='+JSON.stringify(page)+';',src('service.js')].join('\n');
 writeFileSync('worker/index.js',worker);

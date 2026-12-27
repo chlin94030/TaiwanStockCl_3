@@ -197,6 +197,7 @@ def _to_tables(cal, tickers, board, sector, shares, close, ref, openp, high, low
 
     exr = pd.DataFrame({"date": D, "ticker": TK, "board": BD, "before": np.vstack([close[:1], close[:-1]]).ravel(),
                         "ref": np.round(ref, 2).ravel()})[ev]
+    exr["xkind"], exr["cash"], exr["stock"] = "息", (exr["before"] - exr["ref"]).round(2), 0.0      # 合成資料只有現金股利
     inst = pd.DataFrame({"date": D, "ticker": TK, "foreign": fnet.ravel(), "trust": tnet.ravel(),
                          "dealer": dnet.ravel()})[valid]
     inst["total"] = inst["foreign"] + inst["trust"] + inst["dealer"]
@@ -264,9 +265,13 @@ def synthetic_etf(price: pd.DataFrame, seed: int = 11) -> tuple[pd.DataFrame, pd
     return pd.DataFrame(px), pd.DataFrame(dv)
 
 
-def write_demo(store, n_stocks=600, seed=7, start="2017-01-02", end="2026-10-23", world: bool = False) -> dict:
+def write_demo(store, n_stocks=600, seed=7, start="2017-01-02", end="2026-10-23", world: bool = False, holders: bool = False, fin: bool = False) -> dict:
     tables = generate(n_stocks, start, end, seed)
     tables["etf"], tables["etf_div"] = synthetic_etf(tables["price"])           # v3.27：示範模式的 ETF 頁也有資料
+    if holders:                                                                 # v3.49.8：示範集保週資料（集中度領先報酬一點點，讓流程有東西可算；不是真實數字）
+        tables["holders"] = synthetic_holders(tables["price"])
+    if fin:                                                                     # v3.49.8：示範季財報（由合成本益比與月營收推回去）
+        tables["fin"] = synthetic_fin(tables["price"], tables["valuation"], tables["revenue"], tables["shares"])
     if world:                                                                   # v3.31：App 示範模式加上合成美股（測試預設不加，結果不變）
         tables["world"] = synthetic_world(tables["price"])
     for k, f in tables.items():
@@ -281,6 +286,44 @@ SYN_WORLD = {  # v3.31 示範用美股：美國 d 日報酬＝b×台股隔天大
     "SOX": (1.6, 0.6, 0.010), "IXIC": (1.0, 0.3, 0.008), "GSPC": (0.8, 0.2, 0.006), "NVDA": (1.8, 1.2, 0.020),
     "TSM": (1.5, 1.0, 0.012), "AMD": (1.6, 0.9, 0.022), "AVGO": (1.4, 0.9, 0.018), "MU": (1.5, 1.1, 0.022), "NQF": (1.0, 0.3, 0.008),
 }
+
+
+def synthetic_fin(price, val, rev, shares, seed: int = 43) -> pd.DataFrame:
+    """示範季財報（累計至該季）：ticker yq revenue gross op net eps。虧損公司的本益比是空白，每股盈餘給負值。"""
+    rng = np.random.default_rng(seed)
+    v = val.assign(q=val["date"].dt.to_period("Q")).sort_values("date").groupby(["ticker", "q"]).tail(1).set_index(["ticker", "q"])
+    c = price[["date", "ticker", "close"]].merge(val[["date", "ticker"]], on=["date", "ticker"]).assign(q=lambda x: x["date"].dt.to_period("Q")).sort_values("date").groupby(["ticker", "q"]).tail(1).set_index(["ticker", "q"])["close"]
+    pb = v["pb"]
+    eps4 = (c / v["pe"]).where(v["pe"].notna(), -0.03 * c / pb.where(pb > 0))
+    r = rev.assign(q=pd.PeriodIndex.from_fields(year=rev["ym"] // 100, month=rev["ym"] % 100, freq="M").asfreq("Q")).groupby(["ticker", "q"])["revenue"].sum()
+    d = pd.DataFrame({"eps1": eps4 / 4, "revenue": r}).dropna().reset_index()
+    sh = shares.drop_duplicates("ticker", keep="last").set_index("ticker")["shares"]
+    d["net"] = d["eps1"] * d["ticker"].map(sh).fillna(1e8)
+    base = pd.Series(rng.uniform(.12, .45, d["ticker"].nunique()), index=sorted(d["ticker"].unique()))
+    d["gross"] = d["revenue"] * np.clip(d["ticker"].map(base) + rng.normal(0, .02, len(d)), .01, .9)
+    d["op"] = d["net"] * rng.uniform(.6, 1.2, len(d))
+    d["y"], d["s"] = d["q"].dt.year, d["q"].dt.quarter
+    d = d.sort_values(["ticker", "y", "s"])
+    for k in ("revenue", "gross", "op", "net", "eps1"):
+        d[k] = d.groupby(["ticker", "y"])[k].cumsum()
+    d["yq"] = d["y"] * 10 + d["s"]
+    return d.rename(columns={"eps1": "eps"})[["ticker", "yq", "revenue", "gross", "op", "net", "eps"]].reset_index(drop=True)
+
+
+def synthetic_holders(price: pd.DataFrame, seed: int = 41, since: str = "2021-01-01") -> pd.DataFrame:
+    """示範用集保股權分散表：每週最後一個交易日一筆（date＝資料日）。"""
+    rng = np.random.default_rng(seed)
+    px = price[price["ticker"].str.match(r"^[1-9]\d{3}$") & (price["date"] >= pd.Timestamp(since))].pivot_table(index="date", columns="ticker", values="close").sort_index()
+    wk = px.groupby(px.index.to_period("W")).tail(1)
+    r = np.nan_to_num(np.log(wk.shift(-4) / wk).to_numpy(float))
+    T, N = wk.shape
+    z = np.cumsum(rng.normal(0, .25, (T, N)) + 1.2 * np.roll(r, 0, axis=0) * .25, axis=0)
+    b1000 = np.clip(rng.uniform(25, 65, N) + z, 5, 90)
+    b400 = np.clip(b1000 + rng.uniform(6, 14, N), 8, 95)
+    ret = np.clip(rng.uniform(15, 40, N) - .6 * z, 2, 80)
+    hol = np.round(np.exp(rng.uniform(8, 12, N)) * np.exp(-.01 * z))
+    out = pd.DataFrame({"date": np.repeat(wk.index, N), "ticker": np.tile(wk.columns, T), "big400": b400.ravel(), "big1000": b1000.ravel(), "retail50": ret.ravel(), "holders": hol.ravel()})
+    return out[np.isfinite(wk.to_numpy(float)).ravel()].reset_index(drop=True)
 
 
 def synthetic_world(price: pd.DataFrame, seed: int = 31) -> pd.DataFrame:

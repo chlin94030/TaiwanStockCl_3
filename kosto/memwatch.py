@@ -74,6 +74,16 @@ def release() -> None:
         pass
 
 
+def steady() -> bool:
+    """v3.51.0 每日研究一開始呼叫：大矩陣用完就直接還給系統。glibc 預設會把用過的大塊記憶體留著，全市場資料會多占 1 GB 以上，
+    GitHub 的小型機器（8 GB）可能因此中斷。只影響記憶體，不影響數值；不是 Linux 就略過。"""
+    try:
+        import ctypes
+        return bool(ctypes.CDLL("libc.so.6").mallopt(-3, 1 << 20))          # M_MMAP_THRESHOLD＝1 MB，固定下來不再自動放大
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def clean(clear_fn, state: dict = STATE, now: float | None = None) -> float | None:
     """清快取＋垃圾回收；回傳釋放了多少 MB（讀不到就 None）。"""
     before = rss_mb()

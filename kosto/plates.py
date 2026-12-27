@@ -367,6 +367,21 @@ def _svg(w, h, body, label="") -> str:
     return f"<svg viewBox='0 0 {w} {h}' role='img' aria-label='{esc(label)}'>{body}</svg>"
 
 
+PH_W = 366                                                          # 手機版畫布寬：和 390 寬的手機內容區幾乎一樣，字不會被縮小
+
+
+def _both(big: str, small: str, w: float = 860) -> str:
+    """同一張圖畫兩份，依「放這張圖的格子」有多寬只顯示一份（v3.51.0，CSS 的 .pn、.pw）。以前手機和平板把 560～980 寬的圖整張縮小，圖上的字只剩 5～8 px。
+    各張圖的 both=True 就會回傳兩份；沒有寫就和以前一樣只有桌面那一份。"""
+    k = "pw" if w > 600 else "pn"
+    return f"<div class='kq-desk {k}'>{big}</div><div class='kq-mob {k}'>{small}</div>" if big else ""
+
+
+def _tw(t: str, px: float = 13) -> float:
+    """估計一段字的寬度（中文約一個字高、英數約 0.56）。"""
+    return sum(px if ord(c) > 255 else px * .56 for c in str(t))
+
+
 def _ticks(lo: float, hi: float, n: int = 4) -> list[float]:
     if not (ok(lo) and ok(hi)) or hi <= lo:
         return []
@@ -387,63 +402,15 @@ def _hover(x0, x1, y0, y1, xm, lines: list[str], w: float, dots_: list | None = 
             f"<g class='hv'><path d='M{xm:.1f} {y0} V{y1}' style='stroke:var(--ink);stroke-width:1'/>{d}<rect class='bx' x='{bx:.0f}' y='{y0}' width='{bw:.0f}' height='{8 + 17 * len(lines)}'/>{t}</g></g>")
 
 
-def lines_plate(series: list[dict], dates, w: int = 860, h: int = 330, fmt=lambda v: f"{v:.2f}", log: bool = False, ref: float | None = None, area: bool = False, bins: int = 60) -> str:
-    """series＝[{name, y, c(CSS 變數名), w(線寬), dash}]；末端直接標名字與數字，不另外放圖例。"""
-    S = [s for s in series if s.get("y") is not None and np.isfinite(np.asarray(s["y"], float)).sum() > 1]
-    if not S:
-        return ""
-    Y = [np.asarray(s["y"], float) for s in S]
-    n = len(Y[0])
-    al = np.concatenate([y[np.isfinite(y)] for y in Y])
-    lo, hi = float(al.min()), float(al.max())
-    if ref is not None:
-        lo, hi = min(lo, ref), max(hi, ref)
-    pad = (hi - lo) * .06 or 1
-    f = (lambda v: math.log(max(v, 1e-9))) if log else (lambda v: v)
-    lo, hi = (lo * .97, hi * 1.03) if log else (lo - pad, hi + pad)
-    L, R, T, Bm = 46, 132, 10, 28
-    X = lambda i: L + (w - L - R) * i / max(n - 1, 1)                                                     # noqa: E731
-    Q = lambda v: T + (h - T - Bm) * (1 - (f(v) - f(lo)) / max(f(hi) - f(lo), 1e-12))                    # noqa: E731
-    o = "".join(f"<path d='M{L} {Q(t):.1f} H{w - R}' style='stroke:var(--line2);stroke-width:1'/><text class='ax' x='{L - 8}' y='{Q(t) + 4:.1f}' text-anchor='end'>{esc(fmt(t))}</text>" for t in _ticks(lo, hi) if lo <= t <= hi)
-    dt = [str(d)[:10] for d in dates]
-    ys = [i for i in range(1, n) if dt[i][:4] != dt[i - 1][:4]]
-    if len(ys) < 2:
-        ys = [i for i in range(1, n) if dt[i][:7] != dt[i - 1][:7]]
-        ys = ys[:: max(1, len(ys) // 6)]
-        lab = {i: f"{int(dt[i][5:7])} 月" for i in ys}
-    else:
-        lab = {i: dt[i][:4] for i in ys}
-    o += "".join(f"<text class='ax' x='{X(i):.1f}' y='{h - 8}' text-anchor='middle'>{lab[i]}</text><path d='M{X(i):.1f} {h - Bm} v5' style='stroke:var(--ink)'/>" for i in ys)
-    if ref is not None:
-        o += f"<path d='M{L} {Q(ref):.1f} H{w - R}' style='stroke:var(--ink);stroke-width:1.2'/>"
-    end = []
-    for s, y in zip(S, Y):
-        pts = [(X(i), Q(v)) for i, v in enumerate(y) if ok(v)]
-        p = "M" + " L".join(f"{a:.1f} {b:.1f}" for a, b in pts)
-        if area and s is S[0]:
-            o += f"<path d='{p} L{pts[-1][0]:.1f} {h - Bm} L{pts[0][0]:.1f} {h - Bm}Z' style='fill:var(--{s['c']})' opacity='.1'/>"
-        o += _l(p, s.get("w", 2), s["c"], f"stroke-dasharray:{s['dash']}" if s.get("dash") else "")
-        o += f"<circle cx='{pts[-1][0]:.1f}' cy='{pts[-1][1]:.1f}' r='4.5' style='fill:var(--{s['c']});stroke:var(--bg);stroke-width:2'/>"
-        end.append([pts[-1][1], s["name"], fmt([v for v in y if ok(v)][-1])])
-    end.sort()
-    for i in range(1, len(end)):
-        end[i][0] = max(end[i][0], end[i - 1][0] + 34)
-    over = max(0, (end[-1][0] + 18) - (h - 4)) if end else 0
-    for y0, nm, v in end:
-        o += f"<text class='st' x='{w - R + 12}' y='{y0 - over + 1:.1f}'>{esc(nm)}</text><text class='ax' x='{w - R + 12}' y='{y0 - over + 16:.1f}'>{esc(v)}</text>"
-    st = max(1, n // bins)
-    for i in range(st // 2, n, st):
-        vs = [(s, y[i]) for s, y in zip(S, Y) if ok(y[i])]
-        if vs:
-            o += _hover(X(i - st / 2), X(i + st / 2), T, h - Bm, X(i), [dt[i], *[f"{s['name']} {fmt(v)}" for s, v in vs]], w - R + 40, [(Q(v), s["c"]) for s, v in vs])
-    return _svg(w, h, o, "、".join(s["name"] for s in S))
-
-
 FAMS = (("動能", ("t_mom", "t_rs", "t_high", "t_ma", "t_ind_mom", "g_seg", "t_macd", "t_kd", "t_rev", "t_above", "t_rsi", "t_bb", "t_vol_surge")), ("營收", ("f_rev",)),
         ("估值獲利", ("f_ep", "f_bp", "f_dy", "f_roe", "f_eps", "f_pe", "f_garp", "f_margin")), ("籌碼", ("c_", "k_")), ("規模與波動", ("f_size", "t_low", "t_max", "t_limit")))                  # v3.50.0 t_max20、t_limitup20 是「避開暴漲股」，不是動能
 
 
 def family_of(f: str) -> str:
+    """畫面用：先查唯一對照表（kosto/families.py），沒列到的（外部傳進來的新代號）才用字首；歸因一律用 families.of()，沒列到就失敗。"""
+    from .families import FAMILY
+    if f in FAMILY:
+        return FAMILY[f] if FAMILY[f] in {n for n, _ in FAMS} else "其他"
     if f.startswith(("t_max", "t_limit")):                                     # 「t_ma」是均線，會先吃掉 t_max20
         return "規模與波動"
     return next((nm for nm, ps in FAMS if any(f.startswith(p) for p in ps)), "其他")
@@ -505,7 +472,24 @@ def contrib_plate(rows: list[dict], w: int = 860) -> str:
     return _svg(w, h, o, "每一檔的加分與扣分來源")
 
 
-def forest_plate(rows: list[dict], w: int = 860, fmt=lambda v: f"{v:+.1%}", left: int = 210, note: int = 110, zero: float = 0.0) -> str:
+def _stack(rows: list[tuple], lo: float, hi: float, ref: float, fmt, mark, label: str) -> str:
+    """手機版的「一列一條」：第一行名字與數字、第二行說明、第三行才是圖，圖用滿整個寬度。rows＝[(名字, 說明, 數字, 資料)]。"""
+    w, y, o = PH_W, 22, ""
+    X = lambda v: 9 + (w - 18) * (v - lo) / (hi - lo)                                                     # noqa: E731
+    tk = _ticks(lo, hi, 4)
+    o += "".join(f"<text class='ax' x='{X(t):.1f}' y='12' text-anchor='{'start' if X(t) < 20 else 'end' if X(t) > w - 20 else 'middle'}'>{esc(fmt(t))}</text>" for t in tk)
+    for nm, sub, tail, r in rows:
+        two = bool(sub) or _tw(nm, 14) + _tw(tail, 14) + 10 > w                                            # 名字太長就把數字放到第二行
+        near = _tw(nm, 14) + _tw(tail, 14) + 10 <= w
+        o += f"<path d='M0 {y} H{w}' style='stroke:var(--line2)'/><text class='st' x='0' y='{y + 20}'>{esc(nm)}</text><text class='st' x='{w}' y='{y + (20 if near else 38)}' text-anchor='end'>{esc(tail)}</text>"
+        o += f"<text class='ax' x='0' y='{y + 38}'>{esc(sub)}</text>" if sub else ""
+        c = y + (55 if two else 37)
+        o += "".join(f"<path d='M{X(t):.1f} {c - 9} V{c + 9}' style='stroke:var(--line)'/>" for t in tk) + f"<path d='M{X(ref):.1f} {c - 11} V{c + 11}' style='stroke:var(--ink);stroke-width:1.8'/>" + mark(X, c, r)
+        y = c + 16
+    return _svg(w, y, o, label)
+
+
+def forest_plate(rows: list[dict], w: int = 860, fmt=lambda v: f"{v:+.1%}", left: int = 210, note: int = 110, zero: float = 0.0, both: bool = False) -> str:
     """點＋區間。rows＝[{name, sub, v, lo, hi, tail, strong}]；區間碰到 0 的用空心點。"""
     R = [r for r in rows if ok(r.get("v"))]
     if not R:
@@ -517,20 +501,22 @@ def forest_plate(rows: list[dict], w: int = 860, fmt=lambda v: f"{v:+.1%}", left
     X = lambda v: left + (w - left - note) * (v - lo) / (hi - lo)                                         # noqa: E731
     rh, T = 38, 26
     h = T + rh * len(R) + 8
+
+    def mark(X, y, r):                                              # 一條區間加一個點：桌面與手機共用
+        cl = ok(r.get("lo")) and ok(r.get("hi")) and (r["lo"] > zero or r["hi"] < zero)
+        q = f"<path d='M{X(r['lo']):.1f} {y} H{X(r['hi']):.1f}' style='stroke:var(--b);stroke-width:3' opacity='{1 if cl else .45}'/>" if ok(r.get("lo")) and ok(r.get("hi")) else ""
+        return q + f"<circle cx='{X(r['v']):.1f}' cy='{y}' r='6' style='fill:var(--{'b' if cl else 'bg'});stroke:var(--b);stroke-width:2.6'><title>{esc(r['name'])} {fmt(r['v'])}" + (f"（{fmt(r['lo'])}～{fmt(r['hi'])}）" if ok(r.get("lo")) else "") + "</title></circle>"
     o = "".join(f"<path d='M{X(t):.1f} {T - 6} V{h - 6}' style='stroke:var(--line2)'/><text class='ax' x='{X(t):.1f}' y='13' text-anchor='middle'>{esc(fmt(t))}</text>" for t in _ticks(lo, hi, 5))
     o += f"<path d='M{X(zero):.1f} {T - 6} V{h - 6}' style='stroke:var(--ink);stroke-width:1.6'/>"
     for i, r in enumerate(R):
         y = T + rh * i + 16
-        cl = ok(r.get("lo")) and ok(r.get("hi")) and (r["lo"] > zero or r["hi"] < zero)
         o += f"<text class='st' x='0' y='{y + (0 if r.get('sub') else 5)}'>{esc(r['name'])}</text>" + (f"<text class='ax' x='0' y='{y + 15}'>{esc(r['sub'])}</text>" if r.get("sub") else "")
-        if ok(r.get("lo")) and ok(r.get("hi")):
-            o += f"<path d='M{X(r['lo']):.1f} {y} H{X(r['hi']):.1f}' style='stroke:var(--b);stroke-width:3' opacity='{1 if cl else .45}'/>"
-        o += f"<circle cx='{X(r['v']):.1f}' cy='{y}' r='6' style='fill:var(--{'b' if cl else 'bg'});stroke:var(--b);stroke-width:2.6'><title>{esc(r['name'])} {fmt(r['v'])}" + (f"（{fmt(r['lo'])}～{fmt(r['hi'])}）" if ok(r.get("lo")) else "") + "</title></circle>"
-        o += f"<text class='st' x='{w}' y='{y + 5}' text-anchor='end'>{esc(r.get('tail', fmt(r['v'])))}</text>"
-    return _svg(w, h, o, "點估計與區間")
+        o += mark(X, y, r) + f"<text class='st' x='{w}' y='{y + 5}' text-anchor='end'>{esc(r.get('tail', fmt(r['v'])))}</text>"
+    big = _svg(w, h, o, "點估計與區間")
+    return _both(big, _stack([(r["name"], r.get("sub") or "", r.get("tail", fmt(r["v"])), r) for r in R], lo, hi, zero, fmt, mark, "點估計與區間"), w) if both else big
 
 
-def shift_plate(rows: list[dict], ref: float, w: int = 860, left: int = 250, note: int = 120, fmt=lambda v: f"{v:.0%}") -> str:
+def shift_plate(rows: list[dict], ref: float, w: int = 860, left: int = 250, note: int = 120, fmt=lambda v: f"{v:.0%}", both: bool = False) -> str:
     """同一件事改之前（空心）與改之後（實心）。rows＝[{name, sub, a, b}]；ref＝應該要有的水準。"""
     R = [r for r in rows if ok(r.get("a")) and ok(r.get("b"))]
     if not R:
@@ -540,16 +526,19 @@ def shift_plate(rows: list[dict], ref: float, w: int = 860, left: int = 250, not
     X = lambda v: left + (w - left - note) * (v - lo) / (hi - lo)                                         # noqa: E731
     rh, T = 38, 26
     h = T + rh * len(R) + 8
+
+    def mark(X, y, r):
+        return (f"<path d='M{X(r['a']):.1f} {y} H{X(r['b']):.1f}' style='stroke:var(--b);stroke-width:3' opacity='.45'/>"
+                f"<circle cx='{X(r['a']):.1f}' cy='{y}' r='6' style='fill:var(--bg);stroke:var(--b);stroke-width:2.6'><title>{esc(r['name'])}：改之前 {fmt(r['a'])}</title></circle>"
+                f"<circle cx='{X(r['b']):.1f}' cy='{y}' r='6' style='fill:var(--b);stroke:var(--b);stroke-width:2.6'><title>{esc(r['name'])}：現在 {fmt(r['b'])}</title></circle>")
     o = "".join(f"<path d='M{X(t):.1f} {T - 6} V{h - 6}' style='stroke:var(--line2)'/><text class='ax' x='{X(t):.1f}' y='13' text-anchor='middle'>{esc(fmt(t))}</text>" for t in _ticks(lo, hi, 5))
     o += f"<path d='M{X(ref):.1f} {T - 6} V{h - 6}' style='stroke:var(--ink);stroke-width:1.6'/>"
     for i, r in enumerate(R):
         y = T + rh * i + 16
         o += f"<text class='st' x='0' y='{y + (0 if r.get('sub') else 5)}'>{esc(r['name'])}</text>" + (f"<text class='ax' x='0' y='{y + 15}'>{esc(r['sub'])}</text>" if r.get("sub") else "")
-        o += f"<path d='M{X(r['a']):.1f} {y} H{X(r['b']):.1f}' style='stroke:var(--b);stroke-width:3' opacity='.45'/>"
-        o += f"<circle cx='{X(r['a']):.1f}' cy='{y}' r='6' style='fill:var(--bg);stroke:var(--b);stroke-width:2.6'><title>{esc(r['name'])}：改之前 {fmt(r['a'])}</title></circle>"
-        o += f"<circle cx='{X(r['b']):.1f}' cy='{y}' r='6' style='fill:var(--b);stroke:var(--b);stroke-width:2.6'><title>{esc(r['name'])}：現在 {fmt(r['b'])}</title></circle>"
-        o += f"<text class='st' x='{w}' y='{y + 5}' text-anchor='end'>{esc(fmt(r['a']))} → {esc(fmt(r['b']))}</text>"
-    return _svg(w, h, o, "改之前與現在")
+        o += mark(X, y, r) + f"<text class='st' x='{w}' y='{y + 5}' text-anchor='end'>{esc(fmt(r['a']))} → {esc(fmt(r['b']))}</text>"
+    big = _svg(w, h, o, "改之前與現在")
+    return _both(big, _stack([(r["name"], r.get("sub") or "", f"{fmt(r['a'])} → {fmt(r['b'])}", r) for r in R], lo, hi, ref, fmt, mark, "改之前與現在"), w) if both else big
 
 
 def matrix(rows: list[dict], cols: list[str], sub: str = "") -> str:
@@ -563,9 +552,15 @@ def matrix(rows: list[dict], cols: list[str], sub: str = "") -> str:
                                                                      + "".join(cell(v, (r.get("u") or [None] * len(cols))[i]) for i, v in enumerate(r["v"])) + "</div>" for r in rows) + "</div>"
 
 
-def curves_plate(groups: list[dict], xs: list, w: int = 420, h: int = 270, fmt=lambda v: f"{v:.0%}", xlab=lambda x: f"第 {x} 年") -> str:
-    """少數幾條線，末端標名字。groups＝[{name, y, c, w}]。"""
-    L, R, T, Bm = 40, 104, 12, 26
+def curves_plate(groups: list[dict], xs: list, w: int = 420, h: int = 270, both: bool = False, **k) -> str:
+    """少數幾條線，末端標名字。groups＝[{name, y, c, w}]。手機版名字放到數字下面一行，線才有地方畫。"""
+    f = k.get("fmt", lambda v: f"{v:.0%}")
+    big = _curves(groups, xs, w, h, max(104, 16 + max(_tw(f(g["y"][-1]) + " " + g["name"], 13.4) for g in groups)), 1, **k)
+    return _both(big, _curves(groups, xs, PH_W, 310, 14 + max(_tw(g["name"], 12.5) for g in groups), 2, **k), w) if both else big
+
+
+def _curves(groups: list[dict], xs: list, w: int, h: int, R: float, rows: int, fmt=lambda v: f"{v:.0%}", xlab=lambda x: f"第 {x} 年") -> str:
+    L, T, Bm = 40, 12, 26
     hi = max(max(g["y"]) for g in groups)
     hi = min(1.0, math.ceil(hi * 10 + .3) / 10)
     X = lambda x: L + (w - L - R) * (x - xs[0]) / max(xs[-1] - xs[0], 1e-9)                               # noqa: E731
@@ -578,8 +573,10 @@ def curves_plate(groups: list[dict], xs: list, w: int = 420, h: int = 270, fmt=l
         end.append([Q(g["y"][-1]), g["name"], fmt(g["y"][-1])])
     end.sort()
     for i in range(1, len(end)):
-        end[i][0] = max(end[i][0], end[i - 1][0] + 17)
-    o += "".join(f"<text x='{w - R + 10}' y='{y + 4:.1f}'><tspan class='st'>{esc(v)}</tspan> {esc(n)}</text>" for y, n, v in end)
+        end[i][0] = max(end[i][0], end[i - 1][0] + (17 if rows == 1 else 33))
+    over = max(0, end[-1][0] + (4 if rows == 1 else 17) - (h - Bm + (10 if rows == 1 else 1)))                  # 最下面的名字不要壓到年份
+    o += "".join((f"<text x='{w - R + 10}' y='{y - over + 4:.1f}'><tspan class='st'>{esc(v)}</tspan> {esc(n)}</text>" if rows == 1 else
+                  f"<text class='st' x='{w - R + 10}' y='{y - over + 2:.1f}'>{esc(v)}</text><text class='ax' x='{w - R + 10}' y='{y - over + 17:.1f}'>{esc(n)}</text>") for y, n, v in end)
     return _svg(w, h, o, "、".join(g["name"] for g in groups))
 
 
@@ -601,6 +598,25 @@ def stamps(n: int, need: int, w: int = 420) -> str:
         o += (f"<circle cx='{x:.1f}' cy='{y:.1f}' r='{r:.1f}' style='fill:var(--{'b' if i < n else 'bg'});stroke:var(--{'b' if i < n else 'line'});stroke-width:1.6'/>"
               + (_g(f"<path d='{_HEAD}' style='fill:var(--bg)'/>", x - r * .36, y + r * .1, r / 40) if i < n else ""))
     return _svg(w, round(rows * (2 * r + 7) + 2), o, f"{n}／{need}")
+
+
+def gate_row(g: dict, zh: str, big: bool = False) -> str:
+    """一個期間的六道門：過了的門打開（黃），第一道沒過的門關著（紫紅），狗停在門前；後面的門還沒輪到，條件已經符合也只畫輪廓，和 road.steps 同一種算法。
+    右邊是此刻可以新增多少。g＝kosto.capgate.gate()。"""
+    first = next((i for i, x in enumerate(g["steps"]) if not x["ok"]), len(g["steps"]))
+    li = "".join(f"<li class='{'ok' if i < first else 'no'}{' at' if i == first else ''}' title='{esc(x['zh'])}：{esc(x['why'])}'>"
+                 + (f"<svg class='dg' viewBox='-62 -146 170 150' aria-hidden='true'>{dog('sit')}</svg>" if i == first else "")
+                 + f"<i></i><b>{esc(x['zh'])}</b><small>{esc(x['why'])}</small></li>" for i, x in enumerate(g["steps"]))
+    say = f"{zh}：此刻因模型可以新增 {g['addable']:.0%}" + (f"，卡在{g['stop']}，{g['gap']}" if g["stop"] else "")
+    return (f"<div class='g{' big' if big else ''}' role='group' aria-label='{esc(say)}'><div class='nm'><b>{esc(zh)}</b><small>{g['ev']['n']}／{g['ev']['need']} 份</small></div><ol>{li}</ol>"
+            f"<div class='v'>{g['addable']:.0%}</div><p class='at'>{('停在第 ' + str(first + 1) + ' 道：<b>' + esc(g['stop']) + '</b>，' + esc(g['gap'])) if g['stop'] else '六道門都過了；受限於' + esc(g['binding'])}</p></div>")
+
+
+def gate_plate(gates: dict) -> str:
+    """三個期間各走到第幾道門。"""
+    zh = {"short": "短線", "mid": "中線", "long": "長線"}
+    return ("<figure class='kq-fig'><h3>因模型新增部位的上限：六道門都開了，才大於 0</h3><p class='d'>黃色＝已經過了；紫紅＝停在這一道；空框＝還沒輪到。右邊是此刻因為模型可以新增的部位</p><div class='kq-gates'>"
+            + "".join(gate_row(g, zh.get(h, h)) for h, g in gates.items()) + "</div></figure>")
 
 
 def note_mini(x: dict, w: int = 560, h: int = 118) -> str:
@@ -629,24 +645,25 @@ def note_mini(x: dict, w: int = 560, h: int = 118) -> str:
     return f"<div class='kq-fig' style='margin:10px 0 0'>{_svg(w, h, o, '半年股價與營收年增')}</div>"
 
 
-def weight_plate(rows: list[dict], w: int = 860) -> str:
-    """權重對證據分：rows＝[{name, w, g}]。橫條＝權重；右邊十格＝證據分。"""
+def weight_plate(rows: list[dict], w: int = 860, both: bool = False) -> str:
+    """權重對證據分：rows＝[{name, w, g}]。橫條＝權重；右邊十格＝證據分（第一版）。手機版每一項兩行：名字與數字、長條與十格。"""
     R = [r for r in rows if ok(r.get("w")) and abs(r["w"]) > 1e-6]
     if not R:
         return ""
     m = max(abs(r["w"]) for r in R)
-    L, rh, G = 236, 34, 210
-    h = 30 + rh * len(R)
-    bw = w - L - G - 90
-    o = f"<text class='st' x='{L}' y='16'>權重</text><text class='st' x='{w - G}' y='16'>證據分（滿分 10，沒有前瞻最高 8）</text>"
-    for i, r in enumerate(R):
-        y = 30 + rh * i
-        g = r.get("g")
-        b = abs(r["w"]) / m * bw
-        weak = ok(g) and g <= 5
-        o += f"<path d='M0 {y - 3} H{w}' style='stroke:var(--line2)'/><text class='st' x='0' y='{y + 19}'>{esc(str(r['name'])[:15])}</text><rect x='{L}' y='{y + 6}' width='{b:.1f}' height='15' style='fill:var(--{'ink' if weak else 'b'})'/><text class='ax' x='{L + b + 7:.1f}' y='{y + 18}'>{r['w']:.1%}</text>"
-        o += "".join(f"<rect x='{w - G + j * 19}' y='{y + 6}' width='16' height='15' style='fill:var(--{('ink' if weak else 'b') if ok(g) and j < g else 'line2'})'/>" for j in range(10)) + (f"<text class='st' x='{w}' y='{y + 19}' text-anchor='end'>{int(g)}</text>" if ok(g) else "")
-    return _svg(w, h, o, "權重與證據分")
+
+    def draw(w, L, G, bw, rh, ph):
+        o = f"<text class='st' x='{0 if ph else L}' y='16'>權重</text><text class='st' x='{w - G}' y='16'>{'證據分，滿分 10' if ph else '證據分第一版（滿分 10，沒有前瞻最高 8）'}</text>"
+        for i, r in enumerate(R):
+            y, g = 30 + rh * i, r.get("g")
+            b, weak = abs(r["w"]) / m * bw, ok(g) and g <= 5
+            c = "ink" if weak else "b"
+            q = y + (21 if ph else 0)                                                                      # 長條那一行
+            o += f"<path d='M0 {y - 3} H{w}' style='stroke:var(--line2)'/><text class='st' x='0' y='{y + (15 if ph else 19)}'>{esc(str(r['name'])[:15])}</text><rect x='{L}' y='{q + 6 - 3 * ph}' width='{b:.1f}' height='15' style='fill:var(--{c})'/><text class='ax' x='{L + b + 7:.1f}' y='{q + 18 - 3 * ph}'>{r['w']:.1%}</text>"
+            o += "".join(f"<rect x='{w - G + j * (13 if ph else 19)}' y='{q + 6 - 3 * ph}' width='{11 if ph else 16}' height='15' style='fill:var(--{c if ok(g) and j < g else 'line2'})'/>" for j in range(10)) + (f"<text class='st' x='{w}' y='{y + (15 if ph else 19)}' text-anchor='end'>{int(g)}</text>" if ok(g) else "")
+        return _svg(w, 30 + rh * len(R), o, "權重與證據分")
+    big = draw(w, 236, 210, w - 236 - 210 - 90, 34, 0)
+    return _both(big, draw(PH_W, 0, 128, PH_W - 128 - 62, 49, 1), w) if both else big
 
 
 ICONS = {"home": "M4 20 V10 L12 3.5 L20 10 V20 H14 V14 H10 V20Z", "sync": "M3 8 H17 M13 4 L17 8 L13 12 M21 16 H7 M11 12 L7 16 L11 20", "flash": "M13 2.5 L5.5 13.5 H11 L10 21.5 L18.5 10 H12.5Z", "picks": "M12 21 C6.5 21 5 16.5 5 13.5 C5 8.5 8.6 3 12 3 C15.4 3 19 8.5 19 13.5 C19 16.5 17.5 21 12 21Z", "rebound": "M3 6 C7 6 7 19 12 19 C16 19 16 8 21 5 M16.5 4.2 L21 5 L20 9.6",

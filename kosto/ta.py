@@ -23,21 +23,45 @@ def stock_frame(B, j: int) -> pd.DataFrame:
     return df[df["close"].notna() & (df["close"] > 0)]
 
 
+F_RANGE = (0.05, 20.0)                                               # 參考價 ÷ 前一日收盤的合理範圍；超出就不換算（多半是壞資料）
+F_ASK = (0.2, 5.0)                                                   # 超出這個範圍就提醒人核對
+
+
+def big_moves(df: pd.DataFrame) -> list[dict]:
+    """這檔有沒有面額變更、大幅減資或分割：[{day, f, used}]。used＝False 是超出合理範圍、沒有拿來換算。"""
+    if df is None or df.empty or "ref" not in df:
+        return []
+    c, r = df["close"].to_numpy(float), df["ref"].to_numpy(float)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        f = r[1:] / c[:-1]
+    ix = np.flatnonzero(np.isfinite(f) & ((f <= F_ASK[0]) | (f >= F_ASK[1])))
+    return [{"day": str(pd.Timestamp(df.index[k + 1]).date()), "f": float(f[k]), "used": bool(F_RANGE[0] < f[k] < F_RANGE[1])} for k in ix]
+
+
 def adjust_factor(close, ref) -> np.ndarray:
     """v3.43 還原權息（向後還原）：每個除權息／減資日 f＝參考價÷前一日收盤，日期 t 的係數＝t 之後所有 f 的乘積；
-    最新一天係數＝1（現價不變，只有過去的價格被等比例調整）。close、ref 可為 1 維或 [日, 股]。"""
+    最新一天係數＝1（現價不變，只有過去的價格被等比例調整）。close、ref 可為 1 維或 [日, 股]。
+    v3.51.0（第二份審查 NEW-P2-02）：合理範圍從 0.2～5 倍放寬到 0.05～20 倍。面額 10 元改 1 元（係數 0.1）以前會被默默丟掉，畫成假的 −90% 崩跌；
+    超出 0.2～5 倍的照樣換算，但由 big_moves() 列出來請人核對。"""
     C = np.asarray(close, float)
     RF = np.asarray(ref, float)
     prev = np.full_like(C, np.nan)
     prev[1:] = C[:-1]
     with np.errstate(invalid="ignore", divide="ignore"):
         f = RF / prev
-    f = np.where(np.isfinite(f) & (f > 0.2) & (f < 5.0) & (np.abs(f - 1) > 0.002), f, 1.0)
+    f = np.where(np.isfinite(f) & (f > F_RANGE[0]) & (f < F_RANGE[1]) & (np.abs(f - 1) > 0.002), f, 1.0)
     # 係數(t)＝∏_{s>t} f(s)：反向累乘後往前移一格
     rev = np.cumprod(f[::-1], axis=0)[::-1]
     out = np.ones_like(f)
     out[:-1] = rev[1:]
     return out
+
+
+def adj_close(B) -> np.ndarray:
+    """[日, 股] 還原權息後的收盤（看盤資料包的那 500 天；最新一天等於原始收盤）。
+    v3.50.0：凡是跨日比較（漲跌幅、離均線、離高點）都要用這個；直接用原始收盤，除權息或面額分割那天會變成假跌幅。"""
+    C = np.asarray(B.a["Q_C"], float)
+    return C * adjust_factor(C, np.asarray(B.a["Q_RF"], float)) if "Q_RF" in B.a else C
 
 
 def adjust(df: pd.DataFrame) -> pd.DataFrame:

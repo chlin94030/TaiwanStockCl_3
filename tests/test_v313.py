@@ -74,7 +74,7 @@ def test_v313_results_docs_and_app():
     assert t5["R_UP"][2] > 1 and t5["R_UP"][4] > 1 and abs(t5["R_DN"][2]) < 1 and abs(t5["R_RB"][2]) < 1
     assert len(rv.V313_COMPARE) >= 7 and [x for x in rv.IDEAS if x[0] == "v3.13"]
     app = (ROOT / "app.py").read_text(encoding="utf-8")
-    for fn in ("def env_cards", "def env_panel_html", "def env_tab_html", "def stock_tags_html", "def v313_html", "🌡️ 環境與估值"):
+    for fn in ("def env_cards", "def env_panel_html", "def env_tab_html", "def stock_tags_html", "def v313_html", "環境與估值"):
         assert fn in app
     assert "v313_html()" in app and "env_panel_html()" in app and "stock_tags_html(t, j)" in app
     doc = (ROOT / "docs" / "v3.13_protocol.md").read_text(encoding="utf-8")

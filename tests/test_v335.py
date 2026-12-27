@@ -187,7 +187,7 @@ def test_vstatus_lamps():
 # ------------------------------------------------------------------ App 結構
 def test_app_nav_and_guards():
     app = (ROOT / "app.py").read_text(encoding="utf-8")
-    for s in ('url_path="sync"', 'url_path="rebound"', 'url_path="health"', '"🎯 選股": [', "def guarded(fn)", "def safe_block(",
+    for s in ('url_path="sync"', 'url_path="rebound"', 'url_path="health"', '"選股": [', "def guarded(fn)", "def safe_block(",
               "st.Page(guarded(page_home)", "safe_block(\"台美同步走勢\", sync_section, True)", "def cockpit()", "vstatus_card(", "SY.adr_ok(prem)",
               'NS.record("github"'):
         assert s in app, s

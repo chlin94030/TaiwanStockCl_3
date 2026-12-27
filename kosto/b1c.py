@@ -34,7 +34,7 @@ FOREIGN = ("c_foreign_hold", "c_fr_high", "g_fx_flow")                # 外資�
 # v3.50.0（RC16 P0-05）「因子 → 來源 → 狀態 → 動作」：B1C_LOST 的位元；一個因子用到兩個來源，任一個缺件就算缺，但權重只計一次
 SRC_INST, SRC_MARGIN, SRC_VALUE, SRC_REV = 1, 2, 4, 8
 SRC_ZH = {SRC_INST: "三大法人", SRC_MARGIN: "融資融券", SRC_VALUE: "本益比與財報", SRC_REV: "月營收"}
-SOURCES = {**{f: SRC_INST for f in CHIP_INST}, **{f: SRC_MARGIN for f in CHIP_MARGIN}, "k_hands": SRC_INST | SRC_MARGIN, **{f: SRC_VALUE for f in (*VALUE, "f_eps_yoy", "f_pe_self", "f_eps_rev")},
+SOURCES = {**{f: SRC_INST for f in CHIP_INST}, **{f: SRC_MARGIN for f in CHIP_MARGIN}, "k_hands": SRC_INST | SRC_MARGIN, **{f: SRC_VALUE for f in (*VALUE, "f_bp_rc11", "f_eps_yoy", "f_pe_self", "f_eps_rev")},
            **{f: SRC_REV for f in REVENUE}, "f_garp": SRC_REV | SRC_VALUE, "f_margin_chg": SRC_REV | SRC_VALUE}
 REV_OK, REV_LATE, REV_NONE, REV_YOUNG = 0, 1, 2, 3                    # 月營收：有、最近一期還沒收到、整個來源或這一檔都沒有、上市太短算不出年增率（公司的狀態，不是缺件）
 REV_ZH = {REV_OK: "有資料", REV_LATE: "最近一期還沒收到", REV_NONE: "來源沒有這一檔", REV_YOUNG: "上市未滿 13 個月"}
@@ -257,6 +257,7 @@ def panel_arrays(P, ctx, base: dict, sig_dates, sig_idx) -> dict:
         r5[5:] = b5[5:] / np.where(b5[:-5] > 0, b5[:-5], np.nan) - 1
         surge = np.where(mst == S.NOT_LISTED, 0.0, np.clip(r5, 0, 1))                                   # 沒有信用資格＝真的沒有融資暴增；其他缺值就是缺值
         f["k_calm"] = -(vz + spike + surge)[q]
+    del x, val, vol, sh, F, unk, v20, px, mcap, dm, cm, k20, num, den, big, ok20, sb, raw, vz, spike, r5, b5, surge     # v3.51.0 整張日資料用完就放（全市場約 0.8 GB）；下面只用換股日那幾列
     from .kostolany import stage_scores
     g = stage_scores(ctx)
     egg = (g["A1"] + g["B3"] + 0.5 * g["A2"] - g["A3"] - g["B1"] - 0.7 * g["B2"]).to_numpy(float)[q]
@@ -469,6 +470,6 @@ def seal(prev: dict | None, out: dict, res: dict, now=None) -> dict:
     st = dict(prev or {})
     if str((res.get("protocol") or {}).get("last_date", "")) < SINCE or not out.get("horizons"):
         return st
-    st = T.log_picks(st, {"protocol": res["protocol"], "horizons": out["horizons"], "data_status": res.get("data_status")}, now=now)
+    st = T.log_picks(st, {"protocol": res["protocol"], "horizons": out["horizons"], "data_status": res.get("data_status"), "meta": res.get("meta")}, now=now)
     st["log"] = st.get("picks_log", [])
     return st

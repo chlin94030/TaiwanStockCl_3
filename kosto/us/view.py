@@ -133,7 +133,7 @@ def validation_html(R: dict, h: str = "long") -> str:
             if x.empty:
                 cells.append("–")
                 continue
-            star = "⭐ " if (mod == ref[0] and u == ref_u) else ""
+            star = "★ " if (mod == ref[0] and u == ref_u) else ""
             cells.append(f"{star}{ui.pct(x.at['dev', 'excess'], color=True)}"
                          f"<br><small class='kq-muted'>驗 {ui.pct(x.at['val', 'excess'])}｜25後 {ui.pct(x.at['blind', 'excess'])}</small>")
         rows.append([f"{ui.esc(M.MODEL_ZH[mod])}<br><small class='kq-muted'>{mod}</small>", *cells])
@@ -209,7 +209,7 @@ def ic_html(R: dict) -> str:
             x = ic[(ic.factor == f) & (ic.H == H)].set_index("period")
             cells.append(" ／ ".join(f"{x.at[p, 'ic']:+.3f}" if p in x.index else "–" for p in ("dev", "val", "blind")))
         rows.append([ui.esc(M.FACTOR_ZH.get(f, f)) + f"<br><small class='kq-muted'>{f}</small>", *cells])
-    return ui.table(["因子", "5 日（開發／驗證／盲測）", "20 日", "60 日"], rows, left=(0,))
+    return ui.table(["因子", "5 日（開發／驗證／歷史留出）", "20 日", "60 日"], rows, left=(0,))
 
 
 def gap_html(R: dict) -> str:
@@ -240,7 +240,7 @@ def basics_html(clk: dict) -> str:
         "海外所得在台灣適用最低稅負制（一年海外所得超過 100 萬元才需申報，詳見國稅局）。",
         "<b>財報季</b>（1、4、7、10 月中下旬起約一個月）：個股常在盤後公布財報，隔天開盤大跳空；名單內股票遇到財報週，風險比平常大。",
         "<b>ADR</b>：外國公司在美國掛牌的存託憑證（例如台積電 TSM、日月光 ASX、聯電 UMC），價格與台股本尊連動但有溢價／折價。",
-        "<b>配色</b>：本頁沿用台股習慣──<span style='color:#f0464b'>紅漲</span>、<span style='color:#16a35f'>綠跌</span>（美國網站多半相反）。",
+        "<b>配色</b>：本頁沿用台股習慣──<span style='color:var(--up)'>紅漲</span>、<span style='color:var(--dn)'>綠跌</span>（美國網站多半相反）。",
     ])
 
 
@@ -300,14 +300,14 @@ def treemap(B: dict, period: str = "r1", dark: bool = True, height: int = 560, l
         colors.append(float(r["v"]) if ui.ok(r["v"]) else 0.0)
         text.append(f"{r['v'] * 100:+.2f}%" if ui.ok(r["v"]) else "–")
     lim = {"r1": 0.03, "r5": 0.06, "r20": 0.12, "r60": 0.2}.get(period, 0.05)
-    bg = "#0f1726" if dark else "#ffffff"
+    bg = "#111216" if dark else "#ffffff"
     fig = go.Figure(go.Treemap(ids=ids, labels=labels, parents=parents, values=values, branchvalues="total", text=text,
                                texttemplate="%{label}<br>%{text}", hovertemplate="%{label}<br>%{text}<extra></extra>",
                                marker=dict(colors=colors, cmin=-lim, cmid=0, cmax=lim,
-                                           colorscale=[[0, "#16a35f"], [0.5, "#334155" if dark else "#e2e8f0"], [1, "#f0464b"]],
+                                           colorscale=[[0, "#12804a"], [0.5, "#2a2d34" if dark else "#eceef1"], [1, "#d3262f"]],
                                            line=dict(width=1, color=bg)), maxdepth=2, tiling=dict(pad=2)))
     fig.update_layout(height=height, margin=dict(l=4, r=4, t=4, b=4), paper_bgcolor=bg,
-                      font=dict(color="#d6deeb" if dark else "#1e293b", size=12))
+                      font=dict(color="#dcdde0" if dark else "#24262c", size=12))
     return fig
 
 
@@ -367,7 +367,7 @@ def model_rows(B: dict, t: str) -> str:
         r = rk.get(t, np.nan)
         from . import engine as E
         ref = [h for h in B["reference"] if E.ref(B, h)[0] == m]
-        rows.append([f"{'⭐ ' if ref else ''}{ui.esc(M.MODEL_ZH[m])}", f"{int(r)} ／ {n}" if ui.ok(r) else "–",
+        rows.append([f"{'★ ' if ref else ''}{ui.esc(M.MODEL_ZH[m])}", f"{int(r)} ／ {n}" if ui.ok(r) else "–",
                      ui.esc("、".join({'short': '短線', 'mid': '中線', 'long': '長線'}[h] for h in ref) or "—")])
     fr = B["factor_rank"].loc[t] if t in B["factor_rank"].index else pd.Series(dtype=float)
     frows = [[ui.esc(M.FACTOR_ZH[k]), f"前 {max(1, round((1 - fr[k]) * 100))}%" if ui.ok(fr.get(k)) else "–"] for k in M.FACTOR_ZH]
@@ -547,3 +547,53 @@ def round4_html(R: dict) -> str:
     q = R.get("qqq_vs_spy") or {}
     rows.append(["<b>參考：一直抱 QQQ</b>", *([f"{ui.pct(q.get('dev'), color=True)}<br><small class='kq-muted'>驗 {ui.pct(q.get('val'))}｜25後 {ui.pct(q.get('blind'))}</small>"] * 3)])
     return ui.table(["第四輪候選（開發期對 SPY 超額）", "短線", "中線", "長線"], rows, left=(0,))
+
+
+def round5() -> dict:
+    import json
+    from pathlib import Path
+    p = Path(__file__).resolve().parents[1] / "data" / "us_round5.json"
+    return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+
+
+def round6() -> dict:
+    import json
+    from pathlib import Path
+    p = Path(__file__).resolve().parents[1] / "data" / "us_round6.json"
+    return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+
+
+def _net(x: dict) -> str:
+    """v3.51.0 前一成每一批全買全賣、扣來回成本，減同一段時間也扣成本的 SPY；台幣計價。"""
+    return "–" if x.get("net_twd") is None else f"{ui.pct(x['net_twd'], 2, color=True)}<br><small class='kq-muted'>{ui.pct(x['net_twd_lo'], 2)}～{ui.pct(x['net_twd_hi'], 2)}</small>"
+
+
+R6_ZH = {"SMOOTH": "上漲夠不夠連續", "OVERNIGHT": "隔夜報酬（反向）", "INTRADAY": "日內報酬", "ILLIQ": "成交衝擊", "VOLCV": "成交量忽高忽低（反向）"}
+
+
+def round6_html(d: dict | None = None) -> str:
+    """v3.50.0 第六輪：每個因子在標普 500 的前一成減母池（三段期間與全期）、扣掉控制變數後的排序相關。"""
+    d = d if d is not None else round6()
+    if not d:
+        return ""
+    f = lambda x: f"{ui.pct(x['top'], 2, color=True)}<br><small class='kq-muted'>{ui.pct(x['lo'], 2)}～{ui.pct(x['hi'], 2)}</small>"                                          # noqa: E731
+    rows = [[f"{R6_ZH.get(r['factor'], r['factor'])}<br><small class='kq-muted'>持有 {r['H']} 日</small>", *[f(r[p]) for p in ("2004–2013", "2014–2021", "2022–2026", "全期")], f"{r['全期']['ic']:+.3f}",
+             f"{r['全期']['partial']:+.3f}<br><small class='kq-muted'>{r['全期']['p_lo']:+.3f}～{r['全期']['p_hi']:+.3f}</small>", _net(r["全期"]), "支持" if r["support"] else "不支持"] for r in d["factors"]]
+    return ui.table(["因子（前一成減母池）", "2004–2013", "2014–2021", "2022–2026", "全期", "排序相關", "扣掉現有訊號後", "費後減 SPY（台幣）", "結論"], rows, left=(0,))
+
+
+R5_ZH = {"RS120": "相對強度（120 日）", "MOM120x20": "中期動能（120 日扣 20 日）", "HIGH252": "接近一年新高", "LOWIDIO": "低特異波動"}
+
+
+def round5_html(d: dict | None = None) -> tuple[str, str]:
+    """v3.49.9 第五輪：（台灣投資人實拿的表, 跨市場檢查的表）。"""
+    d = d if d is not None else round5()
+    if not d:
+        return "", ""
+    c = lambda x: f"{ui.pct(x['excess'], color=True)}<br><small class='kq-muted'>年化 {ui.pct(x['cagr'], sign=False)}，最深 {ui.pct(x['mdd'], 0)}</small>"                     # noqa: E731
+    rows = [[ui.esc(r["line"]), *[c(r[f"TWD_{p}"]) for p in ("dev", "val", "blind")], "通過" if r["pass"] else "沒有通過"] for r in d["lines"]]
+    a = ui.table(["美股個股名單（台幣、扣股息稅與成本，比 SPY）", "2004–2021", "2022–2024", "2025 起", "結論"], rows, left=(0,))
+    f = lambda x: f"{ui.pct(x['top'], 2, color=True)}<br><small class='kq-muted'>{ui.pct(x['lo'], 2)}～{ui.pct(x['hi'], 2)}</small>"                                          # noqa: E731
+    rows = [[R5_ZH.get(r["factor"], r["factor"]), *[f(r[p]) for p in ("2004–2013", "2014–2021", "2022–2026", "全期")], f"{r['全期']['ic']:+.3f}", _net(r["全期"]), "支持" if r["support"] else "不支持"] for r in d["factors"] if r["H"] == 20]
+    b = ui.table(["台股模型的價格因子搬到標普 500（前一成減母池，每 20 日）", "2004–2013", "2014–2021", "2022–2026", "全期", "全期排序相關", "費後減 SPY（台幣）", "動能假說"], rows, left=(0,))
+    return a, b

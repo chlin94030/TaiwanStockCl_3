@@ -42,7 +42,8 @@ BIG = 0.03
 NEWS_MAP = [   # 消息類型 → 用哪一個美股反應來量化（台股盤中看夜盤、盤後看美股正規時段）
     ("輝達財報、AI 晶片、黃仁勳發言、GTC", "NVDA", "AI 伺服器、散熱、電源、CoWoS"),
     ("台積電法說、先進製程、ADR 異動", "TSM", "晶圓代工、設備、廠務、封測"),
-    ("超微／博通新品、ASIC 訂單、雲端自研晶片", "AVGO", "ASIC、網通、高速傳輸"),
+    ("博通新品、ASIC 訂單、雲端自研晶片", "AVGO", "ASIC、網通、高速傳輸"),
+    ("超微新品、資料中心 GPU／CPU", "AMD", "AI 伺服器、CPU 載板、散熱"),
     ("記憶體報價、HBM、美光財報", "MU", "記憶體、模組、記憶體控制 IC"),
     ("出口管制、關稅、半導體類股整體", "SOX", "半導體上中下游"),
     ("利率、通膨、Fed、美國景氣、科技股整體", "IXIC", "大型電子、權值股"),
@@ -64,16 +65,45 @@ def world_frame(B) -> pd.DataFrame:
     return pd.DataFrame(np.asarray(B.a["WORLD"], float), index=pd.DatetimeIndex(B.days), columns=keys)
 
 
+def new_us_session(days, W: pd.DataFrame | None = None) -> np.ndarray:
+    """v3.49.7（RC14 第 10 頁）：台股 T 日之前、上一個台股交易日以來，美股有沒有真的開過盤。用交易行事曆判斷；
+    行事曆沒有涵蓋的年份，才看「所有美國序列是不是同時沒動」。不再用單一序列報酬＝0 推定休市（個股可能剛好平盤）。"""
+    from . import sessions as SS
+    days = pd.DatetimeIndex(days)
+    out = np.zeros(len(days), bool)
+    moved = None
+    if W is not None and W.shape[1]:
+        ref = [k for k in ("GSPC", "IXIC", "SOX") if k in W] or [k for k in W if k not in NOT_US_CASH]
+        f = W[ref].ffill()
+        moved = (f != f.shift(1)).any(axis=1).to_numpy()
+    for i, d in enumerate(days):
+        if i == 0:
+            continue
+        span = pd.date_range(days[i - 1], d - pd.Timedelta(days=1), freq="D")
+        if all(x.year in SS.CLOSED["US"] for x in span):
+            out[i] = any(SS.trading("US", x) for x in span)
+        else:
+            out[i] = bool(moved[i]) if moved is not None else True
+    return out
+
+
+NOT_US_CASH = ("N225", "KS11", "TWD", "NQF", "ESF", "DXY", "TNX", "IRX")      # 期貨、匯率在美國假日也會動，不能拿來判斷現貨有沒有開盤
+
+
 def driver_returns(B, keys=None) -> pd.DataFrame:
-    """每個台股交易日 T：美國指標「前一晚」報酬（WORLD 已對齊到 T 開盤前最後一個美股收盤）；沒有新收盤（美國假日）＝NaN。"""
+    """每個台股交易日 T：美國指標「前一晚」報酬（WORLD 已對齊到 T 開盤前最後一個美股收盤）；期間美股沒有開盤＝NaN，真的平盤＝0。"""
     W = world_frame(B)
     keys = [k for k, _ in DRIVERS] if keys is None else list(keys)
+    if not len(W.columns):
+        return pd.DataFrame(index=W.index)
+    new = new_us_session(W.index, W)
     out = {}
     for k in keys:
         if k in W:
             s = W[k].ffill()
             r = s / s.shift(1) - 1
-            out[k] = r.where((r != 0) & (r.abs() < 0.3))
+            stale = W[k].isna().to_numpy()                        # 來源這天沒有值：不能把沿用舊價當成平盤
+            out[k] = r.where(pd.Series(new & ~stale, index=W.index) & (r.abs() < 0.3))
     return pd.DataFrame(out, index=W.index)
 
 
@@ -104,6 +134,14 @@ def horizon_series(y_day: np.ndarray, y_gap: np.ndarray, y_oc: np.ndarray) -> di
     return {"gap": y_gap, "oc": y_oc, "day": y_day, "next": nxt, "d5": d5}
 
 
+LABEL_END = {"gap": 0, "oc": 0, "day": 0, "next": 1, "d5": 4}          # 各期間的標籤要到第幾個交易日收盤才算到齊（0＝訊號當天）
+
+
+def label_mask(n: int, h: str, last: int) -> np.ndarray:
+    """第 t 列的標籤是否在第 last 個交易日（含）收盤前就到齊。"""
+    return np.arange(n) + LABEL_END[h] <= last
+
+
 def _fit(x: np.ndarray, y: np.ndarray, min_n: int = 60) -> dict:
     ok = np.isfinite(x) & np.isfinite(y)
     n = int(ok.sum())
@@ -127,15 +165,19 @@ FROZEN = "2026-12-04"          # 前瞻檢驗用的固定係數：只用到這�
 
 @_quiet
 def transmission(B, groups: dict, keys=None, since: str = "2023-01-01", min_n: int = 120, until: str | None = None) -> pd.DataFrame:
-    """每個細族群 × 美國指標 × 期間：β、殘差、t、相關、樣本數；另附大消息（|衝擊| ≥ 3%）的平均反應。until＝只用到這一天（前瞻檢驗固定係數）。"""
+    """每個細族群 × 美國指標 × 期間：β、殘差、t、相關、樣本數；另附大消息（|衝擊| ≥ 3%）的平均反應。
+    until＝估計截止日：標籤「到齊」的日子也必須 ≤ until（v3.49.7；以前只擋訊號日，隔天、5 日的標籤會偷看到截止日之後）。"""
     X = driver_returns(B, keys)
     if X.shape[1] == 0:
         return pd.DataFrame()
     days = pd.DatetimeIndex(B.days)
     sel = days >= pd.Timestamp(since)
+    last = len(days) - 1
     if until is not None:
         sel &= days <= pd.Timestamp(until)
+        last = int(days.searchsorted(pd.Timestamp(until), "right")) - 1
     R, GAP, OC = tw_arrays(B)
+    done = {h: label_mask(len(days), h, last) for h, _ in HORIZONS}
     rows = []
     for g, js in groups.items():
         js = [j for j in js if 0 <= j < R.shape[1]]
@@ -145,7 +187,7 @@ def transmission(B, groups: dict, keys=None, since: str = "2023-01-01", min_n: i
             yd = np.nanmean(R[:, js], axis=1)
             yg = np.nanmean(GAP[:, js], axis=1)
             yo = np.nanmean(OC[:, js], axis=1)
-        H = horizon_series(yd, yg, yo)
+        H = {h: np.where(done[h], y, np.nan) if h in done else y for h, y in horizon_series(yd, yg, yo).items()}
         for k in X.columns:
             x = X[k].to_numpy()
             xs = np.where(sel, x, np.nan)
@@ -211,14 +253,17 @@ def direction_text(p_up: float, exp: float) -> str:
 
 @_quiet
 def stock_links(B, keys=None, top: int = 300, days: int = 500, min_n: int = 200) -> pd.DataFrame:
-    """成交金額（市值）前 top 名個股 × 美國指標：當天報酬對前一晚美股的 β、相關、殘差（「關聯性高的個股」）。"""
+    """市值前 top 名個股（用估計期第一天的市值）× 美國指標：當天報酬對前一晚美股的 β、相關、殘差（「關聯性高的個股」）。"""
     X = driver_returns(B, keys)
     if X.shape[1] == 0:
         return pd.DataFrame()
     R, _, _ = tw_arrays(B)
-    cap = np.nan_to_num(np.asarray(B.a["CAP"][-1], float)) if "CAP" in B.a else np.nanmean(np.abs(np.nan_to_num(R)), axis=0)
-    cols = np.argsort(-cap)[:top]
+    from .shock import _liquid
     sl = slice(max(0, len(B.days) - days), len(B.days))
+    try:
+        cols = _liquid(B, top, sl.start)                                        # v3.49.8：市值，不是成交額；而且鎖在估計期第一天
+    except LookupError:
+        return pd.DataFrame()
     tick = list(B.tickers)
     rows = []
     for k in X.columns:
@@ -284,7 +329,12 @@ def live_rows(trans: pd.DataFrame, prev: dict, ovn: dict, actual: dict, names: d
         e = tr["day"]["exp"]
         a = _f(actual.get(r["group"]))
         code, txt = live_status(e, a, _f(r["sd_day"]))
-        out.append({"group": r["group"], "name": (names or {}).get(r["group"], r["group"]), "driver": k, "beta": float(r["b_day"]),
+        hp, ho = np.isfinite(_f(prev.get(k))), np.isfinite(_f(ovn.get(k)))
+        # v3.49.7（RC14 第 10 頁）：β 是用正規盤估的。夜盤沒有資料就只用前一晚；只有夜盤、沒有正規盤時不套這個 β
+        basis = "前一晚＋夜盤（夜盤沿用正規盤係數，近似）" if hp and ho else ("只有前一晚，夜盤無法確認" if hp else "只有夜盤，沒有對應係數")
+        if ho and not hp:
+            tr, e, code, txt = {"day": {"exp": np.nan, "lo": np.nan, "hi": np.nan, "p_up": np.nan}}, np.nan, "na", "–"
+        out.append({"basis": basis, "group": r["group"], "name": (names or {}).get(r["group"], r["group"]), "driver": k, "beta": float(r["b_day"]),
                     "corr": float(r["c_day"]), "prev": _f(prev.get(k)), "ovn": _f(ovn.get(k)), "shock": shock, "exp": e,
                     "lo": tr["day"]["lo"], "hi": tr["day"]["hi"], "p_up": tr["day"]["p_up"], "actual": a,
                     "gap": a - e if np.isfinite(a) and np.isfinite(e) else np.nan, "code": code, "status": txt})
@@ -293,7 +343,9 @@ def live_rows(trans: pd.DataFrame, prev: dict, ovn: dict, actual: dict, names: d
 
 # ---------------------------------------------------------------------------------------------- 前瞻檢驗（docs/v3.31_protocol.md）
 def forward_check(B, log: list | None, trans: pd.DataFrame, groups: dict, start: str = "2026-12-07", min_days: int = 60) -> dict:
-    """12/07 起每天：只用美股前一晚預測族群當天 vs 加上夜盤到台股 13:30 的漲跌，哪個誤差小（平均絕對誤差）。"""
+    """12/07 起每天：只用美股前一晚預測族群當天 vs 加上夜盤到台股 13:30 的漲跌，哪個誤差小（平均絕對誤差）。
+    v3.49.7：天數只算「兩種預測與實際值都配得上」的日期；另列有紀錄的天數、覆蓋率與缺口日期。
+    13:30 的夜盤值和台股收盤同時發生，屬同步解釋，不是事前可交易的預測（synchronous=True）。"""
     from .overnight import SYMS
     if not log:
         return {"n": 0, "need": min_days}
@@ -303,12 +355,13 @@ def forward_check(B, log: list | None, trans: pd.DataFrame, groups: dict, start:
     bd = best_driver(trans)
     sym_of = {k: LIVE_SYM.get(k, k) for k in X.columns}
     known = {s for s, _ in SYMS}
-    errs_a, errs_b = [], []
+    errs_a, errs_b, paired, logged = [], [], {}, set()
     for rec in log:
         d = pd.Timestamp(rec.get("date"))
         if d < pd.Timestamp(start) or d not in days:
             continue
         i = days.get_loc(d)
+        logged.add(str(d.date()))
         for _, r in bd.iterrows():
             js = groups.get(r["group"]) or []
             sym = sym_of.get(r["driver"])
@@ -324,9 +377,12 @@ def forward_check(B, log: list | None, trans: pd.DataFrame, groups: dict, start:
             a0 = a0 if np.isfinite(a0) else 0.0
             errs_a.append(abs(y - (a0 + b0 * p)))
             errs_b.append(abs(y - (a0 + b0 * combine(p, o["ret_1330"]))))
-    n_days = len({rec.get("date") for rec in log if pd.Timestamp(rec.get("date")) >= pd.Timestamp(start)})
+            paired[str(d.date())] = paired.get(str(d.date()), 0) + 1
+    span = [str(x.date()) for x in days[(days >= pd.Timestamp(start))]]
+    gaps = [x for x in span if x not in paired]
+    base = {"days": len(paired), "days_logged": len(logged), "span": len(span), "coverage": len(paired) / len(span) if span else 0.0, "gaps": gaps[:20], "n_gaps": len(gaps),
+            "need": min_days, "ready": len(paired) >= min_days, "synchronous": True}
     if not errs_a:
-        return {"n": 0, "days": n_days, "need": min_days}
+        return {"n": 0, **base, "ready": False}
     ma, mb = float(np.mean(errs_a)), float(np.mean(errs_b))
-    return {"n": len(errs_a), "days": n_days, "need": min_days, "mae_prev": ma, "mae_ovn": mb, "gain": 1 - mb / ma if ma > 0 else np.nan,
-            "ready": n_days >= min_days}
+    return {"n": len(errs_a), **base, "mae_prev": ma, "mae_ovn": mb, "gain": 1 - mb / ma if ma > 0 else np.nan}

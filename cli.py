@@ -22,8 +22,11 @@ import sys
 import time
 from pathlib import Path
 
+from kosto import memwatch
 from kosto.config import HORIZON_KEYS, load_config
 
+memwatch.steady()                                             # v3.51.0 大矩陣用完就還給系統
+os.environ.setdefault("KOSTO_CONTEXT", "pipeline")            # v3.49.6 每日研究管線：沿用使用者原本啟用的來源（config/sources.json）
 ART = Path("artifacts")
 warnings.filterwarnings("ignore", category=RuntimeWarning)   # "mean of empty slice" etc. — harmless, keeps logs readable
 
@@ -81,26 +84,25 @@ def cmd_bundle(a, cfg):
     log(f"bundle 已存：{ART/'bundle.npz'} ({(ART/'bundle.npz').stat().st_size/1e6:.1f} MB)")
 
 
-EXTRA_KEYS = ("phases", "consensus", "beat0050", "morning_model", "shock", "watch", "crowd", "buffett", "plateau", "entry", "techsig", "live", "screens")
+EXTRA_KEYS = ("phases", "consensus", "beat0050", "morning_model", "openday", "shock", "watch", "influence", "crowd", "buffett", "plateau", "entry", "techsig", "live", "evidence", "evidence2", "evidence3", "screens")
 
 
 def load_prev() -> dict:
-    """前一次每日研究的完整結果 res（本機 artifacts 或 GitHub release）。v3.26 用來沿用同一天已經算好的選用研究。"""
-    p = ART / "results.pkl"
-    try:
-        if p.is_file():
-            with open(p, "rb") as f:
-                return pickle.load(f).get("res") or {}
-    except Exception:  # noqa: BLE001
-        pass
+    """前一次每日研究的完整結果 res（本機 artifacts 或 GitHub release）。v3.26 用來沿用同一天已經算好的選用研究。
+    v3.49.9：前瞻紀錄另有備份（kosto.vault）。分得清「第一次執行」和「讀不到昨天的」；讀不到就停下來，不拿空白紀錄覆蓋掉累積的證據。"""
+    from kosto import vault as VT
+    here = [ART / "results.pkl", ART / VT.NAME]
+    if any(p.is_file() for p in here):
+        return VT.recover(lambda n: (ART / n).read_bytes(), log=log, tries=1)
     repo = os.getenv("GITHUB_REPOSITORY")
-    if repo:
-        try:
-            from kosto.remote import RESEARCH_TAG, fetch_asset, token_from_env
-            return pickle.loads(fetch_asset(repo, RESEARCH_TAG, "results.pkl", token_from_env())).get("res") or {}
-        except Exception as e:  # noqa: BLE001
-            log(f"讀取前一次研究結果失敗（第一次執行時正常）：{e}")
-    return {}
+    if not repo:
+        return {}
+    from kosto.remote import RESEARCH_TAG, fetch_asset, token_from_env
+    tok = token_from_env()
+    res = VT.recover(lambda n: fetch_asset(repo, RESEARCH_TAG, n, tok), log=log)
+    if not res:
+        log("沒有前一次的研究結果：當作第一次執行")
+    return res
 
 
 def load_prev_auto() -> dict:
@@ -128,6 +130,17 @@ def carry_extras(prev_res: dict, res: dict) -> dict:
     return res["extras"]
 
 
+def _app_version() -> str:
+    from kosto import __version__
+    return __version__
+
+
+def upgraded(prev_res: dict) -> bool:
+    """v3.50.0：上一次的選用研究是別的版本算的（3.49.9 以前沒有記版本，也算）。同一個資料日也要重算一次，不然升級後手動重跑，新章節要等到下一個交易日才出現。"""
+    from kosto import __version__
+    return bool(prev_res.get("extras")) and (prev_res["extras"].get("version") or "") != __version__
+
+
 def defer_extras(res: dict, now_hour: int | None = None) -> bool:
     """v3.28：排程（或 App 自動補跑）觸發、今天的資料還沒到齊、台北 14～23 點 → 先不算選用研究（約 1 小時），
     讓 16:00 補法人、21:00 補融資券的那幾次不用排隊等；資料到齊的那一次再算（名單不受影響）。"""
@@ -138,12 +151,40 @@ def defer_extras(res: dict, now_hour: int | None = None) -> bool:
     return not (res.get("data_status") or {}).get("complete", True) and 14 <= h < 23
 
 
-def save_results(res: dict, cfg_eff: dict, comparison) -> None:
+def save_results(res: dict, cfg_eff: dict, comparison, old_auto: dict | None = None) -> None:
+    from kosto import __version__, vault as VT
     from kosto.report import build_zip
     ART.mkdir(exist_ok=True)
-    with open(ART / "results.pkl", "wb") as f:
+    if res.get("auto") is not None:
+        _, bad = VT.keep(res["auto"], old_auto)
+        if bad:
+            log("⚠ 今天的前瞻紀錄比昨天短，已接回：" + "、".join(bad[:6]))
+            res.setdefault("vault", {})["kept"] = bad
+        vs = VT.save(ART, res["auto"], str((res.get("protocol") or {}).get("last_date", "")), __version__)
+        res["vault"] = {**(res.get("vault") or {}), "saved": tpe_now(), "files": [p.name for p in vs], "counts": VT.counts(res["auto"])}
+    t = ART / "results.tmp"
+    with open(t, "wb") as f:                                           # 先寫暫存檔再換名：寫到一半斷電不會留下壞檔
         pickle.dump({"res": res, "cfg": cfg_eff, "comparison": comparison}, f, protocol=4)
+    t.replace(ART / "results.pkl")
     (ART / "report.zip").write_bytes(build_zip(res, cfg_eff, comparison))
+
+
+def publish_vault() -> bool:
+    """前瞻紀錄備份先上傳（在結果檔之前）：結果檔上傳到一半斷線，明天還是接得回來。只在 GitHub 流程裡做；失敗只提醒。"""
+    from kosto import vault as VT
+    from kosto.remote import RESEARCH_TAG, token_from_env, upload_asset
+    repo, tok = os.getenv("GITHUB_REPOSITORY"), token_from_env()
+    fs = sorted(ART.glob("evidence_log_*.json.gz"))[-1:] + [ART / VT.NAME]
+    if not repo or not tok or not fs[-1].is_file():
+        return False
+    try:
+        for p in fs:
+            upload_asset(repo, RESEARCH_TAG, str(p), tok)
+        log(f"前瞻紀錄備份已上傳（{len(fs)} 份）")
+        return True
+    except Exception as e:  # noqa: BLE001
+        log(f"⚠ 前瞻紀錄備份上傳失敗：{str(e)[:160]}")
+        return False
 
 
 def publish(cmd: str | None) -> bool:
@@ -169,8 +210,18 @@ def cmd_research(a, cfg):
     from kosto.bundle import Bundle
     from kosto.research import Research
     B = Bundle.load(a.bundle)
-    prev_res = {} if a.quick else load_prev()
+    try:
+        prev_res = load_prev()
+    except Exception as e:  # noqa: BLE001
+        if os.getenv("KOSTO_ALLOW_FRESH") != "1":
+            log(f"⛔ 讀不到昨天的前瞻紀錄（{e}）。先停下來，網站上保留昨天的結果；下一次排程會自動再試。確定要從空白開始才設 KOSTO_ALLOW_FRESH=1。")
+            raise SystemExit(3) from None
+        log(f"⚠ 讀不到昨天的紀錄（{e}），依 KOSTO_ALLOW_FRESH=1 從空白開始")
+        prev_res = {}
+    if a.quick:                                                        # 快速模式不沿用昨天算好的選用研究，但前瞻紀錄一定要帶著（v3.49.9 以前會變成空白再覆蓋）
+        prev_res = {k: prev_res[k] for k in ("auto", "vault") if k in prev_res}
     prev = prev_res.get("auto") or {}
+    old_auto = pickle.loads(pickle.dumps(prev))                        # 存檔前用來檢查紀錄有沒有變短
     if cfg["research"].get("auto_reset") and (prev.get("champions") or prev.get("observe")):
         log("research.auto_reset：回到設定檔模型（清除自動晉級的冠軍與前瞻觀察）")   # v3.15 一鍵回復
         prev = {**prev, "champions": {}, "observe": {}, "leader": {}}
@@ -222,16 +273,25 @@ def cmd_research(a, cfg):
         res["linkage_ic"] = linkage_ic(R, res)                       # v2.1 連動因子逐年有效性（監控用，不進模型）
     except Exception as e:  # noqa: BLE001
         log(f"連動因子監控略過：{e}")
+    from kosto import sealtime                                        # v3.51.0 旁支日誌也記寫入時間；已經可以成交了才寫的標 late，不算前瞻
+    fin = bool((res.get("data_status") or {}).get("final"))
     try:                                                              # v3.44 全因子綜合評分（每天的排名；不影響正式名單，docs/v3.44_composite_protocol.md）
         from kosto import composite
         res["composite"] = composite.run(B, res, log=log)
-        res["auto"]["composite_log"] = composite.log_lists(prev.get("composite_log"), res["composite"])
+        res["auto"]["composite_log"] = sealtime.mark_new(prev.get("composite_log"), composite.log_lists(prev.get("composite_log"), res["composite"]), fin)
     except Exception as e:  # noqa: BLE001
         log(f"綜合評分略過：{e}")
+    try:                                                              # v3.50.0 官方產業分類逐日紀錄（只記錄；滿四季才重開同業比較因子的無前視檢驗）
+        from kosto import sectorlog
+        res["auto"]["sector_log"] = sectorlog.update(prev.get("sector_log"), B.tickers, B.meta.get("sectors") or [], sectorlog.today())
+        why = sectorlog.skipped(prev.get("sector_log"), sectorlog.today())
+        log("官方產業分類：" + sectorlog.summary(res["auto"]["sector_log"])["text"] + (f"（今天沒有新增：{why}）" if why else ""))
+    except Exception as e:  # noqa: BLE001
+        log(f"官方產業分類紀錄略過：{e}")
     try:                                                              # v3.48 綜合分決策層（最多 3 檔或空手；docs/v3.48_protocol.md）
         from kosto import compdecide
         res["decide"] = compdecide.run(B, res.get("composite"), log=log)
-        res["auto"]["decide_log"] = compdecide.log_decisions(prev.get("decide_log"), res["decide"])
+        res["auto"]["decide_log"] = sealtime.mark_new(prev.get("decide_log"), compdecide.log_decisions(prev.get("decide_log"), res["decide"]), fin)
         res["decide"]["forward"] = compdecide.settle_log(B, res["auto"]["decide_log"])
     except Exception as e:  # noqa: BLE001
         log(f"綜合分決策層略過：{e}")
@@ -240,14 +300,15 @@ def cmd_research(a, cfg):
         old = compdecide.settle_log(B, res["auto"].get("decide_log") or [], compdecide.R3491) or {}
         stop = {h: bool((o or {}).get("g1_stop")) for h, o in old.items()}
         res["decide3491"] = compdecide.run(B, res.get("composite"), log=log, rules=compdecide.R3491, g1_stop=stop)
-        res["auto"]["decide_log"] = compdecide.log_decisions(res["auto"].get("decide_log"), res["decide3491"], rules=compdecide.R3491)
+        was = res["auto"].get("decide_log")
+        res["auto"]["decide_log"] = sealtime.mark_new(was, compdecide.log_decisions(was, res["decide3491"], rules=compdecide.R3491), fin)
         res["decide3491"]["forward"] = compdecide.settle_log(B, res["auto"]["decide_log"], compdecide.R3491)
     except Exception as e:  # noqa: BLE001
         log(f"決策層 3.49.1 略過：{e}")
     try:                                                              # v3.49 RC11 R2′ 影子模型（研究副本，不進正式名單；docs/v3.49_protocol.md）
         from kosto import r349
         res["r349"] = r349.run(B, res, log=log, prev_log=prev.get("r349_log"))
-        res["auto"]["r349_log"] = r349.log_lists(prev.get("r349_log"), res["r349"])
+        res["auto"]["r349_log"] = sealtime.mark_new(prev.get("r349_log"), r349.log_lists(prev.get("r349_log"), res["r349"]), fin)
         res["r349"]["forward_stats"] = r349.settle(B, res["auto"]["r349_log"])
     except Exception as e:  # noqa: BLE001
         log(f"R2′ 影子模型略過：{e}")
@@ -257,34 +318,109 @@ def cmd_research(a, cfg):
         res["loop"] = loop.daily(B, res, res["auto"], cfg_eff, _ver, log=log)
         res["auto"]["seals"] = res["loop"].pop("_chain")
         res["auto"]["registry_seen"] = res["loop"].pop("_registry_seen")
+        try:                                                          # v3.49.6 當時決策檔（可獨立重算）＋當日根雜湊（有設時間戳機構才送出 32 位元組雜湊）
+            from kosto import anchor, contract as CT, decisionfile as DF
+            last = (res["auto"].get("seals") or [{}])[-1]
+            body = DF.build(R, res, cfg_eff, last.get("payload"))
+            dp = DF.save(body, ART / "decisions")
+            rt = anchor.root(body["asof"], {"decision": body["sha256"], "seal": last.get("link", ""), "registry": body["proof"]["registry"], "config": body["proof"]["config_file"]})
+            res["loop"]["decision"] = {"file": dp.name, "sha256": body["sha256"], "anchor": anchor.stamp(rt, ART / "decisions")}
+            if (res.get("r349") or {}).get("contract"):
+                res["r349"]["watch"] = CT.watch(B, len(B.sig_dates) - 1, baselines=prev.get("contract_baseline"))
+                res["auto"]["contract_baseline"] = {x["factor"]: x["baseline"] for x in res["r349"]["watch"]}      # v3.49.7 凍結底線：第一次建立後沿用，不隨時間滾動
+            log(f"當時決策檔：{dp.name}（{dp.stat().st_size / 1024:.0f} KB）｜根雜湊 {rt['root'][:12]}｜{res['loop']['decision']['anchor']['state']}")
+        except Exception as e:  # noqa: BLE001
+            log(f"當時決策檔略過：{e}")
+        try:                                                          # v3.49.7 修正基準 B1b：同規則、只修正輸入；和 B0 平行封存，不影響正式名單
+            from kosto import b1b as B1
+            if B1.available(B):
+                res["b1b"] = B1.run(R, res, log=log)
+                res["auto"]["b1b"] = B1.seal(prev.get("b1b"), res["b1b"], res)
+                for h, x in res["b1b"]["h"].items():
+                    log(f"B1b {h}：名單換 {len(x['in'])} 檔（進 {' '.join(x['in']) or '無'}／出 {' '.join(x['out']) or '無'}）、母池進出各 {x['pool_in']}／{x['pool_out']} 檔")
+            else:
+                log("B1b 略過：這份資料包是 3.49.6 以前建的，重建後才有修正輸入")
+        except Exception as e:  # noqa: BLE001
+            log(f"B1b 略過：{e}")
+        try:                                                          # v3.49.8 修正基準 B1c：從原始列重做（資料狀態、標籤、漲跌停、缺件閘門）；和 B0 平行封存，不影響正式名單
+            from kosto import b1c as C1
+            res["b1c"] = C1.run(R, res)
+            res["auto"]["b1c"] = C1.seal(prev.get("b1c"), res["b1c"], res)
+            for h, x in res["b1c"]["h"].items():
+                log(f"B1c {h}：名單換 {len(x['in'])} 檔（進 {' '.join(x['in']) or '無'}／出 {' '.join(x['out']) or '無'}）、因缺件不新買 {x['gated']} 檔")
+            for k, x in res["b1c"]["errors"].items():
+                log(f"B1c {k}：{x}")
+        except Exception as e:  # noqa: BLE001
+            log(f"B1c 略過：{e}")
+        try:                                                          # v3.49.7 重大訊息首次收件紀錄（公告／收件／可用／決策／最早成交；來源沒回應也記）
+            from kosto import firstseen, news
+            if not B.meta.get("synthetic"):
+                ms = news.material_status()
+                mr = firstseen.record_events(Path(cfg["data"]["dir"]) / "raw" / "_first" / "news.jsonl", ms["df"].to_dict("records"), ms["state"], sources=ms["sources"])
+                res["loop"]["news_log"] = {**mr, "zh": ms["zh"], "sources": ms["sources"]}
+                log(f"重大訊息紀錄：新增 {mr['new']}、修訂 {mr['revised']}｜{ms['zh']}")
+        except Exception as e:  # noqa: BLE001
+            log(f"重大訊息紀錄略過：{e}")
+        try:                                                          # v3.49.6 四帳日結：每天用真實行情自動往前記一天
+            from kosto import replay as RPL
+            res["books"] = RPL.four_books(B, res, folder=ART / "books", b1b=res["auto"].get("b1b"), b1c=res["auto"].get("b1c"))
+            log("四帳日結：" + "、".join(f"{h} {x['state']}" + (f" {x['B0R']['net_pnl']:+,.0f} 元（0050 {x['0050']['net_pnl']:+,.0f}）" if x.get("B0R") else "") for h, x in res["books"]["h"].items()))
+        except Exception as e:  # noqa: BLE001
+            log(f"四帳日結略過：{e}")
     except Exception as e:  # noqa: BLE001
         log(f"實績閉環略過：{e}")
+    seal_lines(B, res, prev, log)                                     # v3.49.8 影子線當日封存（沿用今天已算好的名單；23:00 後定版才算正式）
     log("資料狀態：" + res["data_status"]["text"])
     comparison = run_compare(a.compare, res, B, cfg_eff) if a.compare else None
     core_min = (time.time() - t0) / 60
     res["timing"] = {"core_min": round(core_min, 1), "core_done": tpe_now()}
-    save_results(res, cfg_eff, comparison)
+    save_results(res, cfg_eff, comparison, old_auto)
     log(f"① 核心名單完成（{core_min:.0f} 分）")
+    publish_vault()
     if publish(getattr(a, "publish", None)):
         res["timing"]["published_core"] = tpe_now()
+    if ex["fresh"] and upgraded(prev_res):
+        ex["fresh"] = False
+        log("② 選用研究：程式版本換了，同一個資料日也重算一次")
     if ex["fresh"]:
         log(f"② 選用研究：今天（{ex['date']}）已完整算過、名單沒變 → 沿用（{len(ex['keys'])} 項），不重算")
-        save_results(res, cfg_eff, comparison)
+        save_results(res, cfg_eff, comparison, old_auto)
         log(f"報告：{ART/'report.zip'}  ({res['elapsed']:.0f}s)")
         return
     if defer_extras(res):
         res["extras"]["deferred"] = True
         log("② 選用研究延後：今天的資料還沒到齊（法人／融資券），先沿用上一次的結果；資料到齊的那一次再算（v3.28，讓下一次檢查不用等）")
-        save_results(res, cfg_eff, comparison)
+        save_results(res, cfg_eff, comparison, old_auto)
         return
     # ---------------------------------------------------------------- ② 選用研究（不影響今天的名單）
     res.pop("skipped", None)
     extras(a, cfg, cfg_eff, B, R, res, room)
+    seal_lines(B, res, prev, log)
     res["extras"] = {"date": res["protocol"]["last_date"], "complete": not res.get("skipped"), "carried": False,
-                     "keys": [k for k in EXTRA_KEYS if k in res], "fresh": True}
+                     "keys": [k for k in EXTRA_KEYS if k in res], "fresh": True, "version": _app_version()}
     res["timing"]["extras_min"] = round((time.time() - t0) / 60 - core_min, 1)
-    save_results(res, cfg_eff, comparison)
+    save_results(res, cfg_eff, comparison, old_auto)
     log(f"② 選用研究完成（{res['timing']['extras_min']:.0f} 分）｜報告：{ART/'report.zip'}  ({res['elapsed']:.0f}s)")
+
+
+def seal_lines(B, res, prev, log) -> None:
+    """影子線的當日名單封存與正式比較（kosto.shadow）；失敗只記錄，不影響正式名單。"""
+    try:
+        from kosto import sealtime, shadow
+        res["auto"]["lines"] = shadow.seal(res["auto"].get("lines") or prev.get("lines"), (res.get("watch") or {}).get("lists"), res)
+        chain = res["auto"].get("seals")
+        res["lines"] = {"rows": shadow.compare(B, res["auto"]["lines"], res["auto"].get("picks_log"), chain), "need": shadow.NEED}
+        n = sum(r["sealed"] for r in res["lines"]["rows"])
+        log(f"影子線當日封存：{len(res['auto']['lines'])} 條線，累計 {n} 份正式封存")
+        from kosto import verdicts
+        ok = sealtime.formal(res["auto"].get("picks_log"), chain)                                                              # v3.51.0 只看「能證明早於開盤」的正式封存；舊紀錄沒有時間的另外列，不能當放行依據
+        res["verdicts"] = verdicts.assess(B, ok, res)
+        log(f"正式名單：標記封存 {sum(bool(e.get('sealed')) for e in res['auto'].get('picks_log') or [])} 份、時間能證明早於開盤 {len(ok)} 份")
+        log("停用線：" + "、".join(f"{h} {x['kill']['state']}（不重疊 {x['n']} 份、證據上限 {x['cap']['cap']:.0%}）" for h, x in res["verdicts"]["rows"].items()))
+        from kosto import proofs
+        res["proofs"] = proofs.build(B, res)
+    except Exception as e:  # noqa: BLE001
+        log(f"影子線封存略過：{e}")
 
 
 def extras(a, cfg, cfg_eff, B, R, res, room) -> None:
@@ -361,11 +497,22 @@ def extras(a, cfg, cfg_eff, B, R, res, room) -> None:
             log(f"盤前日報模型：大盤開盤預估（2024 年後）相關 {t1['corr']:.2f}、方向命中 {t1['hit']:.0%}（{t1['n_hit']} 天）")
     except Exception as e:  # noqa: BLE001
         log(f"盤前日報模型略過：{e}")
+    try:                                                              # v3.49.8 開盤後還有沒有可執行的優勢（O1～O6，扣成本＋多重比較）
+        if not room(3, "開盤後檢驗"):
+            raise RuntimeError("時間預算不足")
+        from kosto import gapcast
+        res["openday"] = gapcast.study(B)
+        log("開盤後檢驗：" + (res["openday"].get("text") or res["openday"].get("error") or ""))
+    except Exception as e:  # noqa: BLE001
+        log(f"開盤後檢驗略過：{e}")
     try:                                                              # v3.21 重大消息衝擊：輝達連動排名、黃仁勳事件區間、消息日研究
         if not room(4, "消息衝擊研究"):
             raise RuntimeError("時間預算不足")
         from kosto import shock
         res["shock"] = shock.summary(B)
+        lk = shock.lock_events((prev.get("nvda_events") or {}).get("events"), B)      # v3.49.7 事件名單鎖定：第一次認定的數字保留，之後只列差異
+        res["auto"]["nvda_events"] = {"events": lk["events"]}
+        res["shock"]["locked"] = {"n": len(lk["events"]), "new": lk["new"], "drift": lk["drift"][:20]}
         sl = res["shock"].get("study") or {}
         if sl.get("summary"):
             a_ = sl["summary"][0]
@@ -379,8 +526,56 @@ def extras(a, cfg, cfg_eff, B, R, res, room) -> None:
         res["watch"] = watch.evaluate(R, res)                        # v3.12 觀察名單前瞻追蹤（影子模型；不影響選股）
         for x in res["watch"]["errors"]:
             log(f"觀察名單：{x}")
+        if room(8, "三個固定層的 2³ 消融"):
+            res["factorial"] = watch.factorial(R, res)                # v3.49.6 歷史歸因，不是前瞻證據
     except Exception as e:  # noqa: BLE001
         log(f"觀察名單前瞻追蹤略過：{e}")
+    try:                                                              # v3.50.0 各條線實際押在哪裡：權重寫的比例 vs 對名次變異的貢獻（沒有報酬，不影響選股）
+        from kosto import influence
+        res["influence"] = influence.run(R, res)
+        for h, ls in res["influence"]["h"].items():
+            a = ls["B0"]["avg"]
+            log(f"影響力 {h}：" + "、".join(f"{n} {a['nominal'][i]:.0%}→{a['actual'][i]:.0%}" for i, n in enumerate(res["influence"]["families"])))
+    except Exception as e:  # noqa: BLE001
+        log(f"各線影響力略過：{e}")
+    try:                                                              # v3.49.7 研究證據：M 頭、簡單對照、十分位、衰減、同規模母池、名次來源（歷史歸因）
+        if not room(10, "研究證據"):
+            raise RuntimeError("時間預算不足")
+        from kosto import evidence
+        res["evidence"] = evidence.run_all(R, res, log=log)
+        ed = ART / "evidence"
+        ed.mkdir(parents=True, exist_ok=True)
+        for nm, t in evidence.tables(res["evidence"]).items():
+            t.to_csv(ed / f"{nm}.csv", index=False, encoding="utf-8-sig")
+        s_ = ((res["evidence"].get("simple") or {}).get("mid") or {})
+        log("研究證據：" + (s_.get("verdict") or s_.get("error") or "簡單對照沒有結果") + ("｜失敗：" + "、".join(res["evidence"]["errors"]) if res["evidence"]["errors"] else ""))
+    except Exception as e:  # noqa: BLE001
+        log(f"研究證據略過：{e}")
+    try:                                                              # v3.49.8 第二組：名次斜率、分數分攤、因子增量、籌碼增量、母池配對、短線標籤
+        if not room(10, "研究證據第二組"):
+            raise RuntimeError("時間預算不足")
+        from kosto import evidence2
+        res["evidence2"] = evidence2.run_all(R, res, log=log)
+        ed = ART / "evidence"
+        ed.mkdir(parents=True, exist_ok=True)
+        for nm, t in evidence2.tables(res["evidence2"]).items():
+            t.to_csv(ed / f"{nm}.csv", index=False, encoding="utf-8-sig")
+        t_ = res["evidence2"].get("tilts") or {}
+        log("研究證據第二組：" + (t_.get("verdict") or "名次斜率沒有結果") + ("｜失敗：" + "、".join(res["evidence2"]["errors"]) if res["evidence2"]["errors"] else ""))
+    except Exception as e:  # noqa: BLE001
+        log(f"研究證據第二組略過：{e}")
+    try:                                                              # v3.51.0 第三組：相對強度減半與移除、營收疊加的作法、KOSTO 母池逐項移除、集保級距、費半事件三段報酬
+        if not room(8, "研究證據第三組"):
+            raise RuntimeError("時間預算不足")
+        from kosto import evidence3
+        res["evidence3"] = evidence3.run_all(R, res, log=log)
+        ed = ART / "evidence"
+        ed.mkdir(parents=True, exist_ok=True)
+        for nm, t in evidence3.tables(res["evidence3"]).items():
+            t.to_csv(ed / f"{nm}.csv", index=False, encoding="utf-8-sig")
+        log("研究證據第三組完成" + ("｜失敗：" + "、".join(res["evidence3"]["errors"]) if res["evidence3"]["errors"] else ""))
+    except Exception as e:  # noqa: BLE001
+        log(f"研究證據第三組略過：{e}")
     try:                                                              # v3.24 籌碼擁擠（主動式 ETF／投信重倉股在大跌日）
         if not room(3, "擁擠研究"):
             raise RuntimeError("時間預算不足")
@@ -502,7 +697,7 @@ def linkage_ic(R, res) -> dict:
     if hb is None:
         return {}
     rule, size = hb["chosen_pool"]["rule"], int(hb["chosen_pool"]["size"])
-    ic = R.ic(rule, size, "mid")
+    ic = R.ic_report(rule, size, "mid")
     fac = list(R.B.factors)
     yrs = pd.Series(R.B.sig_dates.year)
     out = {}
@@ -541,7 +736,7 @@ def cmd_demo(a, cfg):
     st = Store(d)
     if not (d / "SYNTHETIC_DEMO_DATA").exists():
         log(f"產生合成資料 {a.stocks} 檔…")
-        log(str(write_demo(st, a.stocks, a.seed)))
+        log(str(write_demo(st, a.stocks, a.seed, world=True, holders=True, fin=True)))          # v3.49.8：示範也帶美股、集保、季財報，讓連動與研究候選有東西可算
     a.compare_panel = False
     cmd_bundle(a, cfg)
     a.bundle = str(ART / "bundle.npz")
@@ -553,8 +748,8 @@ def cmd_summary(a, cfg):
     """Markdown summary (GitHub Actions job summary)."""
     with open(ART / "results.pkl", "rb") as f:
         res = pickle.load(f)["res"]
-    lines = ["## Kosto Lab 研究摘要", "", f"資料至 {res['protocol']['last_date']}｜盲測起點 {res['protocol']['holdout_start']}", "",
-             "| 期間 | 母池 | 模型 | 開發期CAGR | 0050 | 盲測CAGR | 0050 | 市場階段 | 今日推薦 |",
+    lines = ["## Kosto Lab 研究摘要", "", f"資料至 {res['protocol']['last_date']}｜歷史留出起點 {res['protocol']['holdout_start']}", "",
+             "| 期間 | 母池 | 模型 | 開發期CAGR | 0050 | 歷史留出CAGR | 0050 | 市場階段 | 今日推薦 |",
              "|---|---|---|---|---|---|---|---|---|"]
     for h, r in res["horizons"].items():
         e, lt = r["eval"], r["latest"]
@@ -656,6 +851,9 @@ def cmd_auto(a, cfg):
     write_status(cfg, status, {"stage": "done"})
 
 
+US_LOG = "evidence_us.json.gz"
+
+
 def cmd_us_build(a, cfg):
     """v3.4 美股資料包（與台股流程完全分開）。"""
     from kosto.us import engine as UE
@@ -666,16 +864,33 @@ def cmd_us_build(a, cfg):
             log(f"讀到前一份美股資料包（{prev.get('asof')}），名單續抱用")
         except Exception as e:  # noqa: BLE001
             log(f"前一份美股資料包無法讀取（{e}），不續抱")
+    from kosto import vault as VT
+    why = "有"
+    if prev is None:                                                   # v3.49.9：流程沒下載到 → 自己再問一次；讀不到就用文字備份，兩份都讀不到就停（不拿空白覆蓋名單紀錄）
+        prev, why = VT.bring("us_bundle.pkl.gz", UE.loads, log)
+    bak, wb = VT.bring(US_LOG, VT.unpack, log)
+    if prev is None and bak is None and not (why == wb == "沒有") and os.getenv("KOSTO_ALLOW_FRESH") != "1":
+        raise SystemExit(f"讀不到昨天的美股名單紀錄（資料包：{why}；備份：{wb}），先停下來，保留前一份")
+    if bak is not None and len(bak[0].get("picks_log") or []) > len((prev or {}).get("picks_log") or []):
+        log("⚠ 美股名單紀錄比備份短，已補回")
+        prev = {**(prev or {}), "picks_log": bak[0]["picks_log"]}
     B = UE.build(prev=prev, log=log)
     ART.mkdir(exist_ok=True)
     out = ART / "us_bundle.pkl.gz"
     out.write_bytes(UE.dumps(B))
+    (ART / US_LOG).write_bytes(VT.pack({"picks_log": B["picks_log"]}, B["asof"], "US"))
     log(f"美股資料包 {B['asof']}：{len(B['tickers'])} 檔、母池 {int(B['universe'].sum())} 檔、"
         f"失敗 {len(B['fail'])} 檔 → {out}（{out.stat().st_size / 1e6:.1f} MB）")
     for h, p in B["picks"].items():
         log(f"  {h}（{p['model']}）：{'、'.join(p['names'])}")
     if len(B["tickers"]) < 300:
         raise SystemExit("美股日線成功檔數太少（< 300），不發布，保留前一份")
+    from kosto.remote import RESEARCH_TAG, token_from_env, upload_asset
+    if os.getenv("GITHUB_REPOSITORY") and token_from_env():
+        try:
+            upload_asset(os.environ["GITHUB_REPOSITORY"], RESEARCH_TAG, str(ART / US_LOG), token_from_env())
+        except Exception as e:  # noqa: BLE001
+            log(f"⚠ 美股名單紀錄備份上傳失敗：{str(e)[:160]}")
 
 
 def cmd_status(a, cfg):
@@ -717,16 +932,25 @@ def cmd_morning(a, cfg):
     if not rep["us"]["rows"]:
         log("美股報價全部取不到 → 不發布（App 繼續顯示前一份）")
         return 2
-    hist = []
-    if a.hist and Path(a.hist).is_file():
-        try:
-            hist = json.loads(Path(a.hist).read_text(encoding="utf-8"))
-        except Exception:  # noqa: BLE001
-            hist = []
-    hist = M.append_hist(hist, rep)
+    from kosto import vault as VT
+    try:
+        hist = M.append_hist(VT.carry(a.hist, "morning_hist.json", log), rep)
+    except Exception as e:  # noqa: BLE001
+        hist = None                                                    # v3.49.9 讀不到昨天的歷史 → 今天不寫，網站上的保留
+        log(f"⚠ 日報歷史讀不到，今天不更新：{e}")
     ART.mkdir(exist_ok=True)
+    try:                                                              # v3.49.8 開盤前預測封存（kosto.gapcast）；同一天只認第一份合格的
+        from kosto import gapcast
+        gp = Path(a.prev).parent / "gapcast.json" if a.prev else ART / "gapcast.json"
+        old_ = VT.carry(gp, "gapcast.json", log)
+        seals = gapcast.seal(old_, model, live.get("quotes") or {}, day, now, extra=[p["ticker"] for p in rep.get("picks") or []])
+        (ART / "gapcast.json").write_text(json.dumps(seals, ensure_ascii=False), encoding="utf-8")
+        log(f"開盤前預測封存：{'正式' if seals[-1]['formal'] else '不進評分（' + seals[-1]['why'] + '）'}，{len(seals[-1]['stocks'])} 檔，累計 {len(seals)} 份")
+    except Exception as e:  # noqa: BLE001
+        log(f"開盤前預測封存略過：{e}")
     (ART / "morning.json").write_text(M.dumps(rep), encoding="utf-8")
-    (ART / "morning_hist.json").write_text(M.dumps(hist), encoding="utf-8")
+    if hist is not None:
+        (ART / "morning_hist.json").write_text(M.dumps(hist), encoding="utf-8")
     for x in rep["headline"]:
         log("日報：" + x)
     miss = [k for k, v in rep["sections_ok"].items() if not v]

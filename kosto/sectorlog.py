@@ -18,7 +18,8 @@ def today() -> str:
 
 
 def digest(m: dict) -> str:
-    return hashlib.sha256(json.dumps(m, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()[:16]
+    """整份對照表的 SHA-256（v3.51.0 起存完整 64 碼；以前的紀錄只有前 16 碼，check() 兩種都認）。"""
+    return hashlib.sha256(json.dumps(m, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 def at(log: list | None, day=None) -> dict | None:
@@ -37,8 +38,14 @@ def at(log: list | None, day=None) -> dict | None:
     return m
 
 
+def skipped(log: list | None, day) -> str:
+    """這一天為什麼不會寫進紀錄；空字串＝會寫。"""
+    d = str(pd.Timestamp(day).date())
+    return "" if not log or d > log[-1]["date"] else f"{d} 已經記過了" if d == log[-1]["date"] else f"{d} 比最後一筆 {log[-1]['date']} 還早，不回頭改寫"
+
+
 def update(log: list | None, tickers, sectors, day) -> list[dict]:
-    """接上今天這一列。同一天或更早的日期不改寫（第一次看到的才算數）。"""
+    """接上今天這一列。同一天或更早的日期不改寫（第一次看到的才算數）；略過的原因見 skipped()。"""
     log = list(log or [])
     d = str(pd.Timestamp(day).date())
     if log and d <= log[-1]["date"]:
@@ -59,7 +66,7 @@ def check(log: list | None) -> list[str]:
         m = dict(r["full"]) if "full" in r else {**(m or {}), **(r.get("set") or {})}
         for t in r.get("gone") or []:
             m.pop(t, None)
-        if r["date"] <= last or digest(m) != r["sha"] or len(m) != r["n"]:
+        if r["date"] <= last or digest(m)[:max(len(str(r["sha"])), 16)] != r["sha"] or len(m) != r["n"]:
             bad.append(r["date"])
         last = r["date"]
     return bad

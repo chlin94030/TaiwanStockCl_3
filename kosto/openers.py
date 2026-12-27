@@ -52,6 +52,6 @@ def html(key: str, extra: str = "", num: str = "", title: str | None = None, lea
     src = f"<p class='sc'><b>分數來源</b>{P.esc(SOURCE[key])}</p>" if key in SOURCE else ""
     if F.has(f"p_{key}"):
         return (f"<section class='kq-op ph {F.ink('p_' + key)}{' hasno' if num else ''}' style='{F.bg('p_' + key)}'>{F.wide('p_' + key)}<div class='tx'>{dep}{num}"
-                f"<h1>{P.esc(t)}</h1><p class='ld'>{P.esc(ld)}</p>{extra}{src}</div></section>")
+                f"<h1>{P.esc(t)}</h1><p class='ld'>{P.esc(ld)}</p>{extra}{src}</div></section>" + (f"<p class='kq-sc2'><b>分數來源</b>{P.esc(SOURCE[key].split('：')[0])}</p>" if src else ""))      # 手機開版縮成橫幅，分數來源移到下面一行
     return (f"<section class='kq-op {c} s-{sc}{' hasno' if num else ''}'><div class='tx'>{dep}{num}<h1>{P.esc(t)}</h1><p class='ld'>{P.esc(ld)}</p>{extra}{src}</div>"
             f"<div class='il'>{P.scene(sc)}</div></section>")

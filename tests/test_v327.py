@@ -158,8 +158,8 @@ def _exec(names, g):
 
 
 def test_app_tab_and_html():
-    for s in ('"🧮 存股配息檢驗"', 'st.query_params.get("tab") == "income"', "income_section()", "def us_income", "def income_live_prices",
-              "abs(float(r[\"price\"]) / out[k] - 1) <= 0.11", "看「🧮 存股配息檢驗」"):
+    for s in ('"存股配息檢驗"', 'st.query_params.get("tab") == "income"', "income_section()", "def us_income", "def income_live_prices",
+              "abs(float(r[\"price\"]) / out[k] - 1) <= 0.11", "看「存股配息檢驗」"):
         assert s in APP, s
     assert "with tabs[0]:" not in APP.split("def page_etf", 1)[1].split("def etf_correction_section", 1)[0]
     g = {"ui": ui, "pd": pd, "np": np}

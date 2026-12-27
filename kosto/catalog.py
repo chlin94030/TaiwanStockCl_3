@@ -95,7 +95,7 @@ add("組合、執行與風控規則", [
     ("cap55h", "動能＋營收逐期硬上限 55%", "逐期反解權重，當期一定不超過", "—", "影子", "CAP55H", "2026-12-28 起", "RC15"), ("invvol", "波動倒數／名次 × 波動倒數", "資金 ∝ 1 ÷ 60 日波動", CLOSE, "未採用", "—", "三次都輸（v1.7、v3.1、v3.15）", "v1.7 D7、RC 系列逆波動"),
     ("sqrt_mcap", "市值平方根加權", "—", CLOSE, "未採用", "—", "回撤深 10.5 個百分點", "v3.0 W2"), ("vol_target", "波動目標", "組合 20 日波動 > 30% 按比例降部位", CLOSE, "未採用", "—", "v1.7、v3.11 都沒過", "v1.7 D10"), ("dd_control", "模型回撤控制", "距 60 日高 ≥15% → 五成", CLOSE, "未採用", "—", "回撤反而更深", "v3.11 P4"),
     ("cppi", "終身風險底線", "底線＝保本×複利；餘裕決定風險部位", "每日", "風控", "帳戶頁", "保留", "RC9～RC12"), ("core_mix", "0050 核心比例", "K1～K8、模式 A 60～80%", "每月", "風控", "健檢與帳戶頁", "證據不足時新資金全部放 0050", "v3.34、KOSTO Next"),
-    ("kill", "停用線", "污染立即停；不重疊 12／52 份檢查一次；IC 12 個月 10 個負；真實滑價 > 2 倍", "檢查日", "風控", "停用與試行頁", "3.49.8 新增", "RC15 第 15 頁、規格第三節"), ("pilot_cap", "試行上限", "0 → 5% → 10% → 25% → 40%，再和授權額、壓力餘裕、可成交量取最小", "檢查日", "風控", "停用與試行頁", "3.49.8 新增；目前 0", "規格第三節"),
+    ("kill", "停用線", "污染立即停；不重疊 12／52 份檢查一次；IC 12 個月 10 個負；真實滑價 > 2 倍", "檢查日", "風控", "停用與試行頁", "3.49.8 新增", "RC15 第 15 頁、規格第三節"), ("pilot_cap", "因模型新增部位的上限（六道門）", "資料最新、已定版、沒被停用、前瞻證據、帳戶授權、帳對得平，全部過了才大於 0；證據最多給 5%，10% 以上要另一筆核准、滿 60 筆真實成交", "檢查日與當下", "風控", "停用與試行頁、首頁、資金配置", "3.49.8 新增；3.51.0 改成三個分開的數字，門檻用模擬校準（反覆檢查合計誤放不超過 5%）；目前 0", "規格第三節、RC17 P0-C"),
     ("no_trade_zone", "預期淨效益門檻（No-Trade Zone）", "新舊分數差要大於換股成本才換", "—", "未實作", "—", "分數沒有校準成報酬，門檻會是假精確；先用續抱門檻", "3.49 建議文件"), ("cvar_opt", "CVaR／追蹤誤差最佳化配置", "最大化 預期超額 − λTE² − γCVaR − 成本", "—", "未實作", "—", "預期報酬沒有通過驗證前，最佳化只會放大誤差", "KOSTO Next 第 4.2 節"),
     ("entry_af", "進場規則 A～F", "隔日開盤、追價上限、拉回、對半、放寬、改買候補", "開盤／盤中", "顯示", "進場比較表", "3.49.8 改成可執行報酬；沒有一種穩定勝出", "v3.41"), ("atr_stop", "ATR 停損與停利價", "2 倍 ATR 警戒價", CLOSE, "顯示", "選股卡片", "停損回測未通過，只作參考", "v2.0、附件"),
 ])
@@ -106,7 +106,10 @@ add("組合、執行與風控規則", [
     ("vault", "前瞻紀錄保全", "名單封存另存文字備份；昨天的讀不到就停，不從空白重來", "每日", "風控", "每日研究、系統狀態頁", "3.49.9 新增", "3.49.9 第四次檢視"),
 ])
 add("組合、執行與風控規則", [
-    ("cross_cap", "跨市場沒有重現的因子上限 15%", "搬到標普 500 沒有重現的九個價量因子（相對強度、中期動能、一年新高、低特異波動、上漲連續性、隔夜、日內、成交衝擊、週轉率變動），在之後新登錄的候選版本裡合計不超過 15%", "—", "風控", "登錄檢查", "B0 與已登錄的線不回頭改；Q-EQ、Q16 是審查者寫死的規格，和規則同日登錄，註明例外", "另一份審查第 4.3 節問題 1"),
+    ("cross_cap", "跨市場沒有重現的因子上限 15%", "搬到標普 500 沒有重現的九個價量因子（相對強度、中期動能、一年新高、低特異波動、上漲連續性、隔夜、日內、成交衝擊、週轉率變動），在之後新登錄的候選版本裡合計不超過 15%；同一件事的其他算法一起算（3.51.0）", "—", "風控", "登錄檢查、每日回算、封存前", "B0 與已登錄的線不回頭改；四條同日登錄的線改列例外，綁定權重指紋，只觀察不能升級", "另一份審查第 4.3 節問題 1、NEW-P1-02"),
+    ("seal_cut", "封存截止時間", "資料日 23:00 到下一個交易日 08:30 之間定版才算正式封存；過了只供回顧，之後也不會變成正式", "每次封存", "風控", "正式名單、影子線、封存鏈", "3.51.0 新增；3.50.0 以前沒有截止", "RC17 P0-A"),
+    ("same_window", "逐席同窗 0050", "每一席和自己進場到真正出場那段時間的 0050 比；兩邊都扣成本", "到期以後", "正式", "全部績效判斷", "3.51.0 更正；以前延後賣出的席位拿短視窗的 0050 比", "RC17 P0-B、P0-E"),
+    ("phi_gate", "相鄰名單太像就只觀察", "不重疊名單的一階自相關（修正小樣本偏誤）大於 0.30 → 不放行", "檢查日", "風控", "停用與試行頁", "3.51.0 新增；校準涵蓋不到的情境不放行", "RC17 7.1"),
     ("rebirth", "停用線的重生協議", "新代號、計入試驗數、凍結至少 6 個月、從零累積 12（短線 52）份不重疊前瞻名單", "—", "風控", "停用與試行頁", "原代號永遠不能復活", "RC16 問題 4、另一份審查第 4.3 節問題 3"),
     ("offsite", "異地備份距今天數", "使用者把前瞻紀錄備份存到 GitHub 以外的地方，並記下 SHA-256 與日期；超過 31 天提醒", "—", "風控", "系統狀態頁", "正本與備份在同一個帳號不算備份", "RC16 問題 5、另一份審查第 4.3 節問題 4"),
     ("dq_mc", "資料品質（DQ）與模型信心（MC）", "DQ＝來源到齊、日期、覆蓋率；MC＝前瞻證據、檢查點、停用狀態。兩個分開列、不相加", "—", "顯示", "首頁與系統狀態頁", "資料壞掉和模型不準是兩回事，不能互相抵銷", "另一份審查第五節"),
@@ -357,3 +360,69 @@ def grade2(k: str, s: dict | None, direction: int, top: bool | None = None, inc:
     oos += (.5 if oos and sg * ho > 0 else 0.0) + (.5 if top else 0.0)
     wait = [z for z, ok in (("前段排序", top is None), ("條件增量與摩擦", inc is None), ("正式前瞻", True)) if ok]
     return round(pit + cov + oos + (1.0 if inc else 0.0), 1), "待證：" + "、".join(wait)
+
+
+# ---------------------------------------------------------------- 第三版證據分（v3.51.0，RC17 8.1）
+CELLS = (("定義、來源與時點", 2.0), ("可用性與覆蓋", 1.0), ("樣本外穩定", 2.0), ("條件增量與摩擦", 2.0), ("正式前瞻", 3.0))
+GRADE3 = ("定義、來源與時點 2（公式可重建 1；版本、可知時間與反向測試都對 1；已知前視＝0，不得晉級）＋可用性與覆蓋 1（看可投資母池，上市與上櫃取低的：95% 以上 1、80% 以上 0.5）＋"
+          "樣本外穩定 2（方向先固定、開發期 t ≥ 2 得 1；時間留出同號 0.5；前一成也為正 0.5）＋條件增量與摩擦 2（扣掉既有訊號後 90% 下緣大於 0 得 1；再扣成本與壓力仍有價值 1）＋"
+          "正式前瞻 3（合格封存且不重疊滿檢查點 1；費後淨差過了事先寫好的門檻 1；真實成交核帳而且跨環境重現 1）。沒有證據的寫「待證」給 0，分母固定是 10")
+MISSING = "待證"
+
+
+def components(k: str, s: dict | None, direction: int, ev: dict | None = None) -> list[dict]:
+    """一個預測因子的五欄明細：{欄, 滿分, 實得, 狀態, 原因, 樣本數, 資料日, 證據檔}。實得＝None 代表還沒驗（加總時當 0，但寫「待證」，不縮小分母）。
+    s＝{ic_dev, t_dev, ic_holdout, coverage, n_dev, asof, file}（中線）；沒有 t_dev 就是沒驗，不退回全期 t。
+    ev＝{pool: {上市, 上櫃} 或數字, front: 前一成是否為正, inc: 增量 90% 下緣是否大於 0, friction: 扣成本後是否仍有價值, fwd: {n, need, net_ok, fills_ok}, 各項的 *_n、*_file}。"""
+    s, ev = s or {}, ev or {}
+    asof, src = s.get("asof", ""), s.get("file", "")
+    out = []
+
+    def cell(i, got, why, n=None, day="", file=""):
+        nm, mx = CELLS[i]
+        out.append({"欄": nm, "滿分": mx, "實得": None if got is None else round(float(got), 2), "狀態": MISSING if got is None else "已驗", "原因": why, "樣本數": n, "資料日": day, "證據檔": file})
+    # 1 定義、來源與時點
+    if k in LOOKAHEAD:
+        cell(0, 0.0, "用今天的分類回算歷史，有前視；不得晉級", file="kosto/catalog.py LOOKAHEAD")
+    elif k in PROXY or k in FILLED:
+        cell(0, 1.0, "公式可重建；" + ("是反推值或公布較晚，版本與可知時間不完整" if k in PROXY else "B0 把融資缺件當 0，B1c 才分開"), file="docs/v3510/factors/factor_registry.csv")
+    else:
+        cell(0, 2.0, "公式、方向、單位可重建；版本與可知時間清楚；截斷未來資料不會改變過去的值", file="tests/test_engine.py::test_no_lookahead_in_factors")
+    # 2 可用性與覆蓋：只看可投資母池，全市場覆蓋一半不能拿滿分
+    p = ev.get("pool")
+    lo = min(float(v) for v in p.values()) if isinstance(p, dict) and p else float(p) if p is not None else None
+    cell(1, None if lo is None else 1.0 if lo >= .95 else .5 if lo >= .80 else 0.0, "母池覆蓋還沒列出這個因子（全市場只有整體數字，不能當母池用）" if lo is None else f"可投資母池裡有值的比例，上市與上櫃取低的：{lo:.1%}", day=ev.get("pool_day", ""), file=ev.get("pool_file", ""))
+    # 3 樣本外穩定
+    if s.get("t_dev") is None or s.get("ic_dev") is None or s["t_dev"] != s["t_dev"]:
+        cell(2, None, "沒有開發期自己的 t 值；不退回全期 t（那會混進留出期）", file=src)
+    else:
+        dev, t, ho = float(s["ic_dev"]), float(s["t_dev"]), s.get("ic_holdout")
+        sg = 1 if direction > 0 else 0
+        if not sg:
+            cell(2, 0.0, "方向由資料決定，沒有事先固定，穩定不給分", s.get("n_dev"), asof, src)
+        else:
+            a = 1.0 if dev > 0 and t >= 2 else 0.0
+            b = .5 if a and ho is not None and float(ho) > 0 else 0.0
+            c = .5 if a and ev.get("front") else 0.0
+            cell(2, a + b + c, f"開發期 IC {dev:+.3f}、t {t:+.1f}" + ("，留出期同號" if b else "，留出期沒有同號" if a else "，沒有過 t ≥ 2") + ("，前一成也為正" if c else "，前一成待證" if ev.get("front") is None else "，前一成不為正"), s.get("n_dev"), asof, src)
+    # 4 條件增量與摩擦
+    if ev.get("inc") is None and ev.get("friction") is None:
+        cell(3, None, "還沒有真實資料的增量與扣成本結果", file=ev.get("inc_file", ""))
+    else:
+        cell(3, (1.0 if ev.get("inc") else 0.0) + (1.0 if ev.get("inc") and ev.get("friction") else 0.0), ("扣掉既有訊號後仍有增量" if ev.get("inc") else "扣掉既有訊號後沒有增量") + ("，扣成本與壓力後仍有價值" if ev.get("inc") and ev.get("friction") else "，扣成本後待證" if ev.get("friction") is None else "，扣成本後沒有價值"), ev.get("inc_n"), ev.get("inc_day", ""), ev.get("inc_file", ""))
+    # 5 正式前瞻：沒有合格前瞻就一分都沒有，後面兩項也不能先拿
+    f = ev.get("fwd") or {}
+    n, need = int(f.get("n") or 0), int(f.get("need") or 12)
+    if not n:
+        cell(4, None, "正式封存、不重疊、已到期的名單 0 份", 0, f.get("day", ""), f.get("file", ""))
+    else:
+        a = 1.0 if n >= need else 0.0
+        b, c = 1.0 if a and f.get("net_ok") else 0.0, 1.0 if a and f.get("net_ok") and f.get("fills_ok") else 0.0
+        cell(4, a + b + c, f"不重疊 {n}／{need} 份" + ("，費後過門檻" if b else "") + ("，真實成交核帳且跨環境重現" if c else ""), n, f.get("day", ""), f.get("file", ""))
+    return out
+
+
+def grade3(k: str, s: dict | None, direction: int, ev: dict | None = None) -> tuple[float, str, bool]:
+    """（實得, 待證的欄, 能不能考慮進正式選股）。總分的分母固定 10；定義、覆蓋、穩定、增量、前瞻有任何一欄是 0 或待證，就算其他欄再高也不准晉級。"""
+    c = components(k, s, direction, ev)
+    return round(sum(x["實得"] or 0 for x in c), 2), "、".join(x["欄"] for x in c if x["狀態"] == MISSING), all((x["實得"] or 0) > 0 for x in c) and (c[0]["實得"] == 2.0)

@@ -141,4 +141,4 @@ def test_app_wiring():
     src = (ROOT / "app.py").read_text(encoding="utf-8")
     assert "def intraday_events" in src and "ISG.timeline_html(evs)" in src and "def short_trend_html" in src
     assert "def strategy_tags" in src and '"power": "多空力道"' in src and 'ind_frame(BID, j, per, adj)' in src
-    assert '__version__ = "3.4' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")
+    assert '__version__ = "3.5' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")

@@ -349,8 +349,9 @@ def test_heartbeat_and_proposals():
     hb = LP.heartbeat(ch, {"r349": {"halt": "資料契約未通過：籌碼"}}, {"diff": []}, pd.Timestamp("2026-12-24 08:00", tz=LP.TZ))
     assert hb["light"] == "red" and any(x["name"] == "資料停滯" and x["level"] == "red" for x in hb["items"])
     assert any(x["name"] == "R2′ 資料契約" and x["level"] == "yellow" for x in hb["items"])
-    hb2 = LP.heartbeat(ch, {"r349": {"ic_monthly": [{"ic": -0.02}, {"ic": -0.01}]}}, {"diff": [-0.01] * 40},
+    hb2 = LP.heartbeat(ch, {"r349": {"ic_monthly": [{"ic": -0.02}, {"ic": -0.01}] * 6}}, {"diff": [-0.01] * 40},
                        pd.Timestamp("2026-12-22 08:00", tz=LP.TZ))
+    assert LP.ic_light([{"ic": -0.02}, {"ic": -0.01}])["level"] == "gray"                    # v3.49.6 修訂：連兩月為負不再亮（沒有訊號時一年有 90.8% 會亮）
     lv = {x["name"]: x["level"] for x in hb2["items"]}
     assert lv["R2′ 月度 IC（快軌）"] == "yellow" and lv["R2′ 對 B0 落後警戒"] == "red"
     props = LP.proposals({"protocol": {"last_date": "2026-12-21"}, "watch": {"rows": [{"key": "W5", "h": "mid", "status": "pass"}]}},
@@ -378,7 +379,7 @@ def test_wiring_and_docs():
     cli = (ROOT / "cli.py").read_text(encoding="utf-8")
     assert "loop.daily(B, res" in cli and "rules=compdecide.R3491" in cli and 'res["auto"]["seals"]' in cli
     app = (ROOT / "app.py").read_text(encoding="utf-8")
-    for k in ("def lab_loop_tab", "🔁 實績閉環", '"loop": names_lab[7]', "def account_ctx", "def decide3491_block", "資料停滯"):
+    for k in ("def lab_loop_tab", "實績閉環", '"loop": names_lab[7]', "def account_ctx", "def decide3491_block", "資料停滯"):
         assert k in app
     assert 'url_path="loop"' not in app                                                 # 不新增頁面（維持 21 頁）
     doc = (ROOT / "docs/v3.49.1_protocol.md").read_text(encoding="utf-8")

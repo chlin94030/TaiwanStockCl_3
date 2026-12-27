@@ -153,7 +153,7 @@ def build(P: dict | None = None, info: pd.DataFrame | None = None, prev: dict | 
         if not any(x["date"] == p["date"] and x["h"] == h for x in log_hist):
             log_hist.append({"date": p["date"], "h": h, "model": p["model"], "top": p["top"], "names": p["names"],
                              "px": [float(RAW.at[day, t]) if t in RAW else np.nan for t in p["names"]]})
-    log_hist = log_hist[-600:]
+    log_hist = log_hist[-6000:]                                       # v3.49.9：約 6 年（以前 600 筆只有 5 個月，長線永遠累積不起來）
     tail = slice(max(0, len(C) - TAIL), len(C))
     try:                                                             # v3.44 美股綜合分（docs/v3.44_composite_protocol.md）
         from . import composite as UC
@@ -282,8 +282,8 @@ def track(B: dict, h: str, n: int = 12) -> pd.DataFrame:
         names = [t for t in x["names"] if t in C.columns]
         if not names:
             continue
-        w = M.rank_weights(len(names))
-        r = (C[names].iloc[-1] / C.loc[d, names] - 1).to_numpy()
+        w = M.rank_weights(len(x["names"]))                             # v3.49.9：查不到的那一席留現金，不把它的比重分給別人
+        r = np.array([float(C[t].iloc[-1] / C.at[d, t] - 1) if t in C.columns else np.nan for t in x["names"]])
         u = [t for t, ok in mask(B, _mask_key(int(x.get("top", 0) or 0))).items() if ok and t in C.columns]
         ru = (C[u].iloc[-1] / C.loc[d, u] - 1).mean() if u else np.nan
         rs = float(spy.iloc[-1] / spy.loc[d] - 1) if spy is not None else np.nan

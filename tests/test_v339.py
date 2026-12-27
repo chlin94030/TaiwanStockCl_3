@@ -64,7 +64,8 @@ def test_simulate_and_summary_shapes():
     assert sm.loc["A", "fill"] == 1.0 and sm.loc["C", "fill"] <= sm.loc["B", "fill"] <= 1.0
     assert sm.loc["D", "avg_0050"] == sim[sim["rule"] == "D"]["ret_0050"].mean()
     c = sim[sim["rule"] == "C"]
-    assert (c.loc[~c["filled"], "ret_cash"] == 0).all() and np.allclose(c.loc[~c["filled"], "ret_0050"], c.loc[~c["filled"], "bench"])
+    u = c[~c["filled"]]                                                 # v3.49.8：買不到只能等期滿再買 0050；整段 0050 只當情境上限
+    assert (u["ret_cash"] == 0).all() and np.allclose(u["ret_bound"], u["bench"]) and (u["ret_0050"] < u["bench"]).all()
 
 
 def test_gap_up_names_are_skipped_by_current_rule_and_counted():

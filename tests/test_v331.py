@@ -32,7 +32,7 @@ def fake_bundle(n_days=700, n=40, seed=3, beta=0.5):
     W = np.column_stack([lvl, 50 * np.cumprod(1 + rng.normal(0, 0.01, n_days))])
     cap = np.arange(n, 0, -1.0)[None, :].repeat(n_days, 0)
     return SimpleNamespace(days=days, tickers=np.array([f"{1000 + j}" for j in range(n)]),
-                           a={"R": R, "OC": oc, "WORLD": W, "CAP": cap}, meta={"world_keys": ["NVDA", "IXIC"]})
+                           a={"R": R, "OC": oc, "WORLD": W, "MCAP": cap}, meta={"world_keys": ["NVDA", "IXIC"]}, sig_pos=np.arange(n_days), sig_dates=days)
 
 
 def test_transmission_recovers_beta_and_timing():
@@ -164,9 +164,9 @@ def test_synthetic_world_leads_tw():
 
 def test_app_wiring_v331():
     for s in ("def xmarket_section", "def news_converter_section", "def home_dashboard", "def rank_card", "def pick_map_rows",
-              "def xm_trans_frozen", 'order.insert(1, "🔗 台美連動")', "?tab=link", "home_dashboard()", "XM.forward_check(",
+              "def xm_trans_frozen", 'order.insert(1, "台美連動")', "?tab=link", "home_dashboard()", "XM.forward_check(",
               "write_demo(stt, n, 11, world=True)", "rank_card(r, links, us) for r in top", "kq-top5", "ui.gauge(", "linkage_figure(rows",
-              "timing_figure(tp[\"share\"]", 'st.expander("📘 第一次使用'):
+              "timing_figure(tp[\"share\"]", 'st.expander("第一次使用'):
         assert s in APP, s
     assert "best_now_html(best_now(\"mid\"), compact=True)" not in APP                        # 總覽不再重複一行文字版
     css = ui.css(True)

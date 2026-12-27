@@ -17,15 +17,15 @@ APP = (ROOT / "app.py").read_text(encoding="utf-8")
 # ---------------------------------------------------------------------------------------------- 漲跌點
 def test_points_and_percent():
     h = ui.chg(-0.0261, px=40936.5, digits=0)
-    assert "▼1,097" in h and "(2.61%)" in h and ui.DOWN in h
+    assert "▼1,097" in h and "(2.61%)" in h and "var(--dn)" in h
     assert "▲15" in ui.chg(0.0101, px=1515) and "(1.01%)" in ui.chg(0.0101, px=1515)          # ≥500 元：整數
     assert "▲1.5" in ui.chg(0.01, px=151.5, prev=150.0)                                        # 有昨收就用 現價−昨收
     assert "▲0.43" in ui.chg(0.0123, px=35.25)                                                 # <50 元：兩位
-    assert ui.chg(0.01) == f"<span style='color:{ui.UP}'>▲1.00%</span>"                         # 沒給價格：維持舊格式
+    assert ui.chg(0.01) == f"<span style='color:var(--up)'>▲1.00%</span>"                         # 沒給價格：維持舊格式
     assert ui.pts_fmt(-12.345, digits=1, sign=True) == "−12.3" and ui.pts_of(0.1, None) is None
     t = ui.tile("費半", "7,000", 0.0123, px=7000, digits=1)
     assert "▲85.1 (1.23%)" in t
-    assert "(" not in ui.tile("x", "1", 0.01)                                                  # 沒給價格：只有幅度
+    assert "(" not in ui.tile("x", "1", 0.01).replace("var(--", "")                                                  # 沒給價格：只有幅度
 
 
 def test_app_points_wiring():
@@ -224,11 +224,11 @@ def test_charts_and_flat_layout():
 
 
 def test_app_wiring_v330():
-    for s in ('"📊 市場": [', '"💼 ETF・配置": [', '"🧪 研究與說明": [', "def hub_html()", "st.markdown(hub_html(), unsafe_allow_html=True)",
-              '"🏆 最佳組合", "📅 配息日曆", "🔎 成分股", "📋 ETF 排行"', "def etf_best_section", "def etf_calendar_section",
+    for s in ('"市場": [', '"ETF・配置": [', '"研究與說明": [', "def hub_html()", "st.markdown(hub_html(), unsafe_allow_html=True)",
+              '"最佳組合", "配息日曆", "成分股", "ETF 排行"', "def etf_best_section", "def etf_calendar_section",
               "def etf_holdings_section", "def etf_rank_section", "def etf_cash_rank_section", "DC.walk_forward(", "HD.lookthrough(",
               "def picks_mix_html", "def holdings_return_chart", "pie_html(", "./etf?tab=holdings&e=", "def _neg_cached",
-              "heat_tab = tabs[1]", "with heat_tab:", "hub.fill(list(chs), wait=1.0)", '("|", "", "市場")'):
+              "heat_tab = tabs[1]", "with heat_tab:", "hub.fill(list(chs), wait=1.0)", '("market", "大盤")'):
         assert s in APP, s
     # 產業鏈：全景圖先畫、熱力圖最後畫
     a = APP.index("def page_chain():")

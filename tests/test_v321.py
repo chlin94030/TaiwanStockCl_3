@@ -25,7 +25,7 @@ def _bundle(D=900, N=120, seed=0):
     beta = np.linspace(0, 1, N)
     R = 0.6 * mr[:, None] + 0.5 * idio[:, None] * beta[None, :] + rng.normal(0, 0.012, (D, N))
     R[[t + 1 for t in ev], :] -= 0.3 * idio[ev][:, None] * beta[None, :]              # 隔天回吐 60%
-    return SimpleNamespace(a={"R": R, "OC": R * 0.3, "WORLD": np.c_[nv, ix], "CAP": np.tile(np.arange(N, 0, -1), (5, 1)).astype(float),
+    return SimpleNamespace(a={"R": R, "OC": R * 0.3, "WORLD": np.c_[nv, ix], "MCAP": np.tile(np.arange(N, 0, -1), (len(range(0, D, 5)), 1)).astype(float),
                               "BENCH": 0.6 * mr}, meta={"world_keys": ["NVDA", "IXIC"], "groups": [f"電子-G{k % 4}" for k in range(N)]},
                            days=days, tickers=[str(1000 + k) for k in range(N)], sig_pos=np.arange(0, D, 5)), beta
 
@@ -117,7 +117,7 @@ def test_v321_docs_app():
     assert len(rv.V321_EVENTS) >= 6 and rv.V321_GROUP_SENS[0][1] >= rv.V321_GROUP_SENS[-1][1]
     assert any("不調" in x[-1] for x in rv.V321_CAND) and {"W8", "W9", "W10"} <= {x["key"] for x in W.ITEMS}
     app = (ROOT / "app.py").read_text(encoding="utf-8")
-    for fn in ("def news_shock_html", "📰 消息衝擊", "news_shock_html()"):
+    for fn in ("def news_shock_html", "消息衝擊", "news_shock_html()"):
         assert fn in app, fn
     cli = (ROOT / "cli.py").read_text(encoding="utf-8")
     assert 'res["shock"] = shock.summary(B)' in cli

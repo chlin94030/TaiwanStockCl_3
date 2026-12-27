@@ -1,0 +1,173 @@
+把 3.49.9 的新測試原封不動放回 3.49.8（標籤 v3.49.8）執行，每個檔案單獨跑。
+90 項失敗；test_v3499_design.py 缺 mag、note、openers、plates 模組，無法載入。
+另有 23 項在舊版也通過：逐席結算與「欄位沒有偷看未來」這類檢查，第一、二次檢視確認舊版本來就對，留著防止以後改壞。
+
+## test_v3499_nav.py　53 failed, 11 passed in 2.21s
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+E         comparison failed
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[0]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[1]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[2]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[3]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[5]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[7]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[8]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[9]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[10]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[11]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[12]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[13]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[15]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[16]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[17]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[18]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[19]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[21]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[24]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[25]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[26]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[27]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[28]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[29]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[30]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[31]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[32]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[33]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[34]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[35]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[36]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[37]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[38]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[39]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[40]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[43]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[44]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[45]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[46]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[47]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[48]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[49]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[52]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[53]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[54]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[55]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[57]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[58]
+FAILED nav.py::test_one_list_net_value_equals_the_per_list_return[59]
+FAILED nav.py::test_costs_are_charged_only_for_seats_that_traded
+FAILED nav.py::test_a_locked_seat_keeps_only_its_share_after_the_exit_day
+FAILED nav.py::test_summary_reports_a_conservative_total_that_includes_excluded_lists
+FAILED nav.py::test_green_light_needs_a_win_after_costs - As...
+
+## test_v3499_pit.py　4 failed, 10 passed in 22.84s
+E       ImportError: cannot import name 'report_due' from 'kosto.extra' (/tmp/w98/kosto/extra.py)
+pit.py:113: ImportError
+FAILED pit.py::test_revenue_deadlines_follow_the_announcements
+FAILED pit.py::test_exact_mode_delays_only_the_extended_months_and_insurers
+FAILED pit.py::test_reports_wait_until_the_day_after_the_real_deadline
+FAILED pit.py::test_every_corrected_factor_really_reaches_the_corrected_baseline
+
+## test_v3499_stats.py　15 failed in 1.23s
+FAILED stats.py::test_ninety_percent_interval_covers_about_ninety_percent[20-24]
+FAILED stats.py::test_ninety_percent_interval_covers_about_ninety_percent[20-96]
+FAILED stats.py::test_ninety_percent_interval_covers_about_ninety_percent[20-300]
+FAILED stats.py::test_ninety_percent_interval_covers_about_ninety_percent[60-48]
+FAILED stats.py::test_ninety_percent_interval_covers_about_ninety_percent[60-150]
+FAILED stats.py::test_ninety_percent_interval_covers_about_ninety_percent[5-48]
+FAILED stats.py::test_ninety_percent_interval_covers_about_ninety_percent[5-300]
+FAILED stats.py::test_widening_factor_is_the_exact_missing_variance
+FAILED stats.py::test_a_stop_stays_stopped_until_a_new_version
+FAILED stats.py::test_pilot_cap_only_moves_at_checkpoints - ...
+FAILED stats.py::test_vectorised_rules_match_the_real_functions_and_the_saved_table
+FAILED stats.py::test_multiple_testing_uses_at_least_the_luck_dispersion
+FAILED stats.py::test_top_decile_table_matches_a_loop - Attr...
+FAILED stats.py::test_gate_bias_reports_the_size_of_blocked_stocks
+FAILED stats.py::test_entry_comparison_interval_accounts_for_overlapping_holding_periods
+
+## test_v3499_failures.py　12 failed, 2 passed in 0.84s
+E       ImportError: cannot import name 'vault' from 'kosto' (/tmp/w98/kosto/__init__.py)
+failures.py:69: ImportError
+E       ImportError: cannot import name 'vault' from 'kosto' (/tmp/w98/kosto/__init__.py)
+failures.py:79: ImportError
+E       ImportError: cannot import name 'vault' from 'kosto' (/tmp/w98/kosto/__init__.py)
+failures.py:91: ImportError
+E       ImportError: cannot import name 'vault' from 'kosto' (/tmp/w98/kosto/__init__.py)
+failures.py:99: ImportError
+E       ImportError: cannot import name 'vault' from 'kosto' (/tmp/w98/kosto/__init__.py)
+failures.py:135: ImportError
+FAILED failures.py::test_us_panel_gives_up_quickly_when_the_source_is_down
+FAILED failures.py::test_us_panel_has_a_total_time_budget - ...
+FAILED failures.py::test_first_run_is_only_when_both_files_really_do_not_exist
+FAILED failures.py::test_backup_brings_back_a_lost_or_truncated_log
+FAILED failures.py::test_a_tampered_backup_is_refused - Impo...
+FAILED failures.py::test_today_can_never_be_shorter_than_yesterday
+FAILED failures.py::test_logs_are_kept_long_enough_for_their_own_rules
+FAILED failures.py::test_research_stops_instead_of_overwriting_when_yesterday_is_unreadable
+FAILED failures.py::test_carry_tells_missing_from_unreadable
+FAILED failures.py::test_workflow_download_step_never_mistakes_a_failure_for_a_first_run[other.tar.gz-1-0-False]
+FAILED failures.py::test_workflow_download_step_never_mistakes_a_failure_for_a_first_run[FAIL-1-1-False]
+FAILED failures.py::test_workflow_download_step_never_mistakes_a_failure_for_a_first_run[data-price.tar.gz-0-1-False]
+
+## test_v3499_us.py　6 failed in 0.43s
+with self.open(mode='r', encoding=encoding, errors=errors) as f:
+buffering = -1, encoding = 'utf-8', errors = None, newline = None
+             errors=None, newline=None):
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+E       ImportError: cannot import name 'forward' from 'kosto.us' (/tmp/w98/kosto/us/__init__.py)
+us.py:71: ImportError
+E       ImportError: cannot import name 'forward' from 'kosto.us' (/tmp/w98/kosto/us/__init__.py)
+us.py:83: ImportError
+E       ImportError: cannot import name 'vault' from 'kosto' (/tmp/w98/kosto/__init__.py)
+us.py:94: ImportError
+FAILED us.py::test_withholding_tax_only_hits_dividends_not_splits
+FAILED us.py::test_top_decile_and_ic_match_a_direct_loop - F...
+FAILED us.py::test_saved_round5_results_are_consistent_with_their_own_rules
+FAILED us.py::test_us_forward_settlement_keeps_missing_seats_in_cash
+FAILED us.py::test_us_summary_counts_only_non_overlapping_lists
+FAILED us.py::test_us_build_never_restarts_the_log_when_yesterday_is_unreadable
+
+## test_v3499_design.py
+ERROR ImportError: cannot import name 'mag' from 'kosto'

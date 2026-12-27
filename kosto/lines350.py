@@ -28,10 +28,14 @@ KX_MIX = 0.5                                                                  # 
 KEYS = ("Q-EQ", "Q16", "OPT-EHO", "KX")
 
 # ---------------------------------------------------------------- 治理協議（RC16 問題 2、4；另一份審查第 4.3 節 1、3）
+# v3.51.0（第二份審查 NEW-P1-02、RC17 5.3 之四）：上限改以「經濟上是同一件事」的群組計算（kosto/families.SAME），換一個算法或視窗的代號繞不過去；
+# 例外不再只認代號，要綁定每個期間的權重指紋與理由，內容改了例外就失效。例外的線只能觀察，不能升級。
 NOT_REPRODUCED = ("t_rs120", "t_mom120x20", "t_high252", "t_lowidio",          # 搬到標普 500（2004–2026、含下市）沒有一項支持的台股因子：第五輪 0／12
                   "n_smooth", "n_overnight", "n_intraday", "n_illiq", "n_turncv")          # 第六輪 0／15
 CROSS_CAP = 0.15                                                              # 之後新登錄的候選版本：上面這幾個因子的權重合計上限；B0 與已登錄的線不回頭改
-EXEMPT = {"Q-EQ", "Q16"}                                                      # 和規則同一天登錄、照審查者寫死的規格（中長線 16.3～17.4%），改了就不是「只差一件事」
+EXEMPT = {"Q-EQ": "照審查者寫死的十三個因子等權，只回答「換成員有沒有用」；改權重就不是原來的問題", "Q16": "和 Q-EQ 只差族內加權，改了就無法比較", "OPT-EHO": "登錄時用舊的上限算法（沒把低特異波動的另一個版本算進去）得到 12～14%，改用群組是 22～24%；已登錄的規格不回頭改，改列例外",
+          "KX": "一半是 B0；新指定的部分用群組算是 11～12%，沒有超過，但連同 B0 的部分整體 35～42%"}
+EXEMPT_FP = {"Q-EQ": "690d9f0e5775c0da25a1c9e7b534dade1f70cebf412e2f5a8b88e97acf47f300", "Q16": "19c42c3528495fd61d9487f4bd5e94b793aa1e866e84dc52d9a52139419321ea", "OPT-EHO": "295b5d25e3d635bd9b8a3c28e08e8eba0d4d22df0cca38aa691cce88c3ca7ed9", "KX": "0f5e4ae90fc6c195727f900b8e183f7593d1ae1df8610bb61d9ee3fd031f1958"}
 REBIRTH = {"months": 6, "lists": {"short": 52, "mid": 12, "long": 12},
            "text": "停用的線不能用原代號復活。要重來：用新代號登錄（計入多重試驗數）、寫明和舊線的差別、至少凍結 6 個月，再從零累積不重疊前瞻名單（中長線 12 份、短線 52 份）重新審議。"}
 
@@ -45,14 +49,42 @@ def weights(key: str, h: str) -> dict:
     return {f: v / s for f, v in t.items()}
 
 
+def same_things() -> frozenset:
+    """跨市場檢查沒有重現的因子，加上和它們經濟上是同一件事的其他算法。"""
+    from .families import GROUP, SAME
+    return frozenset(NOT_REPRODUCED) | {x for f in NOT_REPRODUCED if f in GROUP for x in SAME[GROUP[f]]}
+
+
 def cross_share(w: dict) -> float:
-    return sum(abs(v) for f, v in w.items() if f in NOT_REPRODUCED) / max(sum(abs(v) for v in w.values()), 1e-12)
+    g = same_things()
+    return sum(abs(v) for f, v in w.items() if f in g) / max(sum(abs(v) for v in w.values()), 1e-12)
+
+
+def fingerprint(key: str, ws: dict | None = None) -> str:
+    """三個期間權重的指紋；例外只認這個內容。ws 不給＝用登錄的寫死權重（KX 看 OPT-EHO 那一半與混合比例）。"""
+    import hashlib
+    import json
+    src = "OPT-EHO" if key == "KX" else key
+    ws = ws if ws is not None else {h: weights(src, h) for h in ("short", "mid", "long")}
+    k = {"mix": KX_MIX if key == "KX" else 1, "w": {h: {f: round(float(v), 9) for f, v in sorted(w.items())} for h, w in ws.items()}}
+    return hashlib.sha256(json.dumps(k, sort_keys=True).encode()).hexdigest()
+
+
+def exempt(key: str, w: dict | None = None) -> bool:
+    """已登錄的例外：代號對、三個期間的內容指紋也對；另外給了這一期的權重時，必須就是登錄的那一組。"""
+    if key not in EXEMPT or fingerprint(key) != EXEMPT_FP[key]:
+        return False
+    if w is None or key == "KX":
+        return True
+    same = lambda a, b: a.keys() == b.keys() and all(abs(a[f] - b[f]) < 1e-9 for f in a)                  # noqa: E731
+    s = sum(abs(v) for v in w.values()) or 1.0
+    return any(same({f: v / s for f, v in w.items()}, weights(key, h)) for h in ("short", "mid", "long"))
 
 
 def check_cap(key: str, w: dict) -> str | None:
-    """新候選的先驗上限；超過就回傳原因（登錄時要擋）。"""
+    """新候選的先驗上限；超過就回傳原因。登錄、載入、封存前都呼叫（kosto/gatekeeper.py）。"""
     x = cross_share(w)
-    return None if x <= CROSS_CAP + 1e-9 or key in EXEMPT else f"{key}：跨市場沒有重現的因子合計 {x:.1%}，超過 {CROSS_CAP:.0%}"
+    return None if x <= CROSS_CAP + 1e-9 or exempt(key, w) else f"{key}：跨市場沒有重現的因子（含同一件事的其他算法）合計 {x:.1%}，超過 {CROSS_CAP:.0%}"
 
 
 def rebirth_ok(stopped_at: str, registered_at: str, old_id: str, new_id: str, n_lists: int, h: str) -> tuple[bool, str]:

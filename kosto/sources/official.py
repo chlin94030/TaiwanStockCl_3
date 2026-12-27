@@ -344,6 +344,18 @@ def parse_twse_margin_ms(payload: dict) -> dict:
     return out
 
 
+def _corp_cols(fields, r) -> dict:
+    """v3.49.6 公司行動類別（只加欄位、不改原欄位）：xkind＝息／權／權息；cash＝每股現金股利；stock＝每股配股率。
+    兩者不能分開時留空，重播引擎會列「未解」，不從參考價倒推。"""
+    ik, iv = find_col(fields, "權/息", exclude=("日期", "參考", "前", "值")), find_col(fields, "權值+息值")
+    ica, ist = find_col(fields, "現金股利"), find_col(fields, "每仟股無償配股")
+    kind = str(r[ik]).strip() if ik is not None else ""
+    kind = {"除息": "息", "除權": "權", "除權息": "權息"}.get(kind, kind)
+    cash = num(r[ica]) if ica is not None else (num(r[iv]) if iv is not None and kind == "息" else float("nan"))
+    stock = num(r[ist]) / 1000 if ist is not None else (0.0 if kind == "息" else float("nan"))
+    return {"xkind": kind, "cash": cash, "stock": stock}
+
+
 def parse_twse_exright(payload: dict, keep=KEEP_RE) -> pd.DataFrame:
     if _twse_empty(payload):
         return pd.DataFrame()
@@ -357,7 +369,7 @@ def parse_twse_exright(payload: dict, keep=KEEP_RE) -> pd.DataFrame:
             code = clean(r[ic])
             if keep.match(code):
                 rows.append({"date": roc_to_date(r[idt]), "ticker": code, "board": "TWSE",
-                             "before": num(r[ib]), "ref": num(r[ir])})
+                             "before": num(r[ib]), "ref": num(r[ir]), **_corp_cols(fields, r)})
     f = pd.DataFrame(rows)
     return f.dropna(subset=["date"]) if not f.empty else f
 
@@ -487,7 +499,7 @@ def parse_tpex_exright(payload: dict, keep=KEEP_RE) -> pd.DataFrame:
             code = clean(r[ic])
             if keep.match(code):
                 rows.append({"date": roc_to_date(r[idt]), "ticker": code, "board": "TPEX",
-                             "before": num(r[ib]), "ref": num(r[ir])})
+                             "before": num(r[ib]), "ref": num(r[ir]), **_corp_cols(fields, r)})
     f = pd.DataFrame(rows)
     return f.dropna(subset=["date"]) if not f.empty else f
 
@@ -633,9 +645,30 @@ def parse_tdcc_holders(text: str) -> pd.DataFrame:
 
 def revenue_available_date(ym: int) -> pd.Timestamp:
     """Monthly revenue must be filed by the 10th of the following month (point-in-time rule)."""
+    if int(ym) in EXTENDED_FUTURE:                                     # v3.49.9：主管機關已公告的展延；只收還沒發生的月份，正式模型的歷史不變
+        return pd.Timestamp(EXTENDED_FUTURE[int(ym)])
     y, m = divmod(int(ym), 100)
     y, m = (y + 1, 1) if m == 12 else (y, m + 1)
     return pd.Timestamp(y, m, 10)
+
+
+# 金管會 2026-11-27 公告：2027 年 1 月營運情形申報期限延到 2 月 15 日（春節 2/4～2/10 連假）；保險業與有保險子公司者可到 2 月 19 日
+# https://money.udn.com/money/story/5613/9918864
+EXTENDED_FUTURE = {202701: "2027-02-15"}
+# 歷史上的展延（正式模型 B0 的歷史沒有用到這張表，修正基準 B1c 才用）
+#   2019：https://finance.ettoday.net/news/1346406　2020：https://www.cna.com.tw/news/afe/202002030173.aspx　2024：https://wantrich.chinatimes.com/news/20240207900007-420101
+EXTENDED_PAST = {201901: "2019-02-15", 202001: "2020-02-15", 202401: "2024-02-15"}
+INSURER_FROM = 202601                                                    # 2026 年 2 月申報 1 月營收起，保險業與有保險子公司的公司可到次月 15 日：https://uanalyze.com.tw/articles/9242343173
+INSURERS = ("2816", "2832", "2850", "2851", "2852", "2867", "2880", "2881", "2882", "2883", "2885", "2886", "2887", "2888", "2891", "2892", "5880", "2207", "2905")
+
+
+def revenue_due(ym: int, insurer: bool = False) -> pd.Timestamp:
+    """法定最後期限（含歷次展延與保險業規則）。公司可以更早公布；這裡取最晚的一天，避免歷史回測提早用到。"""
+    ym = int(ym)
+    if ym == 202701 and insurer:
+        return pd.Timestamp("2027-02-19")
+    d = pd.Timestamp({**EXTENDED_PAST, **EXTENDED_FUTURE}[ym]) if ym in EXTENDED_PAST or ym in EXTENDED_FUTURE else revenue_available_date(ym)
+    return max(d, d.replace(day=15)) if insurer and ym >= INSURER_FROM else d
 
 
 # --------------------------------------------------------------------------- fetchers

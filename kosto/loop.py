@@ -84,12 +84,10 @@ def expected_date(now=None) -> str:
 
 
 def kind_of(asof: str, now) -> str:
-    """sealed_2300：所屬交易日 23:00 之後的執行；之前是收盤預覽（close_preview）。"""
-    now = pd.Timestamp(now)
-    if now.tzinfo is None:
-        now = now.tz_localize(TZ)
-    cut = pd.Timestamp(f"{asof} {SEAL_HOUR:02d}:00", tz=TZ)
-    return "sealed_2300" if now >= cut else "close_preview"
+    """sealed_2300：所屬交易日 23:00 之後、下一個交易日 08:30 以前的執行；之前是收盤預覽（close_preview）；
+    過了 08:30 已經可以成交，叫 after_cutoff，只供回顧（v3.51.0，RC17 P0-A）。"""
+    from .sealtime import qualify
+    return {"sealed": "sealed_2300", "preview": "close_preview", "late": "after_cutoff"}[qualify(asof, True, now)["state"]]
 
 
 # ================================================================== 封存
@@ -161,9 +159,10 @@ def make_seal(res: dict, meta: dict, cfg: dict, version: str, now=None, commit: 
 def append(chain: list | None, seal: dict, now=None) -> tuple[list, str]:
     """把封存接上雜湊鏈（只新增、不覆寫）。回傳（新鏈, 身分）。
     身分：official＝當天第一筆 23:00 後且資料已定版；audit＝當天已有正式封存後的重跑（只記錄，不取代）；
-    official_partial＝隔天 06:00 後仍不完整，以不完整身分封存；failed＝23:00 後但資料未定版（等下一次）；preview＝23:00 前（不進鏈）。"""
+    official_partial＝隔天 06:00 後仍不完整，以不完整身分封存；failed＝23:00 後但資料未定版（等下一次）；preview＝23:00 前（不進鏈）；
+    late＝過了下一次可以成交的截止才算出來：留一筆紀錄，不當成正式封存，也不補那一天的缺口（v3.51.0）。"""
     chain = list(chain or [])
-    if seal["kind"] != "sealed_2300":
+    if seal["kind"] == "close_preview":
         return chain, "preview"
     now = pd.Timestamp(now) if now is not None else pd.Timestamp(seal["ts"]["sealed"])
     if now.tzinfo is None:
@@ -172,6 +171,10 @@ def append(chain: list | None, seal: dict, now=None) -> tuple[list, str]:
     has_official = any(r["data_asof"] == asof and r["role"] in ("official", "official_partial") for r in chain)
     if has_official:
         role = "audit"
+    elif seal["kind"] == "after_cutoff":
+        if any(r["data_asof"] == asof and r["role"] == "late" for r in chain):
+            return chain, "late"                                              # 同一天只留一筆
+        role = "late"
     elif seal["contract"]["ok"]:
         role = "official"
     elif now >= pd.Timestamp(asof, tz=TZ) + pd.Timedelta(days=1, hours=LAST_RUN_HOUR):
@@ -488,12 +491,15 @@ def load_registry(path: Path | None = None) -> list:
 
 
 def registry_check(rows: list, seen: list | None) -> dict:
-    """只能追加：上一次看到的每一筆（雜湊）都必須原樣出現在同一個位置。"""
+    """只能追加：上一次看到的每一筆（雜湊）都必須原樣出現在同一個位置。
+    v3.51.0（RC17 5.3）：每一條線還要過資格檢查（kosto/gatekeeper.py）；超過上限、例外規格被改、同代號改規格 → blocked，整張表不算過。"""
+    from .gatekeeper import review
     hs = [_h(r) for r in rows]
     prev = list(seen or [])
     changed = [k for k, x in enumerate(prev) if k >= len(hs) or hs[k] != x]
     n_lines = sum(1 for r in rows if r.get("counts_toward_N", True) and r.get("kind") != "note")
-    return {"ok": not changed, "changed": changed[:20], "n": len(rows), "N": n_lines, "seen": hs if not changed else prev,
+    blocked = [x for x in review(rows) if x["state"] == "blocked"]
+    return {"ok": not changed and not blocked, "changed": changed[:20], "blocked": blocked, "n": len(rows), "N": n_lines, "seen": hs if not changed else prev,
             "new": max(0, len(hs) - len(prev))}
 
 
@@ -601,11 +607,11 @@ def daily(B, res: dict, prev: dict, cfg: dict, version: str, now=None, log=None)
     hb = heartbeat(chain, res, board, now)
     reg = registry_check(load_registry(), prev.get("registry_seen"))
     if not reg["ok"]:
-        hb["items"].append({"name": "研究登錄表", "level": "red", "text": f"第 {reg['changed']} 筆被改寫（只能追加）"})
+        hb["items"].append({"name": "研究登錄表", "level": "red", "text": (f"第 {reg['changed']} 筆被改寫（只能追加）" if reg["changed"] else "") + "；".join(x["why"] for x in reg["blocked"][:3])})
         hb["light"] = "red"
     sign = load_signoff()
     props = proposals(res, hb, sign)
     say(f"實績閉環：封存身分 {role}；燈號 {hb['light']}；研究登錄表 {reg['n']} 筆（計入 N 的 {reg['N']} 條）")
     return {"spec": SPEC, "role": role, "seal": {k: seal[k] for k in ("data_asof", "kind", "ts", "contract", "regime", "lines_sha256")},
-            "heartbeat": hb, "board": board, "proposals": props, "registry": {k: reg[k] for k in ("ok", "changed", "n", "N", "new")},
+            "heartbeat": hb, "board": board, "proposals": props, "registry": {k: reg[k] for k in ("ok", "changed", "blocked", "n", "N", "new")},
             "signoff": sign, "levels": LEVELS, "d_steps": D_STEPS, "_chain": chain, "_registry_seen": reg["seen"]}

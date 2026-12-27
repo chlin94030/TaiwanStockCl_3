@@ -466,7 +466,7 @@ def settle_log(B, log: list, rules: "Rules | None" = None) -> dict:
     el = CP.eligible(B)
     out = {}
     for h in CP.HZ:
-        recs = sorted([x for x in log if x.get("h") == h and x.get("policy") == rr.policy], key=lambda x: x["date"])
+        recs = sorted([x for x in log if x.get("h") == h and x.get("policy") == rr.policy and x.get("seal") != "late"], key=lambda x: x["date"])          # v3.51.0 已經可以成交了才寫下的不算前瞻
         rows, raws, last = [], [], -10**9
         for x in recs:
             i = pos.get(x["date"])

@@ -228,7 +228,7 @@ def stamp(text: str, color: str = RED, sub: str = "今日態度", size: int = 13
             f"<circle cx='70' cy='70' r='54' fill='none' stroke='{color}' stroke-width='1.6' stroke-dasharray='3 2'/>"
             f"<text x='70' y='30' text-anchor='middle' font-size='12' font-weight='700' fill='{color}' letter-spacing='3' "
             f"font-family='Noto Sans TC,sans-serif'>{esc(sub)}</text>{tx}"
-            f"<text x='70' y='118' text-anchor='middle' font-size='9' font-weight='700' fill='{color}' letter-spacing='4' font-family='Inter,sans-serif'>KOSTO</text>"
+            f"<text x='70' y='118' text-anchor='middle' font-size='11.5' font-weight='700' fill='{color}' letter-spacing='3' font-family='Inter,sans-serif'>KOSTO</text>"
             "</g></svg>")
 
 

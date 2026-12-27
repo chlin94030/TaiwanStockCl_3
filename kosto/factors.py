@@ -55,6 +55,10 @@ class Ctx:
             self._c[key] = v
         return self._c[key]
 
+    def slim(self, keep=()) -> None:
+        """v3.51.0 因子都算完以後，放掉後面用不到的共用中間值（全市場約 0.9 GB）。之後真的又用到會照原來的公式重算，數值相同。"""
+        self._c = {k: v for k, v in self._c.items() if k in keep}
+
     @property
     def adj(self):
         return self.get("adj", lambda: self.P["adj"].astype(float).ffill())

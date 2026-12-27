@@ -33,6 +33,12 @@ for _k, (_sym, _zh) in RATES.items():
     NAME_ZH.setdefault(_k, _zh)
     US.add(_k)
 RATE_KEYS = list(RATES)
+# v3.49.7（RC14）：SOX／SOXX、那斯達克／QQQ 分開估計，需要 ETF 自己的歷史收盤
+ETF_KEYS = ["SOXX", "QQQ"]
+for _k, _zh in (("SOXX", "費半 ETF（SOXX）"), ("QQQ", "那斯達克 100 ETF（QQQ）")):
+    SYMBOLS.setdefault(_k, _k)
+    NAME_ZH.setdefault(_k, _zh)
+    US.add(_k)
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36"}
 
 
@@ -54,6 +60,10 @@ def parse_chart(payload: dict, key: str) -> pd.DataFrame:
 
 
 def fetch(keys=None, start="2016-11-01", end=None, session=None, pause=1.0, log=print) -> pd.DataFrame:
+    from ..netsafe import source_ok
+    if not source_ok("yahoo"):                                # v3.49.6 來源未啟用：不連線，回空表
+        log("  world 略過：Yahoo 來源未啟用")
+        return pd.DataFrame(columns=["date", "ticker", "close"])
     s = session or requests.Session()
     s.headers.update(UA)
     p1 = int(pd.Timestamp(start).timestamp())
@@ -85,6 +95,8 @@ def fetch(keys=None, start="2016-11-01", end=None, session=None, pause=1.0, log=
 
 
 def _quote_one(k: str, timeout: float) -> dict | None:
+    from ..netsafe import guard
+    guard("yahoo")
     r = requests.get(YAHOO + requests.utils.quote(SYMBOLS[k], safe=""), params={"range": "1mo", "interval": "1d"},
                      headers=UA, timeout=timeout)
     r.raise_for_status()
@@ -122,6 +134,8 @@ def quote(keys=None, timeout: float = 6, workers: int = 6) -> pd.DataFrame:
 
 
 def _bars(sym: str, rng: str, interval: str, session=None) -> pd.DataFrame:
+    from ..netsafe import guard
+    guard("yahoo")
     s = session or requests.Session()
     s.headers.update(UA)
     r = s.get(YAHOO + requests.utils.quote(sym, safe=""), params={"range": rng, "interval": interval}, timeout=30)

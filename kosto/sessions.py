@@ -48,6 +48,18 @@ def is_open(day, m="TW") -> bool:
     return trading(m, pd.Timestamp(day).date(), strict=False)
 
 
+def calendar_state(m="TW", now=None, warn_days: int = 120) -> dict:
+    """v3.51.0（第二份審查 NEW-P2-06）行事曆還能用多久。超過最後一年，is_open() 會退回「週一到週五」，國定假日會被當成交易日 → 到期前就要提醒。
+    level：ok｜soon（剩不到 warn_days 天）｜out（今年的行事曆已經沒有）。"""
+    d = local(m, now).date()
+    last = max(CLOSED[m])
+    left = (pd.Timestamp(f"{last}-12-31").date() - d).days
+    lv = "out" if d.year > last else "soon" if left < warn_days else "ok"
+    zh = {"TW": "台股", "US": "美股"}[m]
+    return {"market": m, "last": last, "left": left, "level": lv,
+            "text": f"{zh}行事曆到 {last} 年底" + ("" if lv == "ok" else f"，剩 {left} 天；{last + 1} 年的休市日公布後要更新" if lv == "soon" else f"，{d.year} 年的休市日還沒有，國定假日可能被當成交易日")}
+
+
 def last_open(day, m="TW") -> pd.Timestamp:
     """day 當天有開盤就是當天，否則往前找最近一個開盤日。"""
     d = pd.Timestamp(day)

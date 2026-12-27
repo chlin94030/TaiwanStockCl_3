@@ -5,7 +5,7 @@
  1. 每日研究與資料檢查（audit.data_checks）
  2. 前瞻紀錄：各期間摘要＋每一份名單明細（forward.entry_returns）
  3. 模型 vs 0050 各期間報酬與回撤、組合候選（checkup）、滾動半年超額
- 4. 因子健康：每個期間的權重與 IC（全期／開發期／盲測期／近一年），標出「權重方向和近一年 IC 相反」
+ 4. 因子健康：每個期間的權重與 IC（全期／開發期／歷史留出期／近一年），標出「權重方向和近一年 IC 相反」
  5. 影子模型（觀察名單）前瞻追蹤（watch.evaluate）
  6. 每個期間的回測摘要與驗收閘門
  7. 隨機進場稽核摘要（audit.summary）、跌深反彈規則檢驗（qrebound）
@@ -24,13 +24,13 @@ import pandas as pd
 
 HZ = {"short": "短線", "mid": "中線", "long": "長線"}
 LEVEL = {"high": "優先處理", "mid": "留意", "info": "參考"}
-CSS = """body{font-family:-apple-system,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;max-width:1040px;margin:0 auto;padding:18px;color:#1f2937;line-height:1.6}
-h1{font-size:1.5rem;margin:.2rem 0}h2{font-size:1.15rem;border-bottom:2px solid #2563eb;padding-bottom:4px;margin-top:2rem}h3{font-size:1rem;margin-top:1.2rem}
-.mut{color:#6b7280;font-size:.88rem}table{border-collapse:collapse;width:100%;font-size:.8rem;margin:.5rem 0;display:block;overflow-x:auto}
-th,td{border:1px solid #e5e7eb;padding:4px 6px;text-align:right;white-space:nowrap}th{background:#f3f4f6}td.l,th.l{text-align:left;white-space:normal}
-.card{border:1px solid #e5e7eb;border-left:5px solid var(--c,#2563eb);border-radius:8px;padding:10px 14px;margin:.6rem 0;background:#fafafa}
-.pos{color:#b91c1c}.neg{color:#15803d}.tag{display:inline-block;padding:0 8px;border-radius:10px;font-size:.75rem;color:#fff}
-.banner{background:#fef3c7;color:#92400e;border:1px solid #f59e0b;border-radius:8px;padding:10px;margin:10px 0;font-weight:600}
+CSS = """body{font-family:-apple-system,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;max-width:1040px;margin:0 auto;padding:18px;color:#24262c;line-height:1.6}
+h1{font-size:1.5rem;margin:.2rem 0}h2{font-size:1.15rem;border-bottom:2px solid #2743d3;padding-bottom:4px;margin-top:2rem}h3{font-size:1rem;margin-top:1.2rem}
+.mut{color:#5f636c;font-size:.88rem}table{border-collapse:collapse;width:100%;font-size:.8rem;margin:.5rem 0;display:block;overflow-x:auto}
+th,td{border:1px solid #d4d6da;padding:4px 6px;text-align:right;white-space:nowrap}th{background:#f1f2f4}td.l,th.l{text-align:left;white-space:normal}
+.card{border:1px solid #d4d6da;border:0;border-top:2px solid var(--c,#16171b);padding:10px 14px;margin:.6rem 0;background:#f4f5f6}
+.pos{color:#d3262f}.neg{color:#12804a}.tag{display:inline-block;padding:0 8px;border-radius:10px;font-size:.75rem;color:#fff}
+.banner{background:#fff3b8;color:#5a4700;border:1px solid #e0a100;padding:10px;margin:10px 0;font-weight:600}
 @media print{h2{page-break-before:auto}table{display:table}}"""
 
 
@@ -93,20 +93,34 @@ def _jsonable(o):
 
 
 # ------------------------------------------------------------------------------------------ 因子健康
+def by_factor(ft: pd.DataFrame, arr, factors=None) -> np.ndarray:
+    """把「依資料包因子順序」的陣列，對到 ft 每一列的因子。
+    factor_table() 回傳時已經依族與權重排過序，直接把陣列貼上去會整欄錯列——3.36.1 到 3.49.9 的「近一年 IC」「一季前」就是這樣錯的（v3.50.0 更正；見 docs/v3500/real/README.md）。
+    factors＝資料包的因子清單，照名字對；沒給就用 ft 保留的原始列號，對不起來就報錯，不猜。"""
+    a = np.asarray(arr, float)
+    if factors is not None:
+        pos = {f: i for i, f in enumerate(factors)}
+        return a[[pos[f] for f in ft["factor"]]]
+    k = ft.index.to_numpy()
+    if len(a) != len(ft) or not np.array_equal(np.sort(k), np.arange(len(ft))):
+        raise ValueError("近一年 IC 的長度或列號和因子表對不起來；請傳入 factors")
+    return a[k]
+
+
 def factor_health(ft: pd.DataFrame, ic_1y: np.ndarray | None = None, t_1y: np.ndarray | None = None,
-                  ic_prev: np.ndarray | None = None) -> pd.DataFrame:
+                  ic_prev: np.ndarray | None = None, factors=None) -> pd.DataFrame:
     """factor_table（research.factor_table）＋近一年 IC → 加上旗標：
     reverse＝有權重、而且近一年 IC 和權重方向相反；reverse2＝一季前算的近一年 IC 也反向（連續兩季，v3.36.1）；
-    fading＝有權重、全期 IC 同向但盲測期 IC 已經反向；unused_strong＝沒有權重、但近一年 |t| ≥ 2（可能值得研究）。"""
+    fading＝有權重、全期 IC 同向但歷史留出期 IC 已經反向；unused_strong＝沒有權重、但近一年 |t| ≥ 2（可能值得研究）。"""
     if ft is None or not len(ft):
         return pd.DataFrame()
     df = ft.copy()
     if ic_1y is not None:
-        df["ic_1y"] = ic_1y
-        df["t_1y"] = t_1y if t_1y is not None else np.nan
+        df["ic_1y"] = by_factor(df, ic_1y, factors)
+        df["t_1y"] = by_factor(df, t_1y, factors) if t_1y is not None else np.nan
     else:
         df["ic_1y"], df["t_1y"] = np.nan, np.nan
-    df["ic_prev"] = ic_prev if ic_prev is not None else np.nan
+    df["ic_prev"] = by_factor(df, ic_prev, factors) if ic_prev is not None else np.nan
     w = df["weight"].astype(float)
     sign = np.sign(w)
     rev = lambda c: (w != 0) & np.isfinite(df[c]) & (np.sign(df[c]) == -sign) & (df[c].abs() >= 0.005)   # noqa: E731
@@ -117,9 +131,10 @@ def factor_health(ft: pd.DataFrame, ic_1y: np.ndarray | None = None, t_1y: np.nd
     return df.sort_values("weight", key=lambda s: -s.abs())
 
 
-def recent_ic(ic: np.ndarray, n_rows: int = 50, lag: int = 0) -> tuple[np.ndarray, np.ndarray]:
+def recent_ic(ic: np.ndarray, n_rows: int = 50, lag: int = 0, overlap: float = 4) -> tuple[np.ndarray, np.ndarray]:
     """最近 n_rows 個換股日（約一年）的 IC 平均與 t 值（忽略尚未到期的 NaN）。
-    lag＝往前退幾個換股日再算（13 ≈ 一季前），用來判斷「連續兩季都反向」。"""
+    lag＝往前退幾個換股日再算（13 ≈ 一季前），用來判斷「連續兩季都反向」。
+    overlap＝持有天數 ÷ 換股間隔（短 1、中 4、長 12）：重疊的名單不是獨立樣本，t 值照這個倍數打折。v3.50.0 以前三個期間都用 4，長線的 t 高估 1.7 倍、短線低估一半。"""
     if ic is None or not len(ic):
         return None, None
     X = np.asarray(ic, float)
@@ -136,7 +151,7 @@ def recent_ic(ic: np.ndarray, n_rows: int = 50, lag: int = 0) -> tuple[np.ndarra
             m = np.nanmean(X[rows], 0)
             sd = np.nanstd(X[rows], 0, ddof=1)
             n = np.isfinite(X[rows]).sum(0)
-            t = m / np.where(sd > 0, sd, np.nan) * np.sqrt(np.maximum(n, 1) / 4)        # 換股日重疊（20 日持有、5 日一次）→ 有效樣本約 1/4
+            t = m / np.where(sd > 0, sd, np.nan) * np.sqrt(np.maximum(n, 1) / max(float(overlap), 1.0))        # 換股日重疊 → 有效樣本只有 1/overlap
     return m, t
 
 
@@ -259,10 +274,11 @@ def diagnostics(inp: dict) -> list[dict]:
     fs = inp.get("fwd_summary")
     if fs is not None and len(fs):
         for h, r in fs.iterrows():
-            ex, n, mat = _f(r.get("平均超額")), int(r.get("筆數", 0) or 0), int(r.get("已到期", 0) or 0)
+            new = "完整可比" in r                                              # 3.49.8 以前存下來的摘要沒有這欄：照舊欄位讀，不混用
+            ex, mat = (_f(r.get("已到期平均超額")), int(_f(r.get("完整可比")) or 0)) if new else (_f(r.get("平均超額")), int(_f(r.get("已到期")) or 0))
             if ex is not None and mat >= 12 and ex < 0:
                 out.append({"level": "mid", "area": f"前瞻紀錄（{HZ.get(h, h)}）",
-                            "finding": f"已到期 {mat} 份名單，平均超額 {pct(ex)}、勝過 0050 {num(r.get('勝過0050比例'), 2)}",
+                            "finding": f"已到期且可比 {mat} 份名單，等權平均超額 {pct(ex)}、勝過 0050 {num(r.get('已到期勝率'), 2)}；名次權重扣成本 {pct(_f(r.get('到期費後超額（名次權重）')))}",
                             "action": "先分解落後來源：看「各期間報酬」裡 0050 去台積電的比較（是沒重壓台積電，還是選股本身變差），再看因子健康表。"})
     wins = inp.get("wins") or {}
     m1y, b1y = _f(((wins.get("中線模型") or {}).get("1y") or {}).get("ret")), _f(((wins.get("0050") or {}).get("1y") or {}).get("ret"))
@@ -270,7 +286,7 @@ def diagnostics(inp: dict) -> list[dict]:
         ex = _f(((wins.get("0050 去掉台積電（前 50 大市值加權近似）") or {}).get("1y") or {}).get("ret"))
         why = (f"；同期 0050 去台積電 {pct(ex)}" + ("→ 主要是台積電大漲造成，不一定是選股失靈" if ex is not None and m1y >= ex else "→ 連去掉台積電都輸，選股本身變弱")) if ex is not None else ""
         out.append({"level": "mid", "area": "近一年表現", "finding": f"中線模型近一年 {pct(m1y)}，0050 {pct(b1y)}{why}",
-                    "action": "組合層面可依預先寫好的規則改用推薦組合（見組合候選表）；因子層面看下面標出的反向因子。"})
+                    "action": "組合候選表可以看不同比例的歷史回撤；實際能放多少看「停用與試行」的上限。因子層面看下面標出的反向因子。"})
     roll = inp.get("roll")
     if roll is not None and len(roll) >= 60:
         last = roll.dropna().iloc[-60:]
@@ -294,7 +310,7 @@ def diagnostics(inp: dict) -> list[dict]:
                         "action": "列入觀察，不要立刻改權重：一年內 IC 反向很常見；連續兩次季度檢查都反向，再寫預先宣告的規則做影子模型。"})
         fad = df[df["fading"]]
         if len(fad):
-            out.append({"level": "info", "area": f"因子（{HZ.get(h, h)}）", "finding": "全期有效、但盲測期已經反向：" + "、".join(str(x) for x in fad["中文"].head(6)),
+            out.append({"level": "info", "area": f"因子（{HZ.get(h, h)}）", "finding": "全期有效、但歷史留出期已經反向：" + "、".join(str(x) for x in fad["中文"].head(6)),
                         "action": "可能是失效或擁擠；候選做法是降權而不是移除，一樣要先用影子模型前瞻驗證。"})
         us = df[df["unused_strong"]]
         if len(us):
@@ -311,7 +327,7 @@ def diagnostics(inp: dict) -> list[dict]:
                     "finding": f"最近 {cs['n_last3']} 次 0050 跌 15% 以上的崩跌，中線模型有 {cs['worse_last3']} 次比 0050 多跌 3 個百分點以上；"
                                f"最近一次（{cs['last']}）模型 {pct(cs['last_model'])}、0050 {pct(cs['last_bench'])}"
                                f"（期間最大回撤 {pct(cs['last_model_mdd'])} vs {pct(cs['last_bench_mdd'])}）",
-                    "action": "回撤面向沒有通過。v3.17 試過 5 種急跌時改選股規則都沒過門檻，所以先用組合層面控制（推薦組合、0050 比重）；"
+                    "action": "回撤面向沒有通過。v3.17 試過 5 種急跌時改選股規則都沒過門檻，所以先用部位上限與 0050 比重控制；"
                               "急跌時的選股調整看影子模型 W4、W7、W12，滿 120 個交易日再決定。"})
     for h, v in (inp.get("horizons") or {}).items():
         rows = v.get("gate_rows") or []
@@ -325,8 +341,8 @@ def diagnostics(inp: dict) -> list[dict]:
         if not bool(k2["pass"]):
             why = "、".join(z for z, c in (("年化", "pass_cagr"), ("最大回撤", "pass_mdd"), ("近一年", "pass_1y")) if c in k2 and not bool(k2[c]))
             out.append({"level": "mid", "area": "配置",
-                        "finding": f"現行穩健型（K2）沒通過 {why} 門檻（最大回撤 {pct(k2['mdd'])}）；預先寫好的規則選出 {pick.get('key')}（{pick.get('zh', '')}）",
-                        "action": "這是 v3.34 預先宣告的規則，不是看結果臨時改：實際下單的比例可以改用推薦組合；想再少跌，過關組合中 0050 比重較高的也可以。"})
+                        "finding": f"以前預設的 K2（0050 兩成＋模型八成）沒通過 {why} 門檻（最大回撤 {pct(k2['mdd'])}）；預先寫好的規則選出 {pick.get('key')}（{pick.get('zh', '')}）",
+                        "action": "這是 v3.34 預先宣告的規則，只說明歷史上哪個比例的回撤比較小，不是建議比例。實際能放多少，看「停用與試行」的上限；還沒過檢查點就是 0%。"})
     for nm, a in (inp.get("audit") or {}).items():
         if isinstance(a, dict) and ("ETF" in str(a.get("kind", "")) or "ETF" in nm) and (a.get("cells") or 0) and (a.get("neg") or 0) >= 0.8 * a["cells"]:
             out.append({"level": "info", "area": "ETF", "finding": f"{nm}：隨機進場 {a['cells']} 種持有期間有 {a['neg']} 種落後 {a.get('bench', '基準')}",
@@ -349,7 +365,7 @@ def diagnostics(inp: dict) -> list[dict]:
             out.append({"level": "info", "area": "資料檢查", "finding": f"{c.get('item')}：{c.get('detail')}",
                         "action": "覆蓋率低的因子在排名時被當成中性，效果會被稀釋；先查資料源（融資融券、外資持股、財報）是否完整，屬資料修正、不是改模型。"})
     if pick.get("key") and pick.get("passed") is False:
-        out.append({"level": "info", "area": "組合", "finding": f"沒有組合同時通過三個門檻，推薦組合用預設 {pick.get('key')}",
+        out.append({"level": "info", "area": "組合", "finding": f"沒有組合同時通過三個門檻，規則退回預設 {pick.get('key')}",
                     "action": "這是組合層面的保守做法；等更多前瞻資料再看是否有組合通過。"})
     if not out:
         out.append({"level": "info", "area": "整體", "finding": "沒有需要處理的警訊", "action": "維持目前模型，持續累積前瞻紀錄。"})
@@ -401,10 +417,29 @@ def readme(inp: dict) -> str:
 怎麼用來修正模型（原則）：
 1. 先看「修正參考」：優先處理（資料管線、資料檢查）→ 留意 → 參考。資料沒更新時，所有驗證數字都會停住，先修資料。
 2. 落後時先分解原因：是市場風格（例如台積電獨強）還是選股本身變差？前者用組合比重處理，後者才看因子。
-3. 因子表標出「權重方向與近一年 IC 相反」「盲測期已反向」「沒權重但近一年很強」——都只是線索，一年內反向很常見。
+3. 因子表標出「權重方向與近一年 IC 相反」「歷史留出期已反向」「沒權重但近一年很強」——都只是線索，一年內反向很常見。
 4. 任何改動都要：先寫預先宣告的規則（docs/vX.YY_protocol.md）→ 用沒用過的期間檢驗 → 影子模型前瞻滿 120 個交易日 → 通過門檻才進主模型。
 5. 不要因為短期落後就改權重；做過的試驗越多，越容易選到只是運氣好的設定（多重檢定）。
 """
+
+
+HEALTH_SCHEMA = 2                                                    # 因子健康表的結構版本：1＝3.49.9 以前（近一年欄位會貼錯列）、2＝3.50.0 起依因子名對齊、3.51.0 起附指紋
+
+
+def health_print(df: pd.DataFrame) -> str:
+    """因子健康表的結構指紋：期間、因子代號與排列次序、欄位名稱（v3.51.0，RC17 8.2）。欄位或列被搬動過就對不上。"""
+    import hashlib
+    key = "期間" if "期間" in df else "h"
+    t = "|".join(map(str, df.columns)) + "\n" + "\n".join(f"{a},{b}" for a, b in zip(df[key], df["factor"]))
+    return hashlib.sha256(t.encode("utf-8")).hexdigest()
+
+
+def health_row_print(df: pd.DataFrame) -> str:
+    """每一列的內容指紋再合成一個：同一列的因子與它自己的數字綁在一起，單獨搬動某一欄也會對不上。"""
+    import hashlib
+    num = [c for c in ("ic_all", "t_all", "ic_dev", "t_dev", "ic_holdout", "ic_1y", "t_1y", "weight") if c in df]
+    rows = sorted(f"{r['期間'] if '期間' in df else r['h']},{r['factor']}," + ",".join("" if r[c] != r[c] or r[c] is None else f"{float(r[c]):.5f}" for c in num) for r in df.to_dict("records"))
+    return hashlib.sha256("\n".join(rows).encode("utf-8")).hexdigest()
 
 
 def sheets_of(inp: dict, dx: list[dict]) -> dict:
@@ -419,10 +454,15 @@ def sheets_of(inp: dict, dx: list[dict]) -> dict:
         fe = fe.copy()
         if "picks" in fe:
             fe["picks"] = fe["picks"].apply(lambda x: " ".join(map(str, x)) if isinstance(x, (list, tuple)) else x)
-        fe["excess"] = fe["ret"] - fe["bench"]
+        fe["excess"] = fe["ret"] - fe["bench"]                          # 扣成本前、等權；判斷輸贏看 excess_net_net（兩邊都扣成本、正式權重、每席同窗）
         S["前瞻明細"] = fe
     else:
         S["前瞻明細"] = pd.DataFrame()
+    fs2, tl = inp.get("fwd_seats"), inp.get("fwd_tilt")                  # v3.49.8 RC15：逐席明細（可以由第三方重算）、同一批名單的三種斜率
+    if isinstance(fs2, pd.DataFrame) and len(fs2):
+        S["前瞻逐席"] = fs2.assign(date=fs2["date"].astype(str).str[:10])
+    if tl:
+        S["名次斜率對照"] = pd.DataFrame(tl)
     sc = inp.get("schedule") or {}
     if sc:                                                               # v3.49.2
         S["換股排程"] = pd.DataFrame([{"項目": "資料日", "內容": sc.get("data")}, {"項目": "名單（換股）日", "內容": sc.get("signal")},
@@ -437,6 +477,16 @@ def sheets_of(inp: dict, dx: list[dict]) -> dict:
                                     + [{"項目": f"權重 {k}", "內容": v} for k, v in (r3.get("weights") or {}).items()]
                                     + [{"項目": f"契約 {c['item']}", "內容": ("通過 " if c["ok"] else "未過 ") + c["text"]} for c in r3.get("contract") or []]
                                     + [{"項目": "前瞻筆數／平均淨報酬", "內容": f"{(r3.get('forward') or {}).get('n')}／{(r3.get('forward') or {}).get('mean_net')}"}])
+    fc = inp.get("formal_counts")
+    if isinstance(fc, pd.DataFrame) and len(fc):                         # v3.49.5 RC12 p.4
+        S["前瞻份數對帳"] = fc
+    qm = inp.get("quote_metrics") or {}
+    if qm.get("scheduled"):
+        S["報價品質"] = pd.DataFrame([{"項目": "預定格數", "內容": qm.get("scheduled")}, {"項目": "可用率", "內容": qm.get("availability")},
+                                     {"項目": "錯誤亮燈", "內容": qm.get("false_lit")}]
+                                    + [{"項目": f"分類 {k}", "內容": v} for k, v in (qm.get("cats") or {}).items()]
+                                    + [{"項目": f"{k} P50/P95/P99", "內容": f"{(v or {}).get('p50')}/{(v or {}).get('p95')}/{(v or {}).get('p99')}"}
+                                       for k, v in (qm.get("latency") or {}).items()])
     lb = inp.get("loop") or {}
     if lb:
         S["實績閉環"] = pd.DataFrame([{"項目": "燈號", "內容": lb.get("light") or "尚未開始"}, {"項目": "封存鏈筆數", "內容": lb.get("chain_n")},
@@ -464,6 +514,9 @@ def sheets_of(inp: dict, dx: list[dict]) -> dict:
             d.insert(0, "期間", HZ.get(h, h))
             fac.append(d)
     S["因子健康"] = pd.concat(fac, ignore_index=True) if fac else pd.DataFrame()
+    if fac:                                                              # v3.51.0（RC17 8.2）：附結構版本與指紋；匯入時做硬檢查，不再用「兩欄相關夠不夠高」猜有沒有貼錯
+        h_ = S["因子健康"]
+        S["資料結構"] = pd.DataFrame([{"表": "因子健康", "結構版本": HEALTH_SCHEMA, "列數": len(h_), "期間": "、".join(dict.fromkeys(map(str, h_["期間"]))), "因子數": h_["factor"].nunique(), "順序指紋": health_print(h_), "內容指紋": health_row_print(h_)}])
     ct = inp.get("crashes")
     S["股災表現"] = ct.copy() if ct is not None and len(ct) else pd.DataFrame()
     bw = inp.get("bench_windows")
@@ -498,7 +551,7 @@ def sheets_of(inp: dict, dx: list[dict]) -> dict:
 
 def html_of(inp: dict, dx: list[dict]) -> str:
     vs = inp.get("vstatus") or {}
-    col = {"green": "#16a34a", "amber": "#d97706", "red": "#dc2626"}.get(vs.get("lamp"), "#6b7280")
+    col = {"green": "#12804a", "amber": "#8a6400", "red": "#d3262f"}.get(vs.get("lamp"), "#5f636c")
     p = [f"<!DOCTYPE html><html lang='zh-Hant'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
          f"<title>KOSTO 驗證報告 {esc(inp.get('data_last'))}</title><style>{CSS}</style></head><body>",
          f"<h1>KOSTO 驗證報告</h1><div class='mut'>版本 {esc(inp.get('version'))}｜研究資料到 {esc(inp.get('data_last'))}｜產生於 {esc(inp.get('built_at'))}</div>"]
@@ -506,7 +559,7 @@ def html_of(inp: dict, dx: list[dict]) -> str:
         p.append("<div class='banner'>示範模式（合成資料）：數字只用來展示報告格式，沒有投資意義。</div>")
     p.append(f"<div class='card' style='--c:{col}'><b>{esc(vs.get('title', ''))}</b><ul>" + "".join(f"<li>{esc(x)}</li>" for x in vs.get("lines") or []) + "</ul></div>")
     p.append("<h2>0. 模型修正參考（依固定規則自動整理，只給線索）</h2>")
-    tagc = {"high": "#dc2626", "mid": "#d97706", "info": "#2563eb"}
+    tagc = {"high": "#d3262f", "mid": "#8a6400", "info": "#2743d3"}
     p.append("".join(f"<div class='card' style='--c:{tagc[d['level']]}'><span class='tag' style='background:{tagc[d['level']]}'>{LEVEL[d['level']]}</span> "
                      f"<b>{esc(d['area'])}</b>：{esc(d['finding'])}<div class='mut'>建議做法：{esc(d['action'])}</div></div>" for d in dx))
     p.append("<div class='mut'>原則：任何改動都要先寫預先宣告的規則、用沒用過的期間檢驗、影子模型前瞻滿 120 個交易日，通過門檻才進主模型。</div>")
@@ -517,9 +570,12 @@ def html_of(inp: dict, dx: list[dict]) -> str:
     p.append("<h2>2. 前瞻紀錄（上線後真的公布過的名單，隔日開盤買進，不經回測挑選）</h2>")
     fs = inp.get("fwd_summary")
     if fs is not None and len(fs):
-        p.append(table_html(["期間", "名單數", "已到期", "平均報酬", "0050 同期", "平均超額", "勝過 0050"],
-                            [[HZ.get(h, h), int(r["筆數"]), int(r["已到期"]), (pct(r["平均報酬"], 2), r["平均報酬"]), pct(r["0050同期"], 2),
-                              (pct(r["平均超額"], 2), r["平均超額"]), f"{_f(r['勝過0050比例']) or 0:.0%}"] for h, r in fs.iterrows()]))
+        nn = lambda v: int(_f(v) or 0)                                                                  # noqa: E731
+        p.append(table_html(["期間", "名單數", "已到期", "完整可比", "排除（原因）", "可比：等權超額", "可比：名次權重費後", "兩邊都扣成本", "費後勝率（分母）"],
+                            [[HZ.get(h, h), nn(r["筆數"]), nn(r.get("原始已到期")), nn(r.get("完整可比")), f"{nn(r.get('排除'))}" + (f"（{r.get('排除原因')}）" if isinstance(r.get("排除原因"), str) else ""),
+                              (pct(r.get("已到期平均超額"), 2), r.get("已到期平均超額")), (pct(r.get("到期費後超額（名次權重）"), 2), r.get("到期費後超額（名次權重）")), pct(r.get("到期費後超額（兩邊都扣成本）"), 2),
+                              f"{_f(r.get('到期費後勝率')):.0%}（{nn(r.get('勝率分母'))}）" if _f(r.get("到期費後勝率")) is not None else "–"] for h, r in fs.iterrows()], left=(0, 4)))
+        p.append("<div class='mut'>只有「到期、每一席都查得到、0050 同樣開盤對開盤」的名單進平均與勝率；還沒到期的不算。這是重播，不是券商成交。</div>")
         fe = inp.get("fwd_entries")
         if fe is not None and len(fe):
             last = fe.sort_values("date").tail(30)
@@ -537,12 +593,12 @@ def html_of(inp: dict, dx: list[dict]) -> str:
             a, n = (lv.get("lists") or {}).get(h), (lv.get("nav") or {}).get(h) or {}
             if not a:
                 continue
-            rows.append([HZ.get(h, h), f"{a['n']}（到期 {a['matured']}）", (pct(a.get("m_ex"), 2), a.get("m_ex")) if a.get("matured") else "–",
-                         f"{a['m_win']:.0%}" if a.get("matured") else "–", (pct(a.get("o_ex"), 2), a.get("o_ex")) if a.get("open") else "–",
-                         (pct(n.get("ret"), 1), n.get("ret")) if n else "–", pct(n.get("bench"), 1) if n else "–",
-                         pct(n.get("mdd"), 1) if n else "–", f"{n['beta']:.2f}" if _f(n.get("beta")) is not None else "–",
+            rows.append([HZ.get(h, h), f"{a['n']}（到期 {a['matured']}）", (pct(a.get("m_ex"), 2), a.get("m_ex")) if a.get("comparable") else "–",
+                         f"{a['m_win']:.0%}" if a.get("comparable") else "–", (pct(a.get("o_ex"), 2), a.get("o_ex")) if a.get("open") else "–",
+                         (pct(n.get("ret_net", n.get("ret")), 1), n.get("ret_net", n.get("ret"))) if n else "–", pct(n.get("ret"), 1) if n else "–", pct(n.get("bench"), 1) if n else "–",
+                         pct(n.get("mdd_net", n.get("mdd")), 1) if n else "–", f"{n['beta']:.2f}" if _f(n.get("beta")) is not None else "–",
                          f"{a['eff_n']:.1f}"])
-        p.append(table_html(["期間", "名單數", "已到期超額", "已到期勝率", "持有中超額", "照名單操作", "0050", "回撤", "貝他", "獨立樣本"], rows))
+        p.append(table_html(["期間", "名單數", "已到期超額", "已到期勝率", "持有中超額", "照名單操作（扣成本）", "扣成本前", "0050", "回撤", "貝他", "獨立樣本"], rows))
         from .livecheck import verdict as _lv
         p.append("<ul>" + "".join(f"<li>{esc(x)}</li>" for x in _lv(lv)) + "</ul>")
     p.append("<h2>3. 模型 vs 0050 各期間（報酬／期間內最大回撤）</h2>")
@@ -581,12 +637,12 @@ def html_of(inp: dict, dx: list[dict]) -> str:
                             [[r["策略"], r["基準"]] + [(f"{pct(r.get(f'{k}_策略'))}／{pct(r.get(f'{k}_基準'))}",
                                                        (_f(r.get(f"{k}_策略")) or 0) - (_f(r.get(f"{k}_基準")) or 0)) for k, _ in ks]
                              + [f"{pct(r.get('1y_策略回撤'))}／{pct(r.get('1y_基準回撤'))}"] for _, r in bw.iterrows()], left=(0, 1)))
-    p.append("<h2>4. 因子健康（權重與 IC；⚠️＝權重方向和近一年 IC 相反、⚠️⚠️＝連續兩季都反向、⤵＝盲測期已反向、＋＝沒權重但近一年很強）</h2>")
+    p.append("<h2>4. 因子健康（權重與 IC；⚠️＝權重方向和近一年 IC 相反、⚠️⚠️＝連續兩季都反向、⤵＝歷史留出期已反向、＋＝沒權重但近一年很強）</h2>")
     for h, df in (inp.get("factors") or {}).items():
         if df is None or not len(df):
             continue
         d = df[(df["weight"] != 0) | df["unused_strong"]].head(30)
-        p.append(f"<h3>{HZ.get(h, h)}</h3>" + table_html(["因子", "權重", "IC 全期", "IC 開發期", "IC 盲測期", "IC 近一年", "一季前", "t 近一年", "旗標"],
+        p.append(f"<h3>{HZ.get(h, h)}</h3>" + table_html(["因子", "權重", "IC 全期", "IC 開發期", "IC 歷史留出期", "IC 近一年", "一季前", "t 近一年", "旗標"],
                  [[r["中文"], pct(r["weight"], 0), num(r["ic_all"], 3), num(r["ic_dev"], 3), num(r["ic_holdout"], 3), (num(r["ic_1y"], 3), r["ic_1y"]),
                    num(r.get("ic_prev"), 3), num(r["t_1y"], 1),
                    ("⚠️⚠️" if r.get("reverse2") else "⚠️" if r["reverse"] else "") + ("⤵" if r["fading"] else "") + ("＋" if r["unused_strong"] else "")]
@@ -602,7 +658,7 @@ def html_of(inp: dict, dx: list[dict]) -> str:
     hz = inp.get("horizons") or {}
     if hz:
         p.append("<h2>6. 每個期間的回測摘要（每日研究用全部資料重算）</h2>")
-        p.append(table_html(["期間", "母池", "模型", "樣本外年化", "盲測年化", "樣本外回撤", "驗收閘門", "模型監控"],
+        p.append(table_html(["期間", "母池", "模型", "樣本外年化", "歷史留出年化", "樣本外回撤", "驗收閘門", "模型監控"],
                             [[HZ.get(h, h), v.get("pool"), v.get("variant"), pct(v.get("oos_cagr")), pct(v.get("hold_cagr")), pct(v.get("oos_mdd")), v.get("gates"), v.get("monitor")]
                              for h, v in hz.items()], left=(0, 1, 2, 7)))
         for h, v in hz.items():
@@ -629,7 +685,7 @@ def html_of(inp: dict, dx: list[dict]) -> str:
             ci = d.get("ci") if isinstance(d.get("ci"), pd.DataFrame) else pd.DataFrame()
             cmap = ci.set_index("rule") if len(ci) else pd.DataFrame()
             p.append(f"<h3>{HZ.get(h, h)}：{esc((d.get('decision') or {}).get('why', ''))}</h3>")
-            p.append(table_html(["進場方式", "買到", "每個名額平均（沒買到放 0050）", "比現行多", "90% 區間", "名單較好比例", "前半", "後半"],
+            p.append(table_html(["進場方式", "買到", "每個名額費後平均（期滿沒買到改買 0050）", "比現行多", "90% 區間", "名單較好比例", "前半", "後半"],
                                 [[f"{r['rule']} {r['zh']}", f"{r['fill']:.0%}", (pct(r['avg_0050'], 2), r['avg_0050']),
                                   pct(cmap.loc[r['rule'], 'diff'], 2) if r['rule'] in cmap.index else "–",
                                   f"{pct(cmap.loc[r['rule'], 'lo'], 2)}～{pct(cmap.loc[r['rule'], 'hi'], 2)}" if r['rule'] in cmap.index else "–",
@@ -696,6 +752,8 @@ def json_of(inp: dict, dx: list[dict]) -> dict:
                                     "forward_lists": (d.get("forward") or {}).get("n_lists")}
                                 for h, d in (inp.get("entry") or {}).items() if isinstance(d, dict) and isinstance(d.get("table"), pd.DataFrame)},
                       "schedule": inp.get("schedule") or {}, "r349": inp.get("r349") or {}, "loop": inp.get("loop") or {},
+                      "formal_counts": inp["formal_counts"].to_dict("records") if isinstance(inp.get("formal_counts"), pd.DataFrame) else [],
+                      "quote_metrics": inp.get("quote_metrics") or {},
                       "diagnostics": dx, "rules": "改動模型前：預先宣告規則 → 未用過期間檢驗 → 影子模型前瞻 ≥120 個交易日 → 通過門檻"})
 
 
@@ -725,6 +783,8 @@ def r349_brief(r: dict) -> dict:
     return {"asof": r.get("asof"), "halt": r.get("halt"), "contract": con, "weights_state": wt.get("state"),
             "weights": wt.get("weights") or {}, "weights_why": wt.get("why"), "ic_monthly": list(r.get("ic_monthly") or [])[-12:],
             "picks": [x.get("ticker") for x in r.get("picks") or []],
+            "weight_diag": {k: v for k, v in __import__("kosto.r349", fromlist=["weight_diag"]).weight_diag(r.get("weights_history")).items()
+                            if k != "rows"},
             "forward": {"n": fs.get("n"), "mean_net": fs.get("mean_net")}}
 
 

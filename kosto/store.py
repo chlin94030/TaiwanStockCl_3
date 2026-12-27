@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pandas as pd
 
+from .firstseen import TRACK, FirstSeen
+
 KEYS = {
     "price": ["date", "ticker"],
     "exright": ["date", "ticker"],
@@ -62,6 +64,7 @@ class Store:
         self.raw.mkdir(parents=True, exist_ok=True)
         self.state_path = self.root / f"state_{state_name}.json"
         self._state = None
+        self.first_error = None                        # 版本紀錄最近一次失敗的原因（None＝正常）
 
     # ---------------- state ----------------
     @property
@@ -120,6 +123,11 @@ class Store:
         n = 0
         for year, part in groups:
             path = self._path(dataset, year)
+            if dataset in TRACK:                                  # v3.49.7 先記「第一次收到的版本」，再覆寫成最新值
+                try:
+                    FirstSeen(self.raw).ingest(dataset, part, keys, pd.read_parquet(path) if path.is_file() else None)
+                except Exception as e:  # noqa: BLE001  版本紀錄失敗不能擋住資料更新，但要留下痕跡
+                    self.first_error = f"{dataset}: {type(e).__name__}: {e}"
             if path.is_file():
                 old = pd.read_parquet(path)
                 part = pd.concat([old, part], ignore_index=True)

@@ -96,8 +96,14 @@ class FinMind:
         f = self.get("TaiwanStockDividendResult", ticker, start, end)
         if f.empty:
             return f
-        return pd.DataFrame({"date": pd.to_datetime(f["date"]), "ticker": ticker,
-                             "before": f["before_price"], "ref": f["reference_price"]})
+        out = pd.DataFrame({"date": pd.to_datetime(f["date"]), "ticker": ticker,
+                            "before": f["before_price"], "ref": f["reference_price"]})
+        if "stock_or_cache_dividend" in f:                         # v3.49.6 類別：只有純現金股利能分出金額，其餘留空＝未解
+            k = f["stock_or_cache_dividend"].astype(str).str.replace("除", "", regex=False)
+            out["xkind"] = k
+            out["cash"] = pd.to_numeric(f.get("stock_and_cache_dividend"), errors="coerce").where(k == "息")
+            out["stock"] = pd.Series(0.0, index=f.index).where(k == "息")
+        return out
 
     def institutional(self, ticker, start, end=None) -> pd.DataFrame:
         f = self.get("TaiwanStockInstitutionalInvestorsBuySell", ticker, start, end)

@@ -515,7 +515,7 @@ def settle(B, log: list | None) -> dict:
     tk = list(B.tickers)
     rows = []
     for e in log or []:
-        if not e.get("forward") or e.get("halt") or e.get("date") not in d:
+        if not e.get("forward") or e.get("halt") or e.get("date") not in d or e.get("seal") == "late":          # v3.51.0 已經可以成交了才寫下的不算前瞻
             continue
         k = d.index(e["date"])
         r = [(x["w"], fwd[k, tk.index(x["ticker"])]) for x in e.get("picks", []) if x["ticker"] in tk]

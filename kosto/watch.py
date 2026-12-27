@@ -62,7 +62,8 @@ ITEMS = [
      "why": "v3.44：同 W15，族權重固定等權（不估權重，最不容易過度擬合）"},
     {"key": "W17", "since": "2026-12-21", "wait_since": True, "hz": ("short", "mid", "long"), "kind": "balanced", "name": "不讓資料決定正負號：移除 4 個方向未定的因子",
      "why": "v3.49.1 同儕審查 Q2：B0 的精簡模型讓 t_vol_surge、c_dealer5、c_short_ratio、f_size 依 |t|>1 由資料定號；"
-            "3.36 發現其中 3 個權重方向與近一年 IC 相反。同母池重估權重、只把這 4 個排除在可選因子外"},
+            "3.36 發現其中 3 個權重方向與近一年 IC 相反。同母池重估權重、只把這 4 個排除在可選因子外。"
+            "【v3.50.0 更正】「近一年相反」是欄位貼錯列造成的：還原後小市值與量能放大都和權重同方向，券資比近一年接近 0；線照跑，但登錄理由只剩「不讓資料定號」這個原則"},
     # v3.49.2（2026-12-20，看過 2026-12-18 真實驗證報告後、2026-12-21 之前預先登錄；docs/v3.49.2_protocol.md）
     {"key": "W18", "since": "2026-12-21", "wait_since": True, "hz": ("short", "mid", "long"), "kind": "return",
      "name": "不用固定假說：只用資料估計的精簡因子（營收相對同業 15% 照舊）",
@@ -70,13 +71,62 @@ ITEMS = [
             "長線 0.032），長線動能三因子約占六成。同母池、同精簡估權，只把成長假說、V24 假說、趨勢錨拿掉"},
     {"key": "W19", "since": "2026-12-21", "wait_since": True, "hz": ("long",), "kind": "return",
      "name": "長線：接近一年新高（t_high252）權重減半",
-     "why": "v3.49.2：驗證報告「連續兩季近一年 IC 與權重方向相反」（近一年 −0.038、一季前 −0.026；全期 +0.097）；"
+     "why": "【v3.50.0 更正：理由作廢】還原後近一年 +0.156（t＝2.3）、一季前 +0.129，是長線有權重的因子裡最強的，沒有理由減半；線照跑、不列為優先。原登錄文字："
+            "v3.49.2：驗證報告「連續兩季近一年 IC 與權重方向相反」（近一年 −0.038、一季前 −0.026；全期 +0.097）；"
             "依 v3.36.1 協定的建議做法登錄影子線，前瞻初篩"},
     {"key": "W20", "since": "2026-12-21", "wait_since": True, "hz": ("mid",), "kind": "return",
      "name": "中線：低特異波動（t_lowidio）權重減半",
-     "why": "v3.49.2：修正權重顯示後才看到中線固定假說裡有 t_lowidio 約 7.2%；近一年 IC −0.014、一季前 −0.029（全期 +0.049），"
+     "why": "【v3.50.0 更正：理由作廢】還原後近一年 +0.048、一季前 −0.009，沒有連續兩季反向；線照跑、不列為優先。原登錄文字："
+            "v3.49.2：修正權重顯示後才看到中線固定假說裡有 t_lowidio 約 7.2%；近一年 IC −0.014、一季前 −0.029（全期 +0.049），"
             "符合「連續兩季反向」；同 W19 做法"},
+    # v3.49.5（RC12 p.5「最值得先做的選股實驗」：固定交易規則與母池，每次只改一處；全部登錄為探索，不追改 B0）
+    {"key": "W21", "since": "2026-12-22", "wait_since": True, "hz": ("short", "mid", "long"), "kind": "return",
+     "name": "單獨移除 V24 價格假說（成長假說、趨勢錨、營收疊加照舊）",
+     "why": "RC12：W18 一次拿掉三種固定假說，無法分辨是哪一種的貢獻；這條只拿掉 hyp_blend"},
+    # v3.49.6：W22 用 exclude 移除，同時把 f_rev_rel 從「可選因子」拿掉＝一次改了兩件事，在第一筆觀測前作廢；改用新代號、只動一處。
+    # （代號不再沿用 W 序號：3.49-Final 規格曾把「W21／W21s」用在另一條 R-Max 十檔線，撞號。）
+    {"key": "ABL-O", "since": "2026-12-23", "wait_since": True, "hz": ("short", "mid", "long"), "kind": "return",
+     "name": "只移除營收相對同業疊加（可選因子不變）",
+     "why": "取代 W22：名目權重由 29.75／12.75／42.5／15 變成 35／15／50／0（短中線），其餘三層等比例放大"},
+    {"key": "ABL-G", "since": "2026-12-23", "wait_since": True, "hz": ("short", "mid", "long"), "kind": "return",
+     "name": "只移除成長假說（短中線）／趨勢錨（長線）",
+     "why": "補上三個固定層裡唯一沒有單獨檢查的一層：名目權重變成 42.5／0／42.5／15；放大規則相同"},
+    # v3.49.7（RC14 第 5、7、11 頁）：2026-12-24 之前登錄；參數寫死在 kosto/evidence.py。一律探索，不能直接換模。
+    {"key": "MH-N", "since": "2026-12-24", "wait_since": True, "hz": ("short", "mid", "long"), "kind": "return", "name": "取消 M 頭排除（流動性條件不變）",
+     "why": "合成樣本裡 263 檔有 102 檔只因 M 頭被擋；要分清楚是避開下跌，還是排掉強勢復甦"},
+    {"key": "MH-D", "since": "2026-12-24", "wait_since": True, "hz": ("short", "mid", "long"), "kind": "return", "name": "M 頭改成降分（減一個母池標準差），不硬擋",
+     "why": "硬擋與不擋之間的中間作法；降分幅度事前固定"},
+    {"key": "EQ4", "since": "2026-12-24", "wait_since": True, "hz": ("mid",), "kind": "return", "name": "簡單對照：動能、營收、估值、穩健各 22.5%＋籌碼 10%，族內等權",
+     "why": "不估任何權重；用來檢驗複雜度有沒有換到東西。複雜版看不出更好時，保留簡單版為並列基準"},
+    {"key": "EQ4-C0", "since": "2026-12-24", "wait_since": True, "hz": ("mid",), "kind": "return", "name": "簡單對照去掉籌碼（四族各 25%）", "why": "籌碼 10% 有沒有增量"},
+    {"key": "EQ4-CR", "since": "2026-12-24", "wait_since": True, "hz": ("mid",), "kind": "return", "name": "簡單對照的籌碼改成去重配方（法人一半＋扣掉法人後的籌碼轉移一半）", "why": "法人合成與籌碼轉移相關 0.611，扣掉共同成分後還剩多少"},
+    {"key": "CAP55", "since": "2026-12-24", "wait_since": True, "hz": ("short", "mid", "long"), "kind": "balanced", "name": "動能＋營收分數分攤目標 55%（用過去一年估計，當期可能超過）",
+     "why": "合成樣本裡動能＋營收名目 61%、實際決定 87% 的名次差異；只用當時以前的橫斷面估共變異"},
+    # v3.49.8（RC15 第 3、6、8、14 頁；3.49.8 規格）：2026-12-25 登錄，第一個交易日 12/28 起算。參數寫死在 kosto/evidence2.py、kosto/extra.py。
+    {"key": "TILT0", "since": "2026-12-28", "wait_since": True, "hz": ("short", "mid", "long"), "kind": "return", "name": "同一份名單，八席等權（各 12.5%）",
+     "why": "真實前瞻 42 份名單裡，名次加碼短線少賺 0.13、中線少賺 0.16 個百分點；只換權重、不換股票"},
+    {"key": "TILT5", "since": "2026-12-28", "wait_since": True, "hz": ("short", "mid", "long"), "kind": "return", "name": "同一份名單，斜率減半（15.625% → 9.375%）", "why": "等權與現行之間"},
+    {"key": "S5", "since": "2026-12-28", "wait_since": True, "hz": ("short",), "kind": "return", "name": "短線改用自己的 5 日標籤估權重",
+     "why": "短線與中線共用 20 日標籤＝同一個訊號、持有期不同；要短中長分工，就要有自己的標籤"},
+    {"key": "CAP55H", "since": "2026-12-28", "wait_since": True, "hz": ("short", "mid", "long"), "kind": "balanced", "name": "動能＋營收分數分攤逐期硬上限 55%",
+     "why": "CAP55 用過去一年估倍數，合成樣本裡約一半的日期仍超過 55%；這條用當期合格池求解"},
+    {"key": "EQ4-VI", "since": "2026-12-28", "wait_since": True, "hz": ("mid",), "kind": "return", "name": "簡單對照的估值改成同業內比較，虧損與缺報分開",
+     "why": "估值跨產業直接比，等於在押產業；虧損要有財報佐證才排最後，缺報中性"},
+    {"key": "HLD", "since": "2026-12-28", "wait_since": True, "hz": ("mid",), "kind": "return", "name": "簡單對照的籌碼改用集保持股集中度（扣掉動能、法人、規模）",
+     "why": "集保週資料已經在收，從來沒有當成因子檢驗；覆蓋或歷史不足時不產生"},
+    {"key": "EV8", "since": "2026-12-28", "wait_since": True, "hz": ("mid", "long"), "kind": "return", "name": "只用證據分 8 分的因子：四族各 25%、族內等權",
+     "why": "因子總表發現正式模型最大的兩個權重（相對強度、中期動能，中線合計 31%、長線 46%）全母池排序能力接近 0；這條只留資料時點乾淨、開發期顯著、歷史留出期與近一年同號、方向事先固定的因子"},
+    # v3.50.0（RC16 第 5.1 節、另一份審查第 3.3 節）：2026-12-25 登錄，12/29 起算（留一個交易日給部署）。權重寫死在 kosto/lines350.py。
+    {"key": "Q-EQ", "since": "2026-12-29", "wait_since": True, "hz": ("short", "mid", "long"), "kind": "return", "name": "四族各三個因子、全部等權（審查者的十三個因子）",
+     "why": "先只換成員、不加權：和 EQ4-C0 比是換成員的差別；和 Q16 比是用 t 值加權的差別"},
+    {"key": "Q16", "since": "2026-12-29", "wait_since": True, "hz": ("short", "mid", "long"), "kind": "return", "name": "同一批因子，族內依開發期 t 值加權（單項上限 10%）",
+     "why": "動能＋營收名目占比由 76～89% 降到 50%；和 Q-EQ 只差族內權重"},
+    {"key": "OPT-EHO", "since": "2026-12-29", "wait_since": True, "hz": ("short", "mid", "long"), "kind": "balanced", "name": "證據加權分層：短中長各一組權重",
+     "why": "拿掉相對強度（和中期動能重疊 83%）與 EPS 反推，動能降到 12～14%，補回估值、防追高與去重集保；短線沿用現行續抱門檻當換手阻尼"},
+    {"key": "KX", "since": "2026-12-29", "wait_since": True, "hz": ("short", "mid", "long"), "kind": "return", "name": "整合候選：一半現行、一半證據權重",
+     "why": "還原後的真實 IC 推估，證據權重的排序能力約為現行的 1.5～2 倍，但前 8 名的報酬還沒有證據；所以留一半已經有名單層績效的現行權重"},
 ]
+EV8 = {"趨勢": ("t_high252",), "營收": ("f_rev_accel", "f_rev_high", "f_rev_surprise"), "估值": ("f_dy", "f_garp"), "穩健": ("t_max20", "t_lowidio_rc11")}      # 依 catalog.grade 的規則產生（2026-12-15 報告），凍結
 HALVE = {"W19": "t_high252", "W20": "t_lowidio"}                       # v3.49.2：權重減半的影子線（其餘等比例放大）
 DIR0_ACTIVE = ("t_vol_surge", "c_dealer5", "c_short_ratio", "f_size")   # v3.49.1：B0 可挑選、方向未定（由資料定號）的因子
 STAGE_ZH = "第一階段初篩"                                              # v3.49.1 R-03：W 線只能初篩，不能單獨換模
@@ -222,6 +272,76 @@ def variant(R, key: str, h: str, rule: str, size: int, v, W: list, spec):
         v2 = dataclasses.replace(v, hyp_blend=0.0, growth_blend=0.0, anchor=0.0)
         W2, _ = R.schedule(rule, size, h, v2)
         return W2, spec
+    if key == "W21":                                                    # v3.49.5：只拿掉 V24 價格假說
+        if v.mode != "sparse" or not v.hyp_blend:
+            return None
+        W2, _ = R.schedule(rule, size, h, dataclasses.replace(v, hyp_blend=0.0))
+        return W2, spec
+    if key == "ABL-O":                                                  # v3.49.6：只關掉疊加，可選因子不變
+        if "f_rev_rel" not in F or not (R.cfg["research"].get("overlay") or {}):
+            return None
+        W2, _ = R.schedule(rule, size, h, dataclasses.replace(v, overlay=False))
+        return W2, spec
+    if key == "ABL-G":                                                  # v3.49.6：短中線拿掉成長假說、長線拿掉趨勢錨
+        if v.mode != "sparse" or not (v.growth_blend or v.anchor):
+            return None
+        W2, _ = R.schedule(rule, size, h, dataclasses.replace(v, growth_blend=0.0, anchor=0.0))
+        return W2, spec
+    if key in ("MH-N", "MH-D"):                                         # v3.49.7：只動 M 頭這一個條件
+        from .evidence import DEMOTE
+        if not spec.block_dtop:
+            return None
+        return W, dataclasses.replace(spec, block_dtop=False, demote_dtop=DEMOTE if key == "MH-D" else 0.0)
+    if key == "CAP55":
+        from .evidence import cap_trend
+        return cap_trend(R, R.view(rule, size), W), spec
+    if key == "CAP55H":                                                 # v3.49.8：當期合格池求解
+        from .evidence2 import cap_hard
+        return cap_hard(R, R.view(rule, size), W, spec), spec
+    if key in ("TILT0", "TILT5"):                                       # v3.49.8：選股完全相同，只換名次斜率
+        if spec.weighting != "rank":
+            return None
+        return W, dataclasses.replace(spec, tilt=0.0 if key == "TILT0" else 0.5)
+    if key == "S5":                                                     # v3.49.8：短線用自己的 5 日標籤
+        if (v.label_h or h) == h:
+            return None
+        return R.schedule(rule, size, h, dataclasses.replace(v, label_h=h))[0], spec
+    if key in ("EQ4-VI", "HLD"):                                        # v3.49.8：簡單對照只換一族，用另外存的研究候選
+        from .evidence import fixed_family
+        from .extra import add_column
+        from .r349 import FAMILIES, REQUIRED
+        if any(f not in F for f in REQUIRED):
+            return None
+        view2 = add_column(R, R.view(rule, size), [("v_ep_ind", .5), ("v_bp_ind", .5)] if key == "EQ4-VI" else [("h_conc_res", 1.0)])
+        if view2 is None:
+            raise LookupError("研究候選因子的覆蓋率或歷史還不夠，先不產生")
+        w = fixed_family(F, .90, .10)
+        fam = FAMILIES["val" if key == "EQ4-VI" else "chip"][1]
+        w[-1] = sum(float(w[F.index(f)]) for f in fam)
+        for f in fam:
+            w[F.index(f)] = 0.0
+        return [w] * len(W), spec, view2
+    if key == "EV8":
+        if any(f not in F for fs in EV8.values() for f in fs):
+            return None
+        w = np.zeros(n, np.float32)
+        for fs in EV8.values():
+            for f in fs:
+                w[F.index(f)] = .25 / len(fs)
+        return [w] * len(W), spec
+    if key in ("Q-EQ", "Q16", "OPT-EHO", "KX"):                               # v3.50.0：審查者寫死的權重
+        from .lines350 import build
+        return build(R, key, h, rule, size, spec, W)
+    if key in ("EQ4", "EQ4-C0", "EQ4-CR"):
+        from .evidence import add_dedup, fixed_family
+        from .r349 import REQUIRED
+        if any(f not in F for f in (*REQUIRED, "k_hands")):
+            return None
+        chip = 0.0 if key == "EQ4-C0" else 0.10
+        w = fixed_family(F, 1 - chip, chip, "dedup" if key == "EQ4-CR" else "orig")
+        if key == "EQ4-CR":
+            return [w] * len(W), spec, add_dedup(R, R.view(rule, size))
+        return [w[:-1]] * len(W), spec
     if key in HALVE:                                                    # v3.49.2：W19 長線 t_high252、W20 中線 t_lowidio 權重減半
         if HALVE[key] not in F:
             return None
@@ -281,7 +401,7 @@ _NEWS: dict = {}
 
 def news_arrays(B, lookback: int = 250, window: int = 10, thr: float = 0.05):
     """v3.21：每個換股日每檔股票對「輝達特有報酬」的 β（前 250 日、只用當天以前）＋最近 10 個交易日最大的輝達特有消息方向（|e| ≥ 5%，否則 0）。"""
-    key = (id(B), len(B.days), str(B.days[-1]))
+    key = (id(B), len(B.days), str(B.days[-1]), int(lookback), int(window), float(thr), str(B.meta.get("built")), len(B.sig_pos))      # v3.50.0：門檻、回看天數、資料版本不同就不能共用（RC16 P0-08）
     if key in _NEWS:
         return _NEWS[key]
     while len(_NEWS) >= 2:                                                # v3.40：只留最近兩份（以前沒上限）
@@ -354,9 +474,19 @@ def verdict(kind: str, days: int, d_ret, d_mdd, need: int = NEED_DAYS) -> tuple[
 def evaluate(R, res: dict, since: str = SINCE, need: int = NEED_DAYS) -> dict:
     """每日研究呼叫：每個影子模型 × 期間，比較現行模型（同母池、同權重流程）在 since 之後的表現。"""
     from . import tournament as T
-    out = {"since": since, "need": need, "asof": str((res.get("protocol") or {}).get("last_date", "")), "rows": [], "errors": []}
+    out = {"since": since, "need": need, "asof": str((res.get("protocol") or {}).get("last_date", "")), "rows": [], "errors": [],
+           "basis": "回算：從歷史起點重跑再切出登錄日之後，會帶入登錄前的部位；正式確認只用當日封存的名單（kosto.shadow）"}
+    from .shadow import entry, latest_picks
+    out["lists"] = {"date": out["asof"], "rows": {}}
     base_cache = {}
+    navs: dict = {}
+    from .gatekeeper import allowed                                      # v3.51.0（RC17 5.3）登錄表裡沒有、超過上限、例外規格被改的線：不算、不封存，留紀錄
+    from .loop import load_registry
+    can, out["gate"] = allowed(load_registry(), [it["key"] for it in ITEMS])
+    out["errors"] += [f"{x['id']} 擋下：{x['why']}" for x in out["gate"]]
     for it in ITEMS:
+        if it["key"] not in can:
+            continue
         if it.get("wait_since") and str(it["since"]) > out["asof"]:       # v3.49.1：前瞻起點之前不計算（沒有新資料可比）
             out.setdefault("pending", []).append(it["key"])
             continue
@@ -373,12 +503,16 @@ def evaluate(R, res: dict, since: str = SINCE, need: int = NEED_DAYS) -> dict:
                 if h not in base_cache:
                     rb = run(R.B, view, W, spec, start_i=R.first_oos)
                     base_cache[h] = (rb, R.segments(rb).get("dev") or {})
+                    out.setdefault("score_ic", {})[h] = score_ic(R, view, W, h)
                 rb, db = base_cache[h]
                 vv = variant(R, it["key"], h, rule, size, v, W, spec)
                 if vv is None:
                     out["errors"].append(f"{it['key']} {h}：資料包缺少需要的因子")
                     continue
                 rv = run(R.B, vv[2] if len(vv) > 2 else view, vv[0], vv[1], start_i=R.first_oos)
+                navs.setdefault(h, {})[it["key"]] = rv.nav
+                vw = vv[2] if len(vv) > 2 else view
+                out["lists"]["rows"].setdefault(it["key"], {"since": str(it.get("since", since))})[h] = {**entry(it["key"], latest_picks(R.B, vw, vv[0], vv[1], rv.tranches, R.S)), "days": int(hb.get("days") or R.H(h))}
                 dv = R.segments(rv).get("dev") or {}
                 si = it.get("since", since)                                # v3.21：新加入的候選從加入之後才算前瞻（黃仁勳事件不算新證據）
                 fb, fv = forward(rb.nav, si), forward(rv.nav, si)
@@ -395,4 +529,55 @@ def evaluate(R, res: dict, since: str = SINCE, need: int = NEED_DAYS) -> dict:
                                     "status": code, "status_zh": zh})
             except Exception as e:  # noqa: BLE001  影子模型失敗不影響每日研究
                 out["errors"].append(f"{it['key']} {h}：{e}")
+    from .verdicts import multiplicity                                  # v3.49.8 多重試驗：折減夏普與過度擬合機率（歷史歸因）
+    for h, z in navs.items():
+        try:
+            out.setdefault("multi", {})[h] = multiplicity(z, base_cache[h][0].nav, base_cache[h][0].bench)
+        except Exception as e:  # noqa: BLE001
+            out["errors"].append(f"多重試驗 {h}：{e}")
+    return out
+
+
+def score_ic(R, view, W: list, h: str, months: int = 13) -> list[float]:
+    """B0 總分的不重疊月 IC（20 日標籤，長線也用月頻，警戒只看排序有沒有持續反向）；最近 months 個，由舊到新。"""
+    F, out = R.B.a["FWD"][1], []
+    step = max(1, 20 // int(R.cfg["research"]["signal_step"]))
+    for i in range(R.S - 1, R.first_oos - 1, -1):
+        if W[i] is None or int(R.B.sig_pos[i]) + 21 >= len(R.B.days):
+            continue
+        for k in range(i, R.first_oos - 1, -step):
+            if W[k] is None:
+                continue
+            f, s = F[k, view.members[k]], view.Z[k] @ W[k]
+            ok = np.isfinite(f)
+            if ok.sum() >= 30:
+                out.append(float(pd.Series(s[ok]).rank().corr(pd.Series(f[ok]).rank())))
+            if len(out) >= months:
+                break
+        break
+    return out[::-1]
+
+
+def factorial(R, res: dict, hz=("mid", "long")) -> dict:
+    """v3.49.6 三個固定層的 2³ 消融（開發期、費後、年化對數超額）：同母池、同交易規則，八格各跑一次。
+    這是歷史歸因，全部資料都看過 → 只能說明「歷史上誰有貢獻」，不能當換模理由，也不計入前瞻證據。短線與中線共用同一組權重，不重複列。"""
+    from .governance import factorial as FX
+    from . import tournament as T
+    out = {}
+    for h in hz:
+        hb = (res.get("horizons") or {}).get(h)
+        if not hb:
+            continue
+        rule, size = hb["chosen_pool"]["rule"], int(hb["chosen_pool"]["size"])
+        v = T.variant_of(R, h, T.base_params(R.cfg, h))
+        spec, view = R.spec(h, v), R.view(rule, size)
+
+        def value(on):
+            w = dataclasses.replace(v, overlay="O" in on, hyp_blend=v.hyp_blend if "P" in on else 0.0, growth_blend=v.growth_blend if "X" in on else 0.0,
+                                    anchor=v.anchor if "X" in on else 0.0)
+            r = run(R.B, view, R.schedule(rule, size, h, w)[0], spec, start_i=R.first_oos)
+            a, b = r.nav.dropna(), r.bench.reindex(r.nav.dropna().index)
+            n = max(len(a) - 1, 1)
+            return float((np.log(a.iloc[-1] / a.iloc[0]) - np.log(b.iloc[-1] / b.iloc[0])) * 245 / n)
+        out[h] = {**FX(value), "pool": f"{rule}{size}"}
     return out

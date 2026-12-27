@@ -133,6 +133,7 @@ def _account(p: dict, ctx: dict | None = None) -> None:
     reserve = float(p["reserve"]) + tc
     a = R.account_cap(L, d, mdd, reserve, [(etf, etf_mdd)] if etf > 0 else [], float(p["stress_mult"]))
     stt = R.cap_status(held, a["cap"])
+    st.session_state["kq_stress_room"] = max(0.0, a["cap"] - held)          # v3.51.0 給 kosto.capgate：壓力後還能再放多少（只存在這次開啟的頁面）
     col = {"over": "#a3246f", "under": "#8a6400", "ok": "#2743d3"}[stt["level"]]
     st.markdown(ui.cards([("剩餘緩衝 b", _pp(a["buffer"]), f"1 −（1 − {L_opt}）÷（1 − {_pp(d, 1)}）"),
                           ("模型部位上限", _pp(a["cap"]), f"壓力跌幅 {_pp(a['model_stress'], 3)}；準備 {_pp(reserve)}"),

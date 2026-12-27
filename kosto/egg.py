@@ -185,31 +185,32 @@ def money_psych(B) -> list[tuple[str, str, float, str, str]]:
 
 
 def egg_svg(stage: str, scores: dict | None = None, width: int = 560) -> str:
-    """原著的雞蛋圖：左邊上漲（A1→A3）、右邊下跌（B1→B3），目前階段發光標示。"""
+    """原著的雞蛋圖：左邊上漲（A1→A3）、右邊下跌（B1→B3），目前階段塗黃。
+    width：畫布寬。只壓縮左右距離、字不縮小，手機用 366（v3.51.0；以前整張縮小，字只剩 7～8 px）。"""
+    X = lambda x: f"{x * width / 560:g}"                                                                   # noqa: E731
     pos = {"A1": (90, 230), "A2": (60, 140), "A3": (120, 52), "B1": (440, 52), "B2": (500, 140), "B3": (470, 230)}
     s = [f"<svg viewBox='0 0 {width} 290' width='100%' style='max-width:{width}px' role='img' aria-label='科斯托蘭尼雞蛋圖'>",
-         "<ellipse cx='280' cy='145' rx='230' ry='112' fill='none' stroke='var(--line)' stroke-width='3'/>",
-         "<path d='M 120 248 Q 30 145 140 40' fill='none' stroke='var(--muted)' stroke-width='2' marker-end='url(#eg)'/>",
-         "<path d='M 420 40 Q 530 145 440 248' fill='none' stroke='var(--muted)' stroke-width='2' marker-end='url(#eg)'/>",
+         f"<ellipse cx='{X(280)}' cy='145' rx='{X(230)}' ry='112' fill='none' stroke='var(--line)' stroke-width='3'/>",
+         f"<path d='M {X(143)} 216 Q {X(92)} 142 {X(163)} 74' fill='none' stroke='var(--strong)' stroke-width='2' marker-end='url(#eg)'/>",
+         f"<path d='M {X(397)} 74 Q {X(468)} 142 {X(417)} 216' fill='none' stroke='var(--strong)' stroke-width='2' marker-end='url(#eg)'/>",
          "<defs><marker id='eg' viewBox='0 0 10 10' refX='8' refY='5' markerWidth='7' markerHeight='7' orient='auto'>"
-         "<path d='M0,0 L10,5 L0,10 z' fill='var(--muted)'/></marker></defs>",
-         "<text x='280' y='26' text-anchor='middle' fill='var(--muted)' font-size='12'>X 點（最高）</text>",
-         "<text x='280' y='278' text-anchor='middle' fill='var(--muted)' font-size='12'>Y 點（最低）</text>",
-         "<text x='150' y='150' text-anchor='middle' fill='var(--faint)' font-size='13'>上漲</text>",
-         "<text x='410' y='150' text-anchor='middle' fill='var(--faint)' font-size='13'>下跌</text>",
-         "<text x='280' y='106' text-anchor='middle' fill='var(--muted)' font-size='12'>A3、B1 賣出</text>",
-         "<text x='280' y='132' text-anchor='middle' fill='var(--muted)' font-size='12'>A2 等待（保留股票）</text>",
-         "<text x='280' y='156' text-anchor='middle' fill='var(--muted)' font-size='12'>B2 等待（保留現金）</text>",
-         "<text x='280' y='182' text-anchor='middle' fill='var(--muted)' font-size='12'>A1、B3 買入</text>"]
+         "<path d='M0,0 L10,5 L0,10 z' fill='var(--strong)'/></marker></defs>",
+         f"<text x='{X(280)}' y='26' text-anchor='middle' fill='var(--muted)' font-size='12'>X 點（最高）</text>",
+         f"<text x='{X(280)}' y='278' text-anchor='middle' fill='var(--muted)' font-size='12'>Y 點（最低）</text>",
+         f"<text x='{X(150)}' y='150' text-anchor='middle' fill='var(--strong)' font-weight='700' font-size='14'>上漲</text>",
+         f"<text x='{X(410)}' y='150' text-anchor='middle' fill='var(--strong)' font-weight='700' font-size='14'>下跌</text>",
+         f"<text x='{X(280)}' y='106' text-anchor='middle' fill='var(--muted)' font-size='12'>A3、B1 賣出</text>",
+         f"<text x='{X(280)}' y='132' text-anchor='middle' fill='var(--muted)' font-size='12'>A2 等待（保留股票）</text>",
+         f"<text x='{X(280)}' y='156' text-anchor='middle' fill='var(--muted)' font-size='12'>B2 等待（保留現金）</text>",
+         f"<text x='{X(280)}' y='182' text-anchor='middle' fill='var(--muted)' font-size='12'>A1、B3 買入</text>"]
     for k, (x, y) in pos.items():
-        info = STAGE_INFO[k]
         on = k == stage
         sc = (scores or {}).get(k)
         r = 30 if on else 22
-        s.append(f"<circle cx='{x}' cy='{y}' r='{r}' fill='{info['color'] if on else 'var(--panel2)'}' stroke='{info['color']}' stroke-width='{3 if on else 1.5}'"
-                 + (" style='filter:drop-shadow(0 0 8px " + info["color"] + ")'" if on else "") + "/>")
-        s.append(f"<text x='{x}' y='{y + 5}' text-anchor='middle' fill='{'#16171b' if on else 'var(--strong)'}' font-size='{15 if on else 13}' font-weight='700'>{k}</text>")
+        s.append(f"<circle cx='{X(x)}' cy='{y}' r='{r}' fill='{'#ffd21f' if on else 'var(--bg)'}' stroke='var(--strong)' stroke-width='{2.4 if on else 1.6}'"
+                 + (" style='filter:drop-shadow(4px 4px 0 var(--b))'" if on else "") + "/>")
+        s.append(f"<text x='{X(x)}' y='{y + 5}' text-anchor='middle' fill='{'#16171b' if on else 'var(--strong)'}' font-size='{15 if on else 13}' font-weight='700'>{k}</text>")
         if sc is not None and np.isfinite(sc):
-            s.append(f"<text x='{x}' y='{y + (r + 14)}' text-anchor='middle' fill='var(--muted)' font-size='10.5'>{sc:.2f}</text>")
+            s.append(f"<text x='{X(x)}' y='{y + r + (19 if on else 14)}' text-anchor='middle' fill='var(--muted)' font-size='11.5'>{sc:.2f}</text>")
     s.append("</svg>")
     return "".join(s)

@@ -39,6 +39,8 @@ def _f(x) -> float:
 
 
 def _get(sym: str, params: dict, session=None, timeout: float = 15, tries: int = 3) -> dict:
+    from ..netsafe import guard
+    guard("yahoo")
     s = session or requests
     err = None
     for k in range(tries):
@@ -88,16 +90,26 @@ def daily(sym: str, rng: str = "2y", session=None) -> pd.DataFrame:
                                   "events": "div,split"}, session))
 
 
+GIVE_UP, BUDGET = 12, 480                                           # 檔數；秒
+
+
 def panel(symbols, rng: str = "2y", workers: int = 6, pause: float = 0.05, log=print) -> dict[str, pd.DataFrame]:
     """多檔日線 → 寬表 C（還原收盤）、O／H／L（依還原比例調整）、V（股數）、RAW（未還原收盤，顯示用）。"""
     S = requests.Session()
-    out, fail = {}, []
+    out, fail, seen = {}, [], {"ok": 0, "bad": 0}
+    t0 = time.monotonic()
 
     def one(t):
+        # v3.49.9：Yahoo 整個連不上時，以前會把 580 檔各試三次（最長好幾十分鐘，畫面一直轉圈）。現在前 GIVE_UP 檔全失敗、或整體超過 BUDGET 秒，就不再試
+        if (not seen["ok"] and seen["bad"] >= GIVE_UP) or time.monotonic() - t0 > BUDGET:
+            return t, "來源沒有回應，停止再試"
         time.sleep(pause)
         try:
-            return t, daily(t, rng, S)
+            f = daily(t, rng, S)
+            seen["ok"] += len(f) > 0
+            return t, f
         except Exception as e:  # noqa: BLE001
+            seen["bad"] += 1
             return t, str(e)
     with ThreadPoolExecutor(workers) as ex:
         for t, f in ex.map(one, list(dict.fromkeys(symbols))):

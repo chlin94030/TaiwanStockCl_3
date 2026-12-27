@@ -107,7 +107,9 @@ def test_quote_source_time_stale():
     b = I.best_quote(q, None, 97.0, 0.01, "2026-11-18", today=pd.Timestamp("2026-11-19 10:33"))
     assert b["src_zh"] == "證交所成交" and b["time"] == "10:20" and b["stale_min"] == 13 and "已過 13 分" in I.source_line(b)
     b = I.best_quote(q, None, 97.0, 0.01, "2026-11-18", today=pd.Timestamp("2026-11-19 10:22"))
-    assert I.source_line(b) == "證交所成交 10:20"
+    assert I.source_line(b) == "證交所快照 10:20・成交時間未明"        # v3.49.6 修訂：這個時間是快照時間，不能寫成「成交」
+    ts = pd.Timestamp("2026-11-19 10:20:11", tz="Asia/Taipei").timestamp()
+    assert I.source_line(I.best_quote({**q, "trade_ts": ts}, None, 97.0, 0.01, "2026-11-18", today=pd.Timestamp("2026-11-19 10:22"))) == "證交所成交 10:20:11"
     b = I.best_quote(None, None, 97.0, 0.01, "2026-11-18", today=pd.Timestamp("2026-11-19 10:22"))
     assert I.source_line(b) == "" and b["label"] == "11/18 收盤" and b["src_zh"] == "收盤資料"
 

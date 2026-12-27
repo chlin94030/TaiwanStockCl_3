@@ -1,0 +1,51 @@
+把 3.49.7 的反例測試放到 3.49.6（94f8590）的程式上執行：46 項全部失敗。
+以數值或斷言失敗的＝舊行為真的錯；AttributeError／TypeError／KeyError／FileNotFoundError＝舊版沒有這個功能或介面。
+
+execution.py::test_missing_ticker_keeps_its_weight_in_cash_and_is_counted - assert (0.6067023495454236 == 0.5 ± 0.02
+execution.py::test_malformed_list_is_refused_not_repaired[bad0] - AttributeError: module 'kosto.replay' has no attribute 'EntryError'
+execution.py::test_malformed_list_is_refused_not_repaired[bad1] - AttributeError: module 'kosto.replay' has no attribute 'EntryError'
+execution.py::test_malformed_list_is_refused_not_repaired[bad2] - AttributeError: module 'kosto.replay' has no attribute 'EntryError'
+execution.py::test_malformed_list_is_refused_not_repaired[bad3] - AttributeError: module 'kosto.replay' has no attribute 'EntryError'
+execution.py::test_malformed_list_is_refused_not_repaired[bad4] - AttributeError: module 'kosto.replay' has no attribute 'EntryError'
+execution.py::test_underweight_list_is_not_scaled_up - assert (0.582482295340542 == 0.3 ± 0.02
+execution.py::test_drawdown_starts_from_the_initial_nav - assert 0.0 == -0.0056829999...9994 ± 1.0e-12
+execution.py::test_unknown_capacity_is_flagged_and_not_tradable_grade - AssertionError: assert (not np.True_)
+execution.py::test_sealed_entries_keep_empty_lists_check_weights_and_start_never_drifts - AssertionError: assert ['2026-08-10'... '2026-08-31'] == ['2026-08-03'... '2026-08-31']
+execution.py::test_odd_lots_have_their_own_book_session_and_price - TypeError: Policy.__init__() got an unexpected keyword argument 'odd_ticks'
+risk.py::test_merge_into_0050_moves_the_weight_not_just_the_text - assert (0 == 0 and 0.20607661822985462 == 0)
+risk.py::test_seat_floor_follows_the_fee_schedule - assert (0 == 8)
+risk.py::test_pending_locked_and_settlement_are_deducted_first - KeyError: 'free_stock'
+risk.py::test_sixty_calls_on_one_day_do_not_unlock - AssertionError: assert ('RUN' == 'LOCK'
+risk.py::test_same_day_correction_replays_the_day_once - AttributeError: 'Governor' object has no attribute 'state_dict'
+risk.py::test_budget_after_two_resets_is_capped_by_lifetime_room - AttributeError: module 'kosto.account' has no attribute 'life_room'
+risk.py::test_restart_any_day_gives_the_same_path - AttributeError: type object 'Governor' has no attribute 'from_dict'
+risk.py::test_input_guard_dedups_and_refuses_conflicts - AttributeError: module 'kosto.account' has no attribute 'feed'
+risk.py::test_lifetime_floor_is_never_crossed_when_budget_is_respected - KeyError: 'budget'
+contract.py::test_rc14_slow_decay_is_caught_by_the_frozen_floor - AttributeError: module 'kosto.contract' has no attribute 'freeze'
+contract.py::test_outage_does_not_stretch_the_threshold - AttributeError: module 'kosto.contract' has no attribute 'outages'
+contract.py::test_release_is_explicit_time_limited_and_never_moves_the_floor - AttributeError: module 'kosto.contract' has no attribute 'freeze'
+pit.py::test_transmission_labels_must_mature_before_the_cutoff - AssertionError: DataFrame.iloc[:, 21] (column name="b_next") are different
+pit.py::test_nvda_events_do_not_move_when_the_future_changes - AssertionError: Series are different
+pit.py::test_event_list_is_locked_once_and_drift_is_reported_not_rewritten - AttributeError: module 'kosto.shock' has no attribute 'lock_events'
+pit.py::test_uslink_universe_and_model_choice_cannot_see_the_test_period - TypeError: study() got an unexpected keyword argument 'select'
+pit.py::test_forward_check_counts_paired_days_only - assert (60 == 1)
+pit.py::test_flat_close_is_not_a_holiday_and_holiday_is_not_a_zero_return - assert (np.float64(nan) == 0)
+pit.py::test_daily_flow_missing_is_not_zero_and_weekly_zero_change_is_kept - AssertionError: assert (np.False_)
+pit.py::test_locked_or_crossed_book_is_undetermined - assert ([1.0, 1.0, 1.0, -1.0, 1.0] == [1, 0, 0, -1, 1]
+pit.py::test_speech_time_is_parsed_to_the_second[90159-09:01:59] - AttributeError: module 'kosto.news' has no attribute 'clock_of'
+pit.py::test_speech_time_is_parsed_to_the_second[90101-09:01:01] - AttributeError: module 'kosto.news' has no attribute 'clock_of'
+pit.py::test_speech_time_is_parsed_to_the_second[143005-14:30:05] - AttributeError: module 'kosto.news' has no attribute 'clock_of'
+pit.py::test_speech_time_is_parsed_to_the_second[1615-16:15] - AttributeError: module 'kosto.news' has no attribute 'clock_of'
+pit.py::test_speech_time_is_parsed_to_the_second[905-09:05] - AttributeError: module 'kosto.news' has no attribute 'clock_of'
+pit.py::test_speech_time_is_parsed_to_the_second[9:01:59-09:01:59] - AttributeError: module 'kosto.news' has no attribute 'clock_of'
+pit.py::test_speech_time_is_parsed_to_the_second[256100-] - AttributeError: module 'kosto.news' has no attribute 'clock_of'
+pit.py::test_speech_time_is_parsed_to_the_second[99-] - AttributeError: module 'kosto.news' has no attribute 'clock_of'
+pit.py::test_speech_time_is_parsed_to_the_second[-] - AttributeError: module 'kosto.news' has no attribute 'clock_of'
+pit.py::test_speech_time_is_parsed_to_the_second[070000-07:00:00] - AttributeError: module 'kosto.news' has no attribute 'clock_of'
+pit.py::test_material_rows_keep_seconds_and_sort_by_full_timestamp - KeyError: 'at'
+pit.py::test_no_announcement_is_different_from_no_answer - AttributeError: module 'kosto.news' has no attribute 'material_status'. Did you mean: 'material_today'?
+pit.py::test_regular_session_beta_is_not_applied_to_overnight_alone - KeyError: 'basis'
+quotes.py::test_simulated_day_is_correct_but_not_a_complete_day - FileNotFoundError: [Errno 2] No such file or directory: '/tmp/w96/verification/five_days.py'
+quotes.py::test_five_complete_days_pass_and_four_do_not - FileNotFoundError: [Errno 2] No such file or directory: '/tmp/w96/verification/five_days.py'
+
+decision、benchwin、broker、b1b、firstseen、exposure、pipeline 需要新模組，舊版無法載入，未列入計數。

@@ -439,7 +439,7 @@ PAPER_CSS = """
   .kp h3 small { flex-basis:100%; margin-left:0; }
   .kp-grid3, .kp-grid2, .kp-todo2 { grid-template-columns:1fr; gap:18px; } .kp-col.span2 { grid-column:auto; }
   .kp-columns { column-count:1; }
-  .kp-side { grid-template-columns:1fr; } .kp-stamp { width:110px; height:110px; }
+  .kp-side { grid-template-columns:1fr; } .kp-stamp { width:128px; height:128px; }
   .kp-metro { flex-direction:column; padding:4px 0 4px 8px; overflow:visible; }
   .kp-metro::before { display:none; }
   .kp-metro .dot { position:relative; flex:0 0 auto; }

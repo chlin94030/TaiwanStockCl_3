@@ -120,8 +120,9 @@ def _toy_bundle(n_days=900, n=60, seed=11):
     oc = rng.normal(0, 0.01, (n_days, n))
     R = (1 + gap) * (1 + oc) - 1
     a = {"R": R.astype(np.float32), "OC": oc.astype(np.float32), "WORLD": W.astype(np.float32),
-         "CAP": np.tile(np.linspace(1e12, 1e9, n), (3, 1)).astype(np.float32)}
-    return SimpleNamespace(a=a, days=days, tickers=[f"{2000 + i}" for i in range(n)], meta={"world_keys": keys})
+         "MCAP": np.tile(np.linspace(1e12, 1e9, n), (3, 1)).astype(np.float32)}
+    return SimpleNamespace(a=a, days=days, tickers=[f"{2000 + i}" for i in range(n)], meta={"world_keys": keys}, sig_pos=[0, n_days // 2, n_days - 1],
+                           sig_dates=days[[0, n_days // 2, n_days - 1]])
 
 
 def test_uslink_study_finds_true_drivers_and_choice_rule():
@@ -154,7 +155,7 @@ def test_choose_rule_and_live_move():
 def test_app_wiring_v338():
     src = (ROOT / "app.py").read_text(encoding="utf-8")
     for s in ("def tx_quote", "def tx_item", "def heavy_section", "def us_heavy_tab", "def heavy_universe", 'safe_block("美股權值股 × 台股個股", heavy_section',
-              '"heavy": "🏛️ 權值股"', "FL.move_pts(v, dg)", "SY.quote_txt(tq['last'], tq['chg'], 0)"):
+              '"heavy": "權值股"', "FL.move_pts(v, dg)", "SY.quote_txt(tq['last'], tq['chg'], 0)"):
         assert s in src, s
     assert "ui.chg(snap[k]['chg'])}" not in src                          # 頁首不再只有幅度
     assert (ROOT / "docs" / "v3.38_protocol.md").exists() and '__version__ = "3.' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")

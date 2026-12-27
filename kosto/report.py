@@ -518,12 +518,18 @@ def build_zip(res: dict, cfg: dict, comparison=None) -> bytes:
             for nm, t in t2(res["evidence2"]).items():
                 z.writestr(f"evidence/{nm}.csv", t.to_csv(index=False).encode("utf-8-sig"))
             z.writestr("evidence/evidence2.json", js(res["evidence2"]))
+        if res.get("evidence3"):                                                    # v3.51.0 第三組：移除試驗與事件三段報酬
+            from .evidence3 import tables as t3
+            for nm, t in t3(res["evidence3"]).items():
+                z.writestr(f"evidence/{nm}.csv", t.to_csv(index=False).encode("utf-8-sig"))
         if (res.get("lines") or {}).get("rows"):
             z.writestr("evidence/sealed_lines.json", js(res["lines"]))
         if (res.get("openday") or {}).get("rows"):
             z.writestr("evidence/開盤後檢驗.csv", pd.DataFrame(res["openday"]["rows"]).to_csv(index=False).encode("utf-8-sig"))
         if res.get("verdicts"):
             z.writestr("evidence/verdicts.json", js({"rows": res["verdicts"]["rows"], "multi": (res.get("watch") or {}).get("multi")}))
+        for nm, t in (res.get("proofs") or {}).items():                               # v3.51.0 可重算的帳：封存時間、逐席時鐘、資金去向、上限矩陣、口徑契約
+            z.writestr(f"evidence/{nm}", t.to_csv(index=False).encode("utf-8-sig") if isinstance(t, pd.DataFrame) else t if isinstance(t, str) else js(t))
         z.writestr("README.txt", (
             "Kosto Lab 測試報告\n"
             "report.html          完整報告（手機/電腦瀏覽器開啟）\n"

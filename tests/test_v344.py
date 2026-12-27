@@ -282,8 +282,8 @@ def test_etf_score_latest_validate_and_look_through():
     assert set(L["cat"]) <= set(ES.CATS) and L.groupby("cat")["rank"].min().eq(1).all()
     P, cash = ES.price_series(*ES.frame(B)[:1], ES.frame(B)[1], divs) if False else ES.price_series(ES.frame(B)[0], ES.frame(B)[1], divs)
     assert abs(P[tk[0]].iloc[-1] - 20) < 1e-9 and (P[tk[0]] > 0).all()
-    v = ES.validate(B, "mid")
-    assert v["lists"] > 10 and np.isfinite(v["vs_0050"]["mean"]) and len(v["quint"]) == 5
+    v = ES.validate(B, "mid")                                            # v3.49.8：各分類凍結名單，不再合池
+    assert v["lists"] > 10 and set(v["cats"]) <= set(ES.CATS) and all(np.isfinite(x["vs_peer"]["mean"]) for x in v["cats"].values())
     comp = pd.DataFrame({"ticker": ["2330", "2317"], "score": [80.0, 60.0]})
     lt = ES.look_through([{"ticker": "2330", "weight": 30}, {"ticker": "2317", "weight": 10}, {"ticker": "XXXX", "weight": 60}], comp)
     assert abs(lt["score"] - 75) < 1e-9 and abs(lt["cover"] - 0.4) < 1e-9
@@ -304,7 +304,7 @@ def test_composite_protocol_and_wiring():
 
 def test_version():
     from kosto import __version__
-    assert __version__ == "3.49.3"
+    assert __version__ == "3.51.0"
 
 
 # ------------------------------------------------------------------ 放風箏策略

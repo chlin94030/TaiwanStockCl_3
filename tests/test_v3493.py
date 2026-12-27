@@ -25,12 +25,12 @@ def _app_func(name: str, ns: dict):
 def test_magazine_layer_in_both_modes():
     light, dark = ui.css(False), ui.css(True)
     assert light.count("{") == dark.count("{")                                      # 同一套版面（v2.2.2 的規則）
-    for s in ("v3.49.3 明亮雜誌風", "--serif:", ".kq-h .t { font-family:var(--serif)", "border-top:2px solid var(--ink)",
-              ".kq-top { background:transparent", "table.kq th, table.kq td { border-left:0", "[data-baseweb=\"tab-highlight\"]",
+    for s in ("v3.49.9 雜誌版面", "--serif:", ".kq-h .t { font-family:var(--sans)", "border-top:2px solid var(--ink)",                       # 3.49.9 改版：白紙、黑體大標、兩色套印
+              ".kq-top { display:block !important; background:transparent", "table.kq th, table.kq td { border-left:0", "[data-baseweb=\"tab-highlight\"]",
               ".kq-verdict { background:transparent"):
         assert s in light, s
-    assert light.rfind("v3.49.3 明亮雜誌風") > light.rfind("v3.35 駕駛艙")             # 雜誌層在最後，才蓋得過前面各層
-    assert "--bg:#f6f2ea" in light and "--ink:#141b26" in light and "--shadow:none" in light and "--shadow:none" in dark
+    assert light.rfind("v3.49.9 雜誌版面") > light.rfind("v3.35 駕駛艙")               # 雜誌層在最後，才蓋得過前面各層
+    assert "--bg:#ffffff" in light and "--ink:#16171b" in light and "--shadow:none" in light and "--shadow:none" in dark
     for k in ("ink", "ok", "warn", "bad", "off"):
         assert k in ui.PALETTE[True] and k in ui.PALETTE[False], k
     assert "border-radius:14px" not in dark and "#ea580c" not in dark                # 舊規則照舊
@@ -55,12 +55,12 @@ def test_status_lights_are_not_up_down_colors():
 def test_streamlit_theme_is_light_magazine():
     for p in (ROOT / ".streamlit" / "config.toml", ROOT / "streamlit_config_COPY.txt"):
         t = p.read_text(encoding="utf-8")
-        assert 'base = "light"' in t and 'backgroundColor = "#f6f2ea"' in t and 'primaryColor = "#1f4e79"' in t, p
+        assert 'base = "light"' in t and 'backgroundColor = "#ffffff"' in t and 'primaryColor = "#2743d3"' in t, p
         assert "disconnectedSessionTTL = 60" in t
     import plotly.io as pio
     cw = [c.lower() for c in pio.templates["kosto"].layout.colorway]
     assert C.UP.lower() not in cw and C.DOWN.lower() not in cw                       # 系列色不和漲跌色撞
-    assert C.THEME[False][0] == "#fffcf6"
+    assert C.THEME[False][0] == "#ffffff"
 
 
 # ---------------------------------------------------------------- 2. 時點來源徽章
@@ -99,4 +99,4 @@ def test_cost_note_written():
 
 def test_version():
     from kosto import __version__
-    assert __version__ == "3.49.3"
+    assert __version__ == "3.51.0"

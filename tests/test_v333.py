@@ -225,10 +225,10 @@ def test_app_and_docs_v333():
               "def save_prefs", "def prefs_css", "def tab_bar", "url_path=\"daily\"", "url_path=\"flash\"", "daily_teaser()", "PP.paper_html(",
               "PP.document(", "flash_log().add(", "st.context.cookies", "def daily_report", "kq-herowx"):
         assert s in app, s
-    assert re.search(r"QNAV = \[\(\"home\", \"🏠\", \"總覽\"\), \(\"daily\"", app)
+    assert re.search(r"QNAV = \[\(\"home\", \"總覽\"\), \(\"daily\"", app)
     from kosto import ui
     css = ui.css(True)
-    for s in (".kq-flash", ".kq-tabbar", ".kq-ftile", ".kq-falert", "Noto+Serif+TC", "@media (max-width: 760px)"):
+    for s in (".kq-flash", ".kq-tabbar", ".kq-ftile", ".kq-falert", "Noto+Sans+TC", "@media (max-width: 760px)"):
         assert s in css, s
     doc = (ROOT / "docs" / "v3.33_notes.md").read_text(encoding="utf-8")
     for s in ("快訊", "10 分鐘", "週一版", "開盤報", "手機", "平板", "模型不變", "未回測"):

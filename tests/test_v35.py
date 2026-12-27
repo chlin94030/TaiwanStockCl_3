@@ -55,7 +55,7 @@ def test_research_round2_and_views():
     assert {"R1", "R2", "R3", "R4", "R5"} <= set(e.strat)
     for h in ("short", "mid", "long"):
         html = UV.validation_html(R, h)
-        assert html.count("⭐") == 1
+        assert html.count("★") == 1
     assert "200 日線" in UV.etf_html(R) and UV.gap_html(R) and UV.round1_html(R)
 
 

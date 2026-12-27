@@ -114,7 +114,7 @@ def test_pipeline_workflow_and_cli():
 
 def test_app_and_docs():
     app = (ROOT / "app.py").read_text(encoding="utf-8")
-    for fn in ("def morning_tab", "def morning_html", "def morning_files", "def morning_home_line", "def morning_banner", "morning_banner()", "def v316_html", '"🌅 盤前日報"',
+    for fn in ("def morning_tab", "def morning_html", "def morning_files", "def morning_home_line", "def morning_banner", "morning_banner()", "def v316_html", '"盤前日報"',
                "morning_tab()", "v316_html()", "b1 += morning_home_line()"):
         assert fn in app, fn
     assert all(x[-1] == "tested" for x in rv.V316_RULES[:4]) and rv.V316_RULES[-1][-1] == "ref"

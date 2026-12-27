@@ -34,9 +34,10 @@ def offsite_rows(path: Path | None = None) -> list[dict]:
         try:
             r = json.loads(x)
             pd.Timestamp(r["date"])
-            assert len(str(r["sha256"])) == 64 and all(c in "0123456789abcdef" for c in str(r["sha256"]))
+            if len(str(r["sha256"])) != 64 or any(c not in "0123456789abcdef" for c in str(r["sha256"])):          # v3.51.0 以前用 assert，python -O 會跳過
+                raise ValueError("sha256")
             out.append({"date": str(r["date"]), "sha256": str(r["sha256"]), "where": str(r.get("where", ""))})
-        except (ValueError, KeyError, TypeError, AssertionError):
+        except (ValueError, KeyError, TypeError):
             continue
     return sorted(out, key=lambda r: r["date"])
 
@@ -91,17 +92,19 @@ def dq(cutoff, expected, dates: dict | None, data_status: dict | None, chain_sta
 
 
 # ---------------------------------------------------------------- 畫面
-def html(q: dict, m: dict, rows: dict, zh: dict) -> str:
-    """兩欄：左邊資料品質（幾項過、逐項列出），右邊模型信心（三個期間各走到哪個檢查點、上限多少）。"""
+def html(q: dict, m: dict, rows: dict, zh: dict, gates: dict | None = None) -> str:
+    """兩欄：左邊資料品質（幾項過、逐項列出），右邊模型信心（三個期間各走到哪個檢查點、此刻可以新增多少、差哪一關）。gates＝kosto.capgate.gate() 的結果。"""
     e = lambda s: _h.escape(str(s))                                            # noqa: E731
     mk = {True: ("ok", "過"), False: ("no", "沒過"), None: ("na", "不明")}
     li = "".join(f"<li class='{mk[x['ok']][0]}'><b>{mk[x['ok']][1]}</b><span>{e(x['name'])}<small>{e(x['note'])}</small></span></li>" for x in q["items"])
     a = (f"<div><h4>資料品質</h4><div class='n'>{q['ok']}<i>/{q['n']}</i></div><p>{e('先處理：' + q['why'] if q['why'] else '每一項都過')}</p><ul>{li}</ul></div>")
     st = {"停用": "no", "退回基準": "no"}
-    li = "".join(f"<li class='{st.get(x['kill']['state'], 'na')}'><b>{x['cap']['cap']:.0%}</b><span>{e(zh.get(h, h))}：不重疊的到期名單 {x['n']}／{x['cap']['need']} 份<small>{e(x['kill']['state'])}</small></span></li>" for h, x in rows.items())
-    cap = max((float(x["cap"]["cap"]) for x in rows.values()), default=0.0)
-    b = (f"<div><h4>模型信心</h4><div class='n'>{e(m['text'].split(' ')[0])}</div><p>{e(m['why'])}。左邊的百分比，是因為模型而能新增的部位上限。</p><ul>{li}"
-         + "<li class='na'><b>階梯</b><span class='st'>" + "".join(f"<i{' class=on' if abs(s - cap) < 1e-9 else ''}>{s:.0%}</i>" for s in LADDER) + "<small>過一個檢查點才往上一格；停用就回到 0</small></span></li></ul></div>")
+    g = gates or {}
+    now = lambda h: float((g.get(h) or {}).get("addable") or 0)                # noqa: E731
+    li = "".join(f"<li class='{st.get(x['kill']['state'], 'na')}'><b>{now(h):.0%}</b><span>{e(zh.get(h, h))}：不重疊的到期名單 {x['n']}／{x['cap']['need']} 份<small>{e((g.get(h) or {}).get('gap') or x['kill']['state'])}</small></span></li>" for h, x in rows.items())
+    cap = max((now(h) for h in rows), default=0.0)
+    b = (f"<div><h4>模型信心</h4><div class='n'>{e(m['text'].split(' ')[0])}</div><p>{e(m['why'])}。左邊的百分比，是此刻因為模型而能新增的部位；下面的小字是還差哪一關。</p><ul>{li}"
+         + "<li class='na'><b>階梯</b><span class='st'>" + "".join(f"<i{' class=on' if abs(s - cap) < 1e-9 else ''}>{s:.0%}</i>" for s in LADDER) + "<small>證據只到 5%；再往上要另外核准、滿 60 筆真實成交；任何一項擋住就回到 0</small></span></li></ul></div>")
     return f"<div class='kq-dqs'>{a}{b}</div>"
 
 
@@ -111,8 +114,11 @@ def mc(row: dict | None) -> dict:
     if not row:
         return {"level": "wait", "text": "待證", "why": "還沒有前瞻紀錄"}
     n, need, cap = int(row.get("n") or 0), int((row.get("cap") or {}).get("need") or 0), float((row.get("cap") or {}).get("cap") or 0)
-    if (row.get("kill") or {}).get("state") == "退回基準":
-        return {"level": "stop", "text": "停用", "why": "到了檢查點而且比 0050 差，已退回基準"}
+    st = (row.get("kill") or {}).get("state")
+    if st in ("停用", "退回基準"):                                          # v3.51.0（第二份審查）：以前只認「退回基準」，資料污染造成的「停用」會顯示成待證
+        return {"level": "stop", "text": "停用", "why": str((row.get("kill") or {}).get("why") or "已觸及停用線") if st == "停用" else "到了檢查點而且比 0050 差，已退回基準"}
+    if st == "人工檢視":
+        return {"level": "stop", "text": "警戒", "why": "排序能力警戒，要人工檢視；期間不新增"}
     if n < need:
         return {"level": "wait", "text": f"待證 {n}／{need}", "why": f"中線不重疊的到期名單 {n}／{need} 份，還不能判斷"}
     k = "high" if cap >= .40 else "mid" if cap >= .25 else "low"

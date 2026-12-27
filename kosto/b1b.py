@@ -208,6 +208,6 @@ def seal(prev: dict | None, out: dict, res: dict, now=None) -> dict:
     st = dict(prev or {})
     if str((res.get("protocol") or {}).get("last_date", "")) < SINCE or not out.get("horizons"):
         return st
-    st = T.log_picks(st, {"protocol": res["protocol"], "horizons": out["horizons"], "data_status": res.get("data_status")}, now=now)
+    st = T.log_picks(st, {"protocol": res["protocol"], "horizons": out["horizons"], "data_status": res.get("data_status"), "meta": res.get("meta")}, now=now)
     st["log"] = st.get("picks_log", [])
     return st

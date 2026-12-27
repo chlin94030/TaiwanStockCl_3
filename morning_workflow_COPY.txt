@@ -48,6 +48,7 @@ jobs:
           gh release download "$RESEARCH_TAG" -p "results.pkl" -D artifacts --clobber || echo "尚無研究結果（只整理行情與新聞）"
           gh release download "$RESEARCH_TAG" -p "morning.json" -D prev --clobber || echo "第一次產生日報"
           gh release download "$RESEARCH_TAG" -p "morning_hist.json" -D prev --clobber || echo "尚無日報歷史"
+          gh release download "$RESEARCH_TAG" -p "gapcast.json" -D prev --clobber || echo "尚無開盤前預測封存"
       - name: 產生盤前日報
         run: python cli.py morning --hist prev/morning_hist.json --prev prev/morning.json ${{ github.event_name == 'workflow_dispatch' && '--force' || '' }}
       - name: 發布到 App
@@ -55,7 +56,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ -f artifacts/morning.json ]; then
-            gh release upload "$RESEARCH_TAG" artifacts/morning.json artifacts/morning_hist.json --clobber
+            gh release upload "$RESEARCH_TAG" artifacts/morning.json --clobber
+            if [ -f artifacts/morning_hist.json ]; then gh release upload "$RESEARCH_TAG" artifacts/morning_hist.json --clobber; fi
+            if [ -f artifacts/gapcast.json ]; then gh release upload "$RESEARCH_TAG" artifacts/gapcast.json --clobber; fi
           else
             echo "今日日報已完成或資料取不到，略過發布"
           fi

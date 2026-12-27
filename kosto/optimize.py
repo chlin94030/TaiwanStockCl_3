@@ -70,10 +70,13 @@ def rank_corr(x: np.ndarray, y: np.ndarray) -> float:
     return float((a * b).sum() / d) if d > 0 else float("nan")
 
 
-def paired_ic_matrix(view: PoolView, fwd: np.ndarray) -> np.ndarray:
+def paired_ic_matrix(view: PoolView, fwd: np.ndarray, assume_complete: bool = False) -> np.ndarray:
     """v3.50.0（RC16 P0-04）：每個因子各自只用「因子與報酬都有值」的股票，兩邊重新排名再算相關。
     下面的 ic_matrix 用整個母池的名次、報酬卻只在有值的股票裡重排，缺值多的時候會低估（例：只有前 10 檔有報酬的完全正相關，算出 0.14）。
-    B0 的權重是用舊算法估的，凍結不動；修正基準 B1c 與所有研究表改用這一個。"""
+    B0 的權重是用舊算法估的，凍結不動；修正基準 B1c 與所有研究表改用這一個。
+    v3.51.0（第二份審查 NEW-P2-05）：Z 裡的 0 可能是「缺值」也可能是「剛好在中間」，沒有 miss 就分不出來 → 直接失敗；確定沒有缺值要明講 assume_complete=True。"""
+    if view.miss is None and not assume_complete:
+        raise ValueError("PoolView 沒有 miss，分不出缺值和中位數；確定沒有缺值請傳 assume_complete=True")
     S, F = len(view.Z), (view.Z[0].shape[1] if view.Z else 0)
     out = np.full((S, F), np.nan, np.float32)
     for i in range(S):

@@ -195,8 +195,11 @@ def _live_bundle(D=60, N=6, seed=3):
     R = rng.normal(0.001, 0.02, (D, N))
     OC = R * 0.6
     bench = rng.normal(0.0005, 0.01, D)
-    return SimpleNamespace(days=pd.bdate_range("2026-10-01", periods=D), tickers=[f"T{j}" for j in range(N)],
-                           a={"R": R, "OC": OC, "BENCH": bench})
+    # v3.49.8：正式統計只收 0050 開盤對開盤的名單，測試資料補上 0050 開收盤（開到收＝當天報酬的 0.6 倍，與個股相同）
+    days = pd.bdate_range("2026-10-01", periods=D)
+    c = np.cumprod(1 + bench)
+    return SimpleNamespace(days=days, tickers=[f"T{j}" for j in range(N)], meta={"etf_tickers": ["0050"], "etf_days": [str(d.date()) for d in days]},
+                           a={"R": R, "OC": OC, "BENCH": bench, "ETF_CLOSE": c[:, None], "ETF_OPEN": (c / (1 + bench * 0.6))[:, None]})
 
 
 def test_tranche_nav_and_list_stats_split():
@@ -262,4 +265,4 @@ def test_report_includes_live_and_factor_ref():
 
 
 def test_version():
-    assert '__version__ = "3.4' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")
+    assert '__version__ = "3.5' in (ROOT / "kosto" / "__init__.py").read_text(encoding="utf-8")

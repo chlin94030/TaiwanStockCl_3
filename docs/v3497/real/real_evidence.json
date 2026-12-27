@@ -1,0 +1,72 @@
+{
+ "cost": 0.00671,
+ "public_days": [
+  "2026-10-30",
+  "2026-12-23"
+ ],
+ "h": {
+  "mid": {
+   "lists": 14,
+   "from": "2026-10-30",
+   "to": "2026-11-19",
+   "abs_ret_equal": -0.07539941296333763,
+   "bench_close_to_close": -0.06110397980008607,
+   "bench_open_to_open": -0.05496173162448593,
+   "excess_as_reported": -0.014295433163251556,
+   "excess_aligned": -0.020437681338851692,
+   "excess_rank_weighted_net": -0.02877336061712759,
+   "ci90": [
+    null,
+    null
+   ],
+   "win_reported": 0.2857142857142857,
+   "win_net": 0.21428571428571427,
+   "independent": 1,
+   "independent_mean": -0.10999462091479767,
+   "seat_slope_per_rank": 0.002167572371034505,
+   "seat_slope_ci90": [
+    null,
+    null
+   ],
+   "top4_minus_bottom4": -0.01297808939419676,
+   "top4_ci90": [
+    null,
+    null
+   ]
+  },
+  "short": {
+   "lists": 28,
+   "from": "2026-10-30",
+   "to": "2026-12-10",
+   "abs_ret_equal": -0.017674851964375533,
+   "bench_close_to_close": -0.018554563679016502,
+   "bench_open_to_open": -0.011808709472280524,
+   "excess_as_reported": 0.0008797117146409699,
+   "excess_aligned": -0.005866142492095007,
+   "excess_rank_weighted_net": -0.013856100925294377,
+   "ci90": [
+    -0.03557,
+    0.00832
+   ],
+   "win_reported": 0.4642857142857143,
+   "win_net": 0.35714285714285715,
+   "independent": 5,
+   "independent_mean": -0.023826820594943017,
+   "seat_slope_per_rank": 0.0017066112442658034,
+   "seat_slope_ci90": [
+    -0.00376,
+    0.00683
+   ],
+   "top4_minus_bottom4": -0.0015319435752451365,
+   "top4_ci90": [
+    -0.02572,
+    0.02169
+   ]
+  }
+ },
+ "reproduced": {
+  "n": 42,
+  "max_abs_diff_bench_close_to_close": 3.866555076115219e-09,
+  "max_abs_diff_equal_weight_ret": 1.1102230246251565e-16
+ }
+}

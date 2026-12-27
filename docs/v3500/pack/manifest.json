@@ -1,0 +1,85 @@
+{
+ "version": "3.50.0",
+ "real_files": {
+  "docs/v3500/real/factor_health.csv": "85b5262d0d173b9c92744b7bea63d20000335abf67edb6628e212eb2d89112d9",
+  "docs/v3500/real/composite_ic.csv": "93ab90b578a75f1d8d5250ed1d33b425a1ec54916aef101d58d1b2dc95fda28b",
+  "docs/v3500/real/influence_est.csv": "555773aa831c2f2ecbbcf3397653d7ad67a39c3d3fdc11b8822475dc1838c13c",
+  "docs/v3500/real/cost_drag.json": "48ac65e280c285b054f0acdc861e261dfb3bfd3ad9753919728fcef0203c6dd0",
+  "docs/v3500/real/realign_proof.json": "6427329c3cf7cfb30b09bb027c031adbee379ef4b1ed337ebda45f32ec58ad57",
+  "docs/v3498/real/lists.csv": "81121c42d303a145b6b2032aff008785dfd04c072d25f9fe3674bc423827b314",
+  "docs/v3498/real/seats.csv": "5adcf6750bd2b395ff7f597d2527566645630d415c588fc44f9594ea917543d2",
+  "kosto/data/us_round5.json": "7a0684fc291515fd07fbeea7932d269e41ec90cf6c58ab8c60bbedd2cd6c65ee",
+  "kosto/data/us_round6.json": "2a187942472e51f06c442cc9d0ae26e0229acd5d5906783804765a558a9a93b0"
+ },
+ "real_asof": {
+  "台股驗證報告": "2026-12-15",
+  "台股前瞻名單": "2026-12-18",
+  "美股": "2026-12-22"
+ },
+ "synthetic": {
+  "stocks": 285,
+  "days": 1971,
+  "from": "2019-01-01",
+  "to": "2026-10-23",
+  "note": "python cli.py demo --stocks 300 --seed 7；數字沒有投資意義，只證明流程"
+ },
+ "sources": [
+  {
+   "zh": "證交所基本市況報導（盤中快照）",
+   "use": "桌面 App 盤中報價",
+   "default": "on",
+   "basis": "公開網頁資料；證交所未公布此路徑的額度與再利用條款。限流採保守值，被拒就退避，不繞過",
+   "status": "條款未明・低頻自用"
+  },
+  {
+   "zh": "證交所／櫃買中心／公開資訊觀測站（盤後日資料）",
+   "use": "每日研究管線",
+   "default": "on",
+   "basis": "官方盤後公開資訊",
+   "status": "沿用"
+  },
+  {
+   "zh": "富果行情 API",
+   "use": "證交所停住時的備援、逐筆成交時間",
+   "default": "needs_key",
+   "basis": "使用者自己申請的金鑰與方案條款",
+   "status": "需使用者設定金鑰"
+  },
+  {
+   "zh": "Yahoo Finance／Yahoo 奇摩（分時、美股、期貨、國際指數）",
+   "use": "分時小圖、國際行情、盤前日報、自選池日線",
+   "default": "off",
+   "basis": "服務條款未授權自動擷取；沒有取得書面授權",
+   "status": "App 預設關閉，由使用者確認後開啟"
+  },
+  {
+   "zh": "Yahoo Finance（GitHub 每日研究的國際市場收盤）",
+   "use": "每日研究管線的國際市場欄位、美股研究",
+   "default": "existing",
+   "basis": "使用者原本就啟用的流程；同樣沒有書面授權。要停用請設 KOSTO_YAHOO=0，國際市場欄位會變空值",
+   "status": "待使用者決定"
+  },
+  {
+   "zh": "新聞 RSS",
+   "use": "標題與連結，不轉載全文",
+   "default": "on",
+   "basis": "公開 RSS",
+   "status": "沿用"
+  },
+  {
+   "zh": "手機版自選日線",
+   "use": "使用者按下載時，經使用者自己的私人服務取得",
+   "default": "manual",
+   "basis": "每次手動觸發；畫面已標示來源",
+   "status": "沿用"
+  }
+ ],
+ "sector_log": {
+  "days": 1,
+  "first": "2026-12-25",
+  "last": "2026-12-25",
+  "moved": 0,
+  "bad": [],
+  "text": "2026-12-25 起 1 天，0 次改類或新上市"
+ }
+}

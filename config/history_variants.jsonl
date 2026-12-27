@@ -1,0 +1,316 @@
+# v1.5–v3.34 各版協議裡實際算過績效的候選（RC15 要求回補）。mid_dev_pp＝中線三母池開發期年化超額差（百分點）；null＝協議沒有記中線數字或不適用。美股網格 v3.5 只記代號。
+{"version": "v1.5", "id": "S0", "market": "台股", "target": "短線主分數", "zh": "階層式 λ0.40、每週全面換股（v1.4 短線）", "mid_dev_pp": -23.9, "verdict": "未採用", "doc": "docs/v1.5_short_protocol.md"}
+{"version": "v1.5", "id": "S1a", "market": "台股", "target": "短線主分數", "zh": "中線慢變因子、續抱 1.5 倍", "mid_dev_pp": 14.6, "verdict": "未採用", "doc": "docs/v1.5_short_protocol.md"}
+{"version": "v1.5", "id": "S1b", "market": "台股", "target": "短線主分數", "zh": "中線慢變因子、續抱 2.5 倍", "mid_dev_pp": 14.5, "verdict": "採用", "doc": "docs/v1.5_short_protocol.md"}
+{"version": "v1.5", "id": "S1c", "market": "台股", "target": "短線主分數", "zh": "中線慢變因子、續抱 4 倍", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v1.5_short_protocol.md"}
+{"version": "v1.5", "id": "S2", "market": "台股", "target": "短線主分數", "zh": "5 日標籤精簡因子＋V24 ALPHA_8 50%", "mid_dev_pp": 11.0, "verdict": "未採用", "doc": "docs/v1.5_short_protocol.md"}
+{"version": "v1.5", "id": "S3", "market": "台股", "target": "短線主分數", "zh": "S1＋5 日反轉／投信／量價傾斜 20%", "mid_dev_pp": 9.8, "verdict": "未採用", "doc": "docs/v1.5_short_protocol.md"}
+{"version": "v1.5", "id": "S4", "market": "台股", "target": "短線主分數", "zh": "只在月營收公布期持有", "mid_dev_pp": -1.1, "verdict": "未採用", "doc": "docs/v1.5_short_protocol.md"}
+{"version": "v1.5", "id": "S5", "market": "台股", "target": "短線主分數", "zh": "個股期貨成本情境", "mid_dev_pp": null, "verdict": "只報告", "doc": "docs/v1.5_short_protocol.md"}
+{"version": "v1.7", "id": "D1a", "market": "台股", "target": "選股／權重／擇時", "zh": "費半低於百日線 → 個股 50%", "mid_dev_pp": -2.4, "verdict": "未採用", "doc": "docs/v1.7_protocol.md"}
+{"version": "v1.7", "id": "D1b", "market": "台股", "target": "選股／權重／擇時", "zh": "VIX > 30 → 個股 50%", "mid_dev_pp": -0.2, "verdict": "未採用", "doc": "docs/v1.7_protocol.md"}
+{"version": "v1.7", "id": "D2a", "market": "台股", "target": "選股／權重／擇時", "zh": "隔夜費半 ≤ −2.5% 改收盤進場", "mid_dev_pp": -0.1, "verdict": "未採用", "doc": "docs/v1.7_protocol.md"}
+{"version": "v1.7", "id": "D2b", "market": "台股", "target": "選股／權重／擇時", "zh": "隔夜費半 ≥ +2.5% 改收盤進場", "mid_dev_pp": -0.5, "verdict": "未採用", "doc": "docs/v1.7_protocol.md"}
+{"version": "v1.7", "id": "D2c", "market": "台股", "target": "選股／權重／擇時", "zh": "兩者都改", "mid_dev_pp": 0.5, "verdict": "未採用", "doc": "docs/v1.7_protocol.md"}
+{"version": "v1.7", "id": "D3a", "market": "台股", "target": "選股／權重／擇時", "zh": "美股連動因子放進候選池", "mid_dev_pp": -0.2, "verdict": "未採用", "doc": "docs/v1.7_protocol.md"}
+{"version": "v1.7", "id": "D3b", "market": "台股", "target": "選股／權重／擇時", "zh": "美股連動因子固定 15%", "mid_dev_pp": -6.5, "verdict": "未採用", "doc": "docs/v1.7_protocol.md"}
+{"version": "v1.7", "id": "D4a", "market": "台股", "target": "選股／權重／擇時", "zh": "韓股連動因子放進候選池", "mid_dev_pp": 0.0, "verdict": "未採用", "doc": "docs/v1.7_protocol.md"}
+{"version": "v1.7", "id": "D4b", "market": "台股", "target": "選股／權重／擇時", "zh": "韓股連動因子固定 15%", "mid_dev_pp": -1.6, "verdict": "未採用", "doc": "docs/v1.7_protocol.md"}
+{"version": "v1.7", "id": "D5a", "market": "台股", "target": "選股／權重／擇時", "zh": "匯率 × 外資持股放進候選池", "mid_dev_pp": 0.0, "verdict": "未採用", "doc": "docs/v1.7_protocol.md"}
+{"version": "v1.7", "id": "D5b", "market": "台股", "target": "選股／權重／擇時", "zh": "匯率 × 外資持股固定 15%", "mid_dev_pp": -8.3, "verdict": "未採用", "doc": "docs/v1.7_protocol.md"}
+{"version": "v1.7", "id": "D6a", "market": "台股", "target": "選股／權重／擇時", "zh": "族群動能放進候選池", "mid_dev_pp": 0.0, "verdict": "未採用", "doc": "docs/v1.7_protocol.md"}
+{"version": "v1.7", "id": "D6b", "market": "台股", "target": "選股／權重／擇時", "zh": "族群動能固定 15%", "mid_dev_pp": -10.6, "verdict": "未採用", "doc": "docs/v1.7_protocol.md"}
+{"version": "v1.7", "id": "D6c", "market": "台股", "target": "選股／權重／擇時", "zh": "同族群 ≤ 3 檔", "mid_dev_pp": -1.7, "verdict": "未採用", "doc": "docs/v1.7_protocol.md"}
+{"version": "v1.7", "id": "D7", "market": "台股", "target": "選股／權重／擇時", "zh": "波動倒數加權", "mid_dev_pp": -6.6, "verdict": "未採用", "doc": "docs/v1.7_protocol.md"}
+{"version": "v1.7", "id": "D8a", "market": "台股", "target": "選股／權重／擇時", "zh": "持股 8 檔", "mid_dev_pp": 3.7, "verdict": "採用", "doc": "docs/v1.7_protocol.md"}
+{"version": "v1.7", "id": "D8b", "market": "台股", "target": "選股／權重／擇時", "zh": "持股 12 檔", "mid_dev_pp": -4.8, "verdict": "未採用", "doc": "docs/v1.7_protocol.md"}
+{"version": "v1.7", "id": "D8c", "market": "台股", "target": "選股／權重／擇時", "zh": "持股 15 檔", "mid_dev_pp": -8.0, "verdict": "未採用", "doc": "docs/v1.7_protocol.md"}
+{"version": "v1.7", "id": "D10", "market": "台股", "target": "選股／權重／擇時", "zh": "波動目標 30%", "mid_dev_pp": -5.8, "verdict": "未採用", "doc": "docs/v1.7_protocol.md"}
+{"version": "v1.9", "id": "f_rev_rel(b)", "market": "台股", "target": "選股因子", "zh": "營收年增相對同業固定 15%", "mid_dev_pp": 1.62, "verdict": "採用", "doc": "docs/v1.9_protocol.md"}
+{"version": "v1.9", "id": "f_rev_rel(a)", "market": "台股", "target": "選股因子", "zh": "營收年增相對同業放進候選池", "mid_dev_pp": -0.62, "verdict": "未採用", "doc": "docs/v1.9_protocol.md"}
+{"version": "v1.9", "id": "f_rev_surprise(a)", "market": "台股", "target": "選股因子", "zh": "營收驚喜放進候選池", "mid_dev_pp": 1.75, "verdict": "未採用", "doc": "docs/v1.9_protocol.md"}
+{"version": "v1.9", "id": "f_rev_surprise(b)", "market": "台股", "target": "選股因子", "zh": "營收驚喜固定 15%", "mid_dev_pp": 4.59, "verdict": "未採用", "doc": "docs/v1.9_protocol.md"}
+{"version": "v1.9", "id": "retrain3", "market": "台股", "target": "選股因子", "zh": "3 個月重估", "mid_dev_pp": 0.19, "verdict": "未採用", "doc": "docs/v1.9_protocol.md"}
+{"version": "v1.9", "id": "retrain1", "market": "台股", "target": "選股因子", "zh": "1 個月重估", "mid_dev_pp": -0.58, "verdict": "未採用", "doc": "docs/v1.9_protocol.md"}
+{"version": "v1.9", "id": "t_limitup20(a)", "market": "台股", "target": "選股因子", "zh": "漲停次數放進候選池", "mid_dev_pp": -1.5, "verdict": "未採用", "doc": "docs/v1.9_protocol.md"}
+{"version": "v1.9", "id": "t_skew60(a)", "market": "台股", "target": "選股因子", "zh": "報酬偏態放進候選池", "mid_dev_pp": -2.4, "verdict": "未採用", "doc": "docs/v1.9_protocol.md"}
+{"version": "v1.9", "id": "t_max20(a)", "market": "台股", "target": "選股因子", "zh": "無暴漲放進候選池", "mid_dev_pp": -3.3, "verdict": "未採用", "doc": "docs/v1.9_protocol.md"}
+{"version": "v1.9", "id": "t_high60(a)", "market": "台股", "target": "選股因子", "zh": "60 日新高放進候選池", "mid_dev_pp": 0.0, "verdict": "未採用", "doc": "docs/v1.9_protocol.md"}
+{"version": "v1.9", "id": "t_bbw(a)", "market": "台股", "target": "選股因子", "zh": "布林帶寬放進候選池", "mid_dev_pp": 0.0, "verdict": "未採用", "doc": "docs/v1.9_protocol.md"}
+{"version": "v1.9", "id": "c_trust60(a)", "market": "台股", "target": "選股因子", "zh": "投信 60 日放進候選池", "mid_dev_pp": 0.0, "verdict": "未採用", "doc": "docs/v1.9_protocol.md"}
+{"version": "v1.9", "id": "c_fr_high(a)", "market": "台股", "target": "選股因子", "zh": "外資半年高放進候選池", "mid_dev_pp": 0.0, "verdict": "未採用", "doc": "docs/v1.9_protocol.md"}
+{"version": "v1.9", "id": "f_pe_self(a)", "market": "台股", "target": "選股因子", "zh": "自身本益比放進候選池", "mid_dev_pp": 0.0, "verdict": "未採用", "doc": "docs/v1.9_protocol.md"}
+{"version": "v1.9", "id": "f_dy_rel(a)", "market": "台股", "target": "選股因子", "zh": "同業殖利率放進候選池", "mid_dev_pp": 0.0, "verdict": "未採用", "doc": "docs/v1.9_protocol.md"}
+{"version": "v1.9", "id": "t_limitup20(b)", "market": "台股", "target": "選股因子", "zh": "漲停次數固定 15%", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v1.9_protocol.md"}
+{"version": "v1.9", "id": "t_skew60(b)", "market": "台股", "target": "選股因子", "zh": "報酬偏態固定 15%", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v1.9_protocol.md"}
+{"version": "v1.9", "id": "t_max20(b)", "market": "台股", "target": "選股因子", "zh": "無暴漲固定 15%", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v1.9_protocol.md"}
+{"version": "v1.9", "id": "t_high60(b)", "market": "台股", "target": "選股因子", "zh": "60 日新高固定 15%", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v1.9_protocol.md"}
+{"version": "v1.9", "id": "t_bbw(b)", "market": "台股", "target": "選股因子", "zh": "布林帶寬固定 15%", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v1.9_protocol.md"}
+{"version": "v1.9", "id": "c_trust60(b)", "market": "台股", "target": "選股因子", "zh": "投信 60 日固定 15%", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v1.9_protocol.md"}
+{"version": "v1.9", "id": "c_fr_high(b)", "market": "台股", "target": "選股因子", "zh": "外資半年高固定 15%", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v1.9_protocol.md"}
+{"version": "v1.9", "id": "f_pe_self(b)", "market": "台股", "target": "選股因子", "zh": "自身本益比固定 15%", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v1.9_protocol.md"}
+{"version": "v1.9", "id": "f_dy_rel(b)", "market": "台股", "target": "選股因子", "zh": "同業殖利率固定 15%", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v1.9_protocol.md"}
+{"version": "v2.1", "id": "g_seg_mom20(a)", "market": "台股", "target": "族群因子", "zh": "細產業 20 日動能放進候選池", "mid_dev_pp": 0.0, "verdict": "未採用", "doc": "docs/v2.1_linkage_protocol.md"}
+{"version": "v2.1", "id": "g_seg_mom20(b)", "market": "台股", "target": "族群因子", "zh": "細產業 20 日動能固定 15%", "mid_dev_pp": -1.1, "verdict": "未採用", "doc": "docs/v2.1_linkage_protocol.md"}
+{"version": "v2.1", "id": "g_seg_lag5(a)", "market": "台股", "target": "族群因子", "zh": "落後補漲放進候選池", "mid_dev_pp": -0.8, "verdict": "未採用", "doc": "docs/v2.1_linkage_protocol.md"}
+{"version": "v2.1", "id": "g_seg_lag5(b)", "market": "台股", "target": "族群因子", "zh": "落後補漲固定 15%", "mid_dev_pp": -5.1, "verdict": "未採用", "doc": "docs/v2.1_linkage_protocol.md"}
+{"version": "v2.1", "id": "g_seg_breadth5(a)", "market": "台股", "target": "族群因子", "zh": "族群上漲家數放進候選池", "mid_dev_pp": 0.0, "verdict": "未採用", "doc": "docs/v2.1_linkage_protocol.md"}
+{"version": "v2.1", "id": "g_seg_breadth5(b)", "market": "台股", "target": "族群因子", "zh": "族群上漲家數固定 15%", "mid_dev_pp": -1.5, "verdict": "未採用", "doc": "docs/v2.1_linkage_protocol.md"}
+{"version": "v2.2", "id": "B1", "market": "台股", "target": "急跌防守", "zh": "急跌時動能權重減半", "mid_dev_pp": 0.6, "verdict": "未採用", "doc": "docs/v2.2_crash_protocol.md"}
+{"version": "v2.2", "id": "B2", "market": "台股", "target": "急跌防守", "zh": "同上、維持 40 日", "mid_dev_pp": -0.3, "verdict": "未採用", "doc": "docs/v2.2_crash_protocol.md"}
+{"version": "v2.2", "id": "C2", "market": "台股", "target": "急跌防守", "zh": "同產業最多 2 檔", "mid_dev_pp": -3.8, "verdict": "未採用", "doc": "docs/v2.2_crash_protocol.md"}
+{"version": "v2.2", "id": "C3", "market": "台股", "target": "急跌防守", "zh": "同產業最多 3 檔", "mid_dev_pp": -1.07, "verdict": "前瞻觀察", "doc": "docs/v2.2_crash_protocol.md"}
+{"version": "v2.3", "id": "D1", "market": "台股", "target": "權重", "zh": "技術面上限 45%", "mid_dev_pp": 0.89, "verdict": "未採用", "doc": "docs/v2.3_protocol.md"}
+{"version": "v2.3", "id": "D2", "market": "台股", "target": "權重", "zh": "籌碼組合 15%", "mid_dev_pp": 1.77, "verdict": "未採用", "doc": "docs/v2.3_protocol.md"}
+{"version": "v2.3", "id": "S1", "market": "台股", "target": "權重", "zh": "券資比 15%", "mid_dev_pp": -3.97, "verdict": "未採用", "doc": "docs/v2.3_protocol.md"}
+{"version": "v2.3", "id": "S2", "market": "台股", "target": "權重", "zh": "只在急跌時加券資比", "mid_dev_pp": -0.32, "verdict": "前瞻觀察", "doc": "docs/v2.3_protocol.md"}
+{"version": "v2.5", "id": "N1", "market": "台股", "target": "選股因子", "zh": "急漲＋法人買 15%", "mid_dev_pp": -2.6, "verdict": "前瞻觀察", "doc": "docs/v2.5_protocol.md"}
+{"version": "v2.5", "id": "N2", "market": "台股", "target": "選股因子", "zh": "急漲＋融資未追 15%", "mid_dev_pp": -1.2, "verdict": "未採用", "doc": "docs/v2.5_protocol.md"}
+{"version": "v3.0", "id": "F1", "market": "台股", "target": "因子與加權", "zh": "殘差動能 15%", "mid_dev_pp": 1.8, "verdict": "前瞻觀察", "doc": "docs/v3.0_protocol.md"}
+{"version": "v3.0", "id": "F2", "market": "台股", "target": "因子與加權", "zh": "族群營收動能 15%", "mid_dev_pp": -5.9, "verdict": "未採用", "doc": "docs/v3.0_protocol.md"}
+{"version": "v3.0", "id": "F3", "market": "台股", "target": "因子與加權", "zh": "族群法人資金流 15%", "mid_dev_pp": 0.4, "verdict": "未採用", "doc": "docs/v3.0_protocol.md"}
+{"version": "v3.0", "id": "F4", "market": "台股", "target": "因子與加權", "zh": "注意力擴張 15%", "mid_dev_pp": -6.5, "verdict": "未採用", "doc": "docs/v3.0_protocol.md"}
+{"version": "v3.0", "id": "W1", "market": "台股", "target": "因子與加權", "zh": "名次加權", "mid_dev_pp": 4.6, "verdict": "採用", "doc": "docs/v3.0_protocol.md"}
+{"version": "v3.0", "id": "W2", "market": "台股", "target": "因子與加權", "zh": "市值平方根加權", "mid_dev_pp": 1.9, "verdict": "未採用", "doc": "docs/v3.0_protocol.md"}
+{"version": "v3.0", "id": "E1", "market": "台股", "target": "因子與加權", "zh": "F1＋F2＋F3 各 5%", "mid_dev_pp": 0.4, "verdict": "未採用", "doc": "docs/v3.0_protocol.md"}
+{"version": "v3.0", "id": "F1+W1", "market": "台股", "target": "因子與加權", "zh": "殘差動能＋名次加權", "mid_dev_pp": 8.3, "verdict": "未採用", "doc": "docs/v3.0_protocol.md"}
+{"version": "v3.1", "id": "H1", "market": "台股", "target": "因子與加權", "zh": "殘差動能 5%", "mid_dev_pp": 1.4, "verdict": "未採用", "doc": "docs/v3.1_protocol.md"}
+{"version": "v3.1", "id": "H2", "market": "台股", "target": "因子與加權", "zh": "殘差動能 10%", "mid_dev_pp": 2.4, "verdict": "未採用", "doc": "docs/v3.1_protocol.md"}
+{"version": "v3.1", "id": "H3", "market": "台股", "target": "因子與加權", "zh": "策略自身趨勢濾網", "mid_dev_pp": -1.4, "verdict": "未採用", "doc": "docs/v3.1_protocol.md"}
+{"version": "v3.1", "id": "H5", "market": "台股", "target": "因子與加權", "zh": "名次 × 波動倒數", "mid_dev_pp": -5.1, "verdict": "未採用", "doc": "docs/v3.1_protocol.md"}
+{"version": "v3.1", "id": "H6", "market": "台股", "target": "因子與加權", "zh": "H5＋殘差動能 10%", "mid_dev_pp": -1.4, "verdict": "未採用", "doc": "docs/v3.1_protocol.md"}
+{"version": "v3.4", "id": "LEADERS|短", "market": "美股", "target": "選股", "zh": "LEADERS、短線", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.4_us_protocol.md"}
+{"version": "v3.4", "id": "LEADERS|中", "market": "美股", "target": "選股", "zh": "LEADERS、中線", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.4_us_protocol.md"}
+{"version": "v3.4", "id": "LEADERS|長", "market": "美股", "target": "選股", "zh": "LEADERS、長線", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.4_us_protocol.md"}
+{"version": "v3.4", "id": "BALANCED|短", "market": "美股", "target": "選股", "zh": "BALANCED、短線", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.4_us_protocol.md"}
+{"version": "v3.4", "id": "BALANCED|中", "market": "美股", "target": "選股", "zh": "BALANCED、中線", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.4_us_protocol.md"}
+{"version": "v3.4", "id": "BALANCED|長", "market": "美股", "target": "選股", "zh": "BALANCED、長線", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.4_us_protocol.md"}
+{"version": "v3.4", "id": "MOM|短", "market": "美股", "target": "選股", "zh": "MOM、短線", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.4_us_protocol.md"}
+{"version": "v3.4", "id": "MOM|中", "market": "美股", "target": "選股", "zh": "MOM、中線", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.4_us_protocol.md"}
+{"version": "v3.4", "id": "MOM|長", "market": "美股", "target": "選股", "zh": "MOM、長線", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.4_us_protocol.md"}
+{"version": "v3.4", "id": "HIGH|短", "market": "美股", "target": "選股", "zh": "HIGH、短線", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.4_us_protocol.md"}
+{"version": "v3.4", "id": "HIGH|中", "market": "美股", "target": "選股", "zh": "HIGH、中線", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.4_us_protocol.md"}
+{"version": "v3.4", "id": "HIGH|長", "market": "美股", "target": "選股", "zh": "HIGH、長線", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.4_us_protocol.md"}
+{"version": "v3.4", "id": "TREND_Q|短", "market": "美股", "target": "選股", "zh": "TREND_Q、短線", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.4_us_protocol.md"}
+{"version": "v3.4", "id": "TREND_Q|中", "market": "美股", "target": "選股", "zh": "TREND_Q、中線", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.4_us_protocol.md"}
+{"version": "v3.4", "id": "TREND_Q|長", "market": "美股", "target": "選股", "zh": "TREND_Q、長線", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.4_us_protocol.md"}
+{"version": "v3.4", "id": "BAL_REV|短", "market": "美股", "target": "選股", "zh": "BAL_REV、短線", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.4_us_protocol.md"}
+{"version": "v3.4", "id": "BAL_REV|中", "market": "美股", "target": "選股", "zh": "BAL_REV、中線", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.4_us_protocol.md"}
+{"version": "v3.4", "id": "BAL_REV|長", "market": "美股", "target": "選股", "zh": "BAL_REV、長線", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.4_us_protocol.md"}
+{"version": "v3.5", "id": "grid001", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 1 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid002", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 2 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid003", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 3 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid004", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 4 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid005", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 5 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid006", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 6 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid007", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 7 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid008", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 8 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid009", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 9 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid010", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 10 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid011", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 11 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid012", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 12 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid013", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 13 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid014", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 14 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid015", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 15 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid016", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 16 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid017", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 17 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid018", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 18 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid019", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 19 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid020", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 20 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid021", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 21 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid022", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 22 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid023", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 23 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid024", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 24 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid025", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 25 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid026", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 26 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid027", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 27 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid028", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 28 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid029", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 29 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid030", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 30 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid031", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 31 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid032", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 32 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid033", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 33 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid034", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 34 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid035", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 35 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid036", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 36 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid037", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 37 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid038", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 38 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid039", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 39 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid040", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 40 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid041", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 41 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid042", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 42 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid043", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 43 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid044", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 44 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid045", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 45 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid046", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 46 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid047", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 47 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid048", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 48 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid049", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 49 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid050", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 50 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid051", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 51 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid052", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 52 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid053", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 53 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid054", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 54 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid055", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 55 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid056", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 56 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid057", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 57 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid058", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 58 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid059", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 59 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid060", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 60 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid061", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 61 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid062", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 62 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid063", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 63 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid064", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 64 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid065", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 65 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid066", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 66 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid067", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 67 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid068", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 68 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid069", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 69 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid070", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 70 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid071", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 71 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid072", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 72 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid073", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 73 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid074", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 74 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid075", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 75 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid076", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 76 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid077", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 77 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid078", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 78 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid079", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 79 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid080", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 80 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid081", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 81 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid082", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 82 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid083", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 83 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid084", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 84 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid085", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 85 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid086", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 86 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid087", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 87 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid088", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 88 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid089", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 89 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid090", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 90 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid091", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 91 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid092", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 92 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid093", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 93 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid094", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 94 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid095", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 95 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid096", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 96 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid097", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 97 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid098", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 98 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid099", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 99 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid100", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 100 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid101", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 101 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid102", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 102 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid103", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 103 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid104", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 104 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid105", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 105 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid106", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 106 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid107", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 107 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "grid108", "market": "美股", "target": "選股（4 母池 × 9 模型 × 3 期間）", "zh": "網格第 108 組", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "R1", "market": "美股", "target": "ETF 規則", "zh": "類股輪動", "mid_dev_pp": -1.2, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "R2", "market": "美股", "target": "ETF 規則", "zh": "雙動能", "mid_dev_pp": -1.3, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "R3", "market": "美股", "target": "ETF 規則", "zh": "200 日線趨勢", "mid_dev_pp": 1.8, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "R4", "market": "美股", "target": "ETF 規則", "zh": "QQQ／SPY", "mid_dev_pp": 1.7, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "R5", "market": "美股", "target": "ETF 規則", "zh": "SOXX／SPY", "mid_dev_pp": 1.6, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "T1", "market": "台股", "target": "選股因子", "zh": "風險調整動能 15%", "mid_dev_pp": 4.7, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.5", "id": "T2", "market": "台股", "target": "選股因子", "zh": "非彩券股 15%", "mid_dev_pp": -16.5, "verdict": "未採用", "doc": "docs/v3.5_protocol.md"}
+{"version": "v3.6", "id": "V1|短", "market": "美股", "target": "選股", "zh": "動能＋大盤濾網、短", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.6_protocol.md"}
+{"version": "v3.6", "id": "V1|中", "market": "美股", "target": "選股", "zh": "動能＋大盤濾網、中", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.6_protocol.md"}
+{"version": "v3.6", "id": "V1|長", "market": "美股", "target": "選股", "zh": "動能＋大盤濾網、長", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.6_protocol.md"}
+{"version": "v3.6", "id": "V2|短", "market": "美股", "target": "選股", "zh": "動能＋熊市濾網、短", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.6_protocol.md"}
+{"version": "v3.6", "id": "V2|中", "market": "美股", "target": "選股", "zh": "動能＋熊市濾網、中", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.6_protocol.md"}
+{"version": "v3.6", "id": "V2|長", "market": "美股", "target": "選股", "zh": "動能＋熊市濾網、長", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.6_protocol.md"}
+{"version": "v3.6", "id": "V3|短", "market": "美股", "target": "選股", "zh": "巨型股趨勢、短", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.6_protocol.md"}
+{"version": "v3.6", "id": "V3|中", "market": "美股", "target": "選股", "zh": "巨型股趨勢、中", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.6_protocol.md"}
+{"version": "v3.6", "id": "V3|長", "market": "美股", "target": "選股", "zh": "巨型股趨勢、長", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.6_protocol.md"}
+{"version": "v3.6", "id": "V4|短", "market": "美股", "target": "選股", "zh": "平衡動能＋濾網、短", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.6_protocol.md"}
+{"version": "v3.6", "id": "V4|中", "market": "美股", "target": "選股", "zh": "平衡動能＋濾網、中", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.6_protocol.md"}
+{"version": "v3.6", "id": "V4|長", "market": "美股", "target": "選股", "zh": "平衡動能＋濾網、長", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.6_protocol.md"}
+{"version": "v3.7", "id": "weekly", "market": "台股", "target": "反彈", "zh": "週刊組合（跌深、融資減、本益比低）", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.7_protocol.md"}
+{"version": "v3.9", "id": "Q1", "market": "台股", "target": "基本面因子", "zh": "利潤率擴張 15%", "mid_dev_pp": -6.1, "verdict": "未採用", "doc": "docs/v3.9_protocol.md"}
+{"version": "v3.9", "id": "Q2", "market": "台股", "target": "基本面因子", "zh": "獲利上修 15%", "mid_dev_pp": -1.3, "verdict": "未採用", "doc": "docs/v3.9_protocol.md"}
+{"version": "v3.9", "id": "Q3", "market": "台股", "target": "基本面因子", "zh": "成長合理價 15%", "mid_dev_pp": -1.0, "verdict": "未採用", "doc": "docs/v3.9_protocol.md"}
+{"version": "v3.11", "id": "P1", "market": "台股", "target": "部位", "zh": "修正期 ETF ＋20pp", "mid_dev_pp": null, "verdict": "採用", "doc": "docs/v3.11_protocol.md"}
+{"version": "v3.11", "id": "P2", "market": "台股", "target": "部位", "zh": "波動目標 → 0050", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.11_protocol.md"}
+{"version": "v3.11", "id": "P3", "market": "台股", "target": "部位", "zh": "波動目標 → 現金", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.11_protocol.md"}
+{"version": "v3.11", "id": "P4", "market": "台股", "target": "部位", "zh": "模型回撤控制", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.11_protocol.md"}
+{"version": "v3.12", "id": "R1a", "market": "台股", "target": "重測", "zh": "營收驚喜 15%（三期間）", "mid_dev_pp": 1.19, "verdict": "未採用", "doc": "docs/v3.12_protocol.md"}
+{"version": "v3.12", "id": "R1b", "market": "台股", "target": "重測", "zh": "營收驚喜 15%（中長線）", "mid_dev_pp": 1.19, "verdict": "前瞻觀察", "doc": "docs/v3.12_protocol.md"}
+{"version": "v3.12", "id": "R2", "market": "台股", "target": "重測", "zh": "中線籌碼組合 15%", "mid_dev_pp": 1.92, "verdict": "前瞻觀察", "doc": "docs/v3.12_protocol.md"}
+{"version": "v3.12", "id": "R3", "market": "台股", "target": "重測", "zh": "同產業最多 3 檔", "mid_dev_pp": -0.67, "verdict": "前瞻觀察", "doc": "docs/v3.12_protocol.md"}
+{"version": "v3.12", "id": "R4", "market": "台股", "target": "重測", "zh": "長線不混價格假說", "mid_dev_pp": 0.0, "verdict": "未採用", "doc": "docs/v3.12_protocol.md"}
+{"version": "v3.13", "id": "P5", "market": "台股", "target": "工具標籤因子", "zh": "部位規則 P5", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.13_protocol.md"}
+{"version": "v3.13", "id": "P6", "market": "台股", "target": "工具標籤因子", "zh": "部位規則 P6", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.13_protocol.md"}
+{"version": "v3.13", "id": "Y1", "market": "台股", "target": "工具標籤因子", "zh": "外資連買＋創月高", "mid_dev_pp": -5.75, "verdict": "未採用", "doc": "docs/v3.13_protocol.md"}
+{"version": "v3.13", "id": "Y2", "market": "台股", "target": "工具標籤因子", "zh": "法人週月都買", "mid_dev_pp": -7.05, "verdict": "未採用", "doc": "docs/v3.13_protocol.md"}
+{"version": "v3.13", "id": "Y3", "market": "台股", "target": "工具標籤因子", "zh": "剛放量起漲", "mid_dev_pp": -2.6, "verdict": "未採用", "doc": "docs/v3.13_protocol.md"}
+{"version": "v3.13", "id": "Y4", "market": "台股", "target": "工具標籤因子", "zh": "營收利多順漲", "mid_dev_pp": -4.29, "verdict": "未採用", "doc": "docs/v3.13_protocol.md"}
+{"version": "v3.14", "id": "E0", "market": "台股", "target": "消融與同業定義", "zh": "無營收相對同業", "mid_dev_pp": 30.64, "verdict": "只報告", "doc": "docs/v3.14_protocol.md"}
+{"version": "v3.14", "id": "E1", "market": "台股", "target": "消融與同業定義", "zh": "2026 產業鏈同業", "mid_dev_pp": 32.88, "verdict": "未採用", "doc": "docs/v3.14_protocol.md"}
+{"version": "v3.14", "id": "E2", "market": "台股", "target": "消融與同業定義", "zh": "官方產業別同業", "mid_dev_pp": 32.69, "verdict": "採用", "doc": "docs/v3.14_protocol.md"}
+{"version": "v3.14", "id": "E3", "market": "台股", "target": "消融與同業定義", "zh": "不分同業", "mid_dev_pp": 31.7, "verdict": "未採用", "doc": "docs/v3.14_protocol.md"}
+{"version": "v3.14", "id": "B3", "market": "台股", "target": "消融與同業定義", "zh": "拿掉反推 EPS、ROE", "mid_dev_pp": -0.43, "verdict": "只報告", "doc": "docs/v3.14_protocol.md"}
+{"version": "v3.14", "id": "AB", "market": "台股", "target": "消融與同業定義", "zh": "只有固定假說", "mid_dev_pp": null, "verdict": "只報告", "doc": "docs/v3.14_protocol.md"}
+{"version": "v3.14", "id": "AC", "market": "台股", "target": "消融與同業定義", "zh": "只有稀疏模型", "mid_dev_pp": null, "verdict": "只報告", "doc": "docs/v3.14_protocol.md"}
+{"version": "v3.14", "id": "AD", "market": "台股", "target": "消融與同業定義", "zh": "四訊號等權", "mid_dev_pp": null, "verdict": "只報告", "doc": "docs/v3.14_protocol.md"}
+{"version": "v3.15", "id": "N1", "market": "台股", "target": "綜合調整", "zh": "動能上限 35%", "mid_dev_pp": 0.84, "verdict": "未採用", "doc": "docs/v3.15_protocol.md"}
+{"version": "v3.15", "id": "N2", "market": "台股", "target": "綜合調整", "zh": "稀疏 50%＋動能上限", "mid_dev_pp": 6.06, "verdict": "未採用", "doc": "docs/v3.15_protocol.md"}
+{"version": "v3.15", "id": "N3", "market": "台股", "target": "綜合調整", "zh": "產業調整後動能", "mid_dev_pp": 2.08, "verdict": "前瞻觀察", "doc": "docs/v3.15_protocol.md"}
+{"version": "v3.15", "id": "N4", "market": "台股", "target": "綜合調整", "zh": "急跌轉向成長低波", "mid_dev_pp": -0.68, "verdict": "未採用", "doc": "docs/v3.15_protocol.md"}
+{"version": "v3.15", "id": "N5", "market": "台股", "target": "綜合調整", "zh": "基本面加速品質 15%", "mid_dev_pp": 2.42, "verdict": "未採用", "doc": "docs/v3.15_protocol.md"}
+{"version": "v3.15", "id": "N6", "market": "台股", "target": "綜合調整", "zh": "長線入選門檻 t > 2", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.15_protocol.md"}
+{"version": "v3.15", "id": "R1", "market": "台股", "target": "綜合調整", "zh": "穩健型 15% 疊加", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.15_protocol.md"}
+{"version": "v3.15", "id": "R2", "market": "台股", "target": "綜合調整", "zh": "持股 12 檔", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.15_protocol.md"}
+{"version": "v3.15", "id": "R3", "market": "台股", "target": "綜合調整", "zh": "名次 × 波動倒數、10 檔", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.15_protocol.md"}
+{"version": "v3.15", "id": "R4", "market": "台股", "target": "綜合調整", "zh": "長線動能上限＋急跌轉向", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.15_protocol.md"}
+{"version": "v3.17", "id": "C1", "market": "台股", "target": "急跌換股", "zh": "避開斷頭賣壓", "mid_dev_pp": -0.03, "verdict": "未採用", "doc": "docs/v3.17_protocol.md"}
+{"version": "v3.17", "id": "C2", "market": "台股", "target": "急跌換股", "zh": "避開連續跌停", "mid_dev_pp": -0.06, "verdict": "未採用", "doc": "docs/v3.17_protocol.md"}
+{"version": "v3.17", "id": "C3", "market": "台股", "target": "急跌換股", "zh": "減碼轉 0050", "mid_dev_pp": 0.01, "verdict": "未採用", "doc": "docs/v3.17_protocol.md"}
+{"version": "v3.17", "id": "C4", "market": "台股", "target": "急跌換股", "zh": "改用反彈候選", "mid_dev_pp": 0.91, "verdict": "前瞻觀察", "doc": "docs/v3.17_protocol.md"}
+{"version": "v3.17", "id": "C5", "market": "台股", "target": "急跌換股", "zh": "C1＋C2", "mid_dev_pp": -0.08, "verdict": "未採用", "doc": "docs/v3.17_protocol.md"}
+{"version": "v3.18", "id": "A1", "market": "台股", "target": "狀態調整", "zh": "狀態條件權重", "mid_dev_pp": -4.1, "verdict": "未採用", "doc": "docs/v3.18_protocol.md"}
+{"version": "v3.18", "id": "A2", "market": "台股", "target": "狀態調整", "zh": "風險控管動能", "mid_dev_pp": -0.2, "verdict": "未採用", "doc": "docs/v3.18_protocol.md"}
+{"version": "v3.18", "id": "A3", "market": "台股", "target": "狀態調整", "zh": "美股風險關閉", "mid_dev_pp": 1.7, "verdict": "前瞻觀察", "doc": "docs/v3.18_protocol.md"}
+{"version": "v3.18", "id": "A4", "market": "台股", "target": "狀態調整", "zh": "擁擠度因子 5%", "mid_dev_pp": -4.4, "verdict": "未採用", "doc": "docs/v3.18_protocol.md"}
+{"version": "v3.18", "id": "A5", "market": "台股", "target": "狀態調整", "zh": "反彈期加反彈候選", "mid_dev_pp": -4.2, "verdict": "未採用", "doc": "docs/v3.18_protocol.md"}
+{"version": "v3.19", "id": "U1", "market": "美股", "target": "選股", "zh": "隔夜動能", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.19_protocol.md"}
+{"version": "v3.19", "id": "U2", "market": "美股", "target": "選股", "zh": "爆量日動能", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.19_protocol.md"}
+{"version": "v3.19", "id": "U3", "market": "美股", "target": "選股", "zh": "同期季節性", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.19_protocol.md"}
+{"version": "v3.19", "id": "U4", "market": "美股", "target": "選股", "zh": "動能 × 流動性 50 檔", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.19_protocol.md"}
+{"version": "v3.19", "id": "U5", "market": "美股", "target": "選股", "zh": "多訊號", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.19_protocol.md"}
+{"version": "v3.19", "id": "L1", "market": "台股", "target": "開盤預測", "zh": "族群開盤", "mid_dev_pp": null, "verdict": "通過（只供盤前參考）", "doc": "docs/v3.19_protocol.md"}
+{"version": "v3.19", "id": "L2", "market": "台股", "target": "開盤預測", "zh": "個股相對開盤", "mid_dev_pp": null, "verdict": "通過（只供盤前參考）", "doc": "docs/v3.19_protocol.md"}
+{"version": "v3.20", "id": "M1", "market": "台股", "target": "機器學習", "zh": "GBM 排序", "mid_dev_pp": -34.4, "verdict": "未採用", "doc": "docs/v3.20_protocol.md"}
+{"version": "v3.20", "id": "M2", "market": "台股", "target": "機器學習", "zh": "線性＋GBM 集成", "mid_dev_pp": -24.1, "verdict": "未採用", "doc": "docs/v3.20_protocol.md"}
+{"version": "v3.20", "id": "M3", "market": "台股", "target": "機器學習", "zh": "GBM 拿掉狀態特徵", "mid_dev_pp": null, "verdict": "只報告", "doc": "docs/v3.20_protocol.md"}
+{"version": "v3.20", "id": "M4", "market": "台股", "target": "機器學習", "zh": "GBM 濾網", "mid_dev_pp": -7.4, "verdict": "未採用", "doc": "docs/v3.20_protocol.md"}
+{"version": "v3.20", "id": "S1", "market": "台股", "target": "機器學習", "zh": "短線改用中線分數", "mid_dev_pp": 0.0, "verdict": "與現行相同", "doc": "docs/v3.20_protocol.md"}
+{"version": "v3.20", "id": "U6", "market": "美股", "target": "機器學習", "zh": "GBM 排序", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.20_protocol.md"}
+{"version": "v3.21", "id": "W8", "market": "台股", "target": "輝達事件", "zh": "押高連動股回吐", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.21_protocol.md"}
+{"version": "v3.21", "id": "W9", "market": "台股", "target": "輝達事件", "zh": "押高連動股延續", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.21_protocol.md"}
+{"version": "v3.21", "id": "W10", "market": "台股", "target": "輝達事件", "zh": "不新買輝達 β 最高 10%", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.21_protocol.md"}
+{"version": "v3.23", "id": "B1a", "market": "組合", "target": "贏過 0050", "zh": "市值前 50 選 8", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.23_protocol.md"}
+{"version": "v3.23", "id": "B1b", "market": "組合", "target": "贏過 0050", "zh": "市值前 100 選 8", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.23_protocol.md"}
+{"version": "v3.23", "id": "B2", "market": "組合", "target": "贏過 0050", "zh": "0050 增強", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.23_protocol.md"}
+{"version": "v3.23", "id": "B3", "market": "組合", "target": "贏過 0050", "zh": "台積電錨定＋模型", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.23_protocol.md"}
+{"version": "v3.23", "id": "B4", "market": "組合", "target": "贏過 0050", "zh": "趨勢切換", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.23_protocol.md"}
+{"version": "v3.23", "id": "B5", "market": "組合", "target": "贏過 0050", "zh": "核心衛星＋趨勢", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.23_protocol.md"}
+{"version": "v3.23", "id": "B6", "market": "組合", "target": "贏過 0050", "zh": "0050 增強＋趨勢", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.23_protocol.md"}
+{"version": "v3.23", "id": "B7", "market": "組合", "target": "贏過 0050", "zh": "0050 正 2＋200 日線", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.23_protocol.md"}
+{"version": "v3.23", "id": "F3", "market": "台股", "target": "經典理論", "zh": "費氏位置因子", "mid_dev_pp": null, "verdict": "未採用", "doc": "docs/v3.23_protocol.md"}
+{"version": "v3.23", "id": "T1", "market": "台股", "target": "經典理論", "zh": "神奇公式", "mid_dev_pp": null, "verdict": "只報告", "doc": "docs/v3.23_protocol.md"}
+{"version": "v3.23", "id": "T2", "market": "台股", "target": "經典理論", "zh": "葛拉漢價值", "mid_dev_pp": null, "verdict": "只報告", "doc": "docs/v3.23_protocol.md"}
+{"version": "v3.23", "id": "T3", "market": "台股", "target": "經典理論", "zh": "低波動", "mid_dev_pp": null, "verdict": "只報告", "doc": "docs/v3.23_protocol.md"}
+{"version": "v3.23", "id": "T4", "market": "台股", "target": "經典理論", "zh": "52 週新高", "mid_dev_pp": null, "verdict": "只報告", "doc": "docs/v3.23_protocol.md"}
+{"version": "v3.23", "id": "T5", "market": "台股", "target": "經典理論", "zh": "雙動能", "mid_dev_pp": null, "verdict": "只報告", "doc": "docs/v3.23_protocol.md"}
+{"version": "v3.23", "id": "T6", "market": "台股", "target": "經典理論", "zh": "萬聖節效應", "mid_dev_pp": null, "verdict": "只報告", "doc": "docs/v3.23_protocol.md"}
+{"version": "v3.23", "id": "T7", "market": "台股", "target": "經典理論", "zh": "200 日均線", "mid_dev_pp": null, "verdict": "只報告", "doc": "docs/v3.23_protocol.md"}
+{"version": "v3.24", "id": "W11", "market": "台股", "target": "避開擁擠", "zh": "不新買投信累計買超最高 10%", "mid_dev_pp": null, "verdict": "前瞻觀察", "doc": "docs/v3.24_protocol.md"}
+{"version": "v3.24", "id": "W12", "market": "台股", "target": "避開擁擠", "zh": "只在急跌時不新買", "mid_dev_pp": null, "verdict": "前瞻觀察", "doc": "docs/v3.24_protocol.md"}
+{"version": "v3.34", "id": "K1", "market": "組合", "target": "資金配置", "zh": "中線 100%", "mid_dev_pp": null, "verdict": "參考", "doc": "docs/v3.34_protocol.md"}
+{"version": "v3.34", "id": "K2", "market": "組合", "target": "資金配置", "zh": "0050 兩成＋中長各四成", "mid_dev_pp": null, "verdict": "參考", "doc": "docs/v3.34_protocol.md"}
+{"version": "v3.34", "id": "K3", "market": "組合", "target": "資金配置", "zh": "台積電一檔", "mid_dev_pp": null, "verdict": "參考", "doc": "docs/v3.34_protocol.md"}
+{"version": "v3.34", "id": "K4", "market": "組合", "target": "資金配置", "zh": "0050 五成＋中線五成", "mid_dev_pp": null, "verdict": "參考", "doc": "docs/v3.34_protocol.md"}
+{"version": "v3.34", "id": "K5", "market": "組合", "target": "資金配置", "zh": "台積電四成＋中線六成", "mid_dev_pp": null, "verdict": "參考", "doc": "docs/v3.34_protocol.md"}
+{"version": "v3.34", "id": "K6", "market": "組合", "target": "資金配置", "zh": "0050 六成＋台積電一成＋中線三成", "mid_dev_pp": null, "verdict": "參考", "doc": "docs/v3.34_protocol.md"}
+{"version": "v3.34", "id": "K7", "market": "組合", "target": "資金配置", "zh": "自動調整核心", "mid_dev_pp": null, "verdict": "參考", "doc": "docs/v3.34_protocol.md"}
+{"version": "v3.34", "id": "K8", "market": "組合", "target": "資金配置", "zh": "0050 七成＋中線三成", "mid_dev_pp": null, "verdict": "參考", "doc": "docs/v3.34_protocol.md"}
+{"version": "v3.49.9", "id": "US-B0PRICE", "market": "美股", "target": "選股", "zh": "B0 價格部位搬到標普 500", "mid_dev_pp": -5.6, "verdict": "未採用", "doc": "docs/v3.49.9_protocol.md"}

@@ -54,6 +54,8 @@ def main():
     if args.from_watch and args.file:a.error("資料來源不能同時使用")
     if args.events and not args.file:a.error("--events 只能搭配 --file")
     if args.from_watch:
+        import os
+        os.environ.setdefault("KOSTO_YAHOO","1")              # 使用者在指令列明確要求下載觀察池日線
         feeds=[]
         for scope in (args.market,args.market+"_ETF"):
             src,bad=fetch_watch(scope,DEFAULT[scope],args.years)

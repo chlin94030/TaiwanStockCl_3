@@ -1,0 +1,15 @@
+[theme]
+# v3.49.9 雜誌版面：白紙、墨字、群青主色（黃色只用在色塊）。想用深色：base 改 "dark"、刪掉下面四行顏色（版面會自動換成深色色盤）
+base = "light"
+primaryColor = "#2743d3"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f4f5f6"
+textColor = "#24262c"
+
+[server]
+enableStaticServing = true   # v3.49.9 自備的數字字型放在 static/
+maxUploadSize = 50
+disconnectedSessionTTL = 60   # v3.40：斷線的分頁 60 秒後釋放（原本 120）
+
+[browser]
+gatherUsageStats = false

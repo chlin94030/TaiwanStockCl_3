@@ -9,16 +9,21 @@ from __future__ import annotations
 
 import numpy as np
 
-from .plates import FAMS, family_of
+from .families import ORDER, of
 
-FAMILIES = tuple(n for n, _ in FAMS)
+FAMILIES = ORDER
 LINES = ("EQ4-C0", "EQ4", "EV8", "W21", "Q-EQ", "Q16", "OPT-EHO", "KX")
 KEEP = 60
 
 
-def _fam(names: list[str]) -> np.ndarray:
+def _fam(names: list[str], w=None) -> np.ndarray:
+    """每個因子屬於第幾族（kosto/families.py）。v3.51.0：以前認不得的代號一律算籌碼，Q16 的扣大盤動能（t_rmom240）因此被記成籌碼；
+    現在代號沒列就失敗；停用的連動族（−1）只要有權重也失敗。"""
     g = {n: i for i, n in enumerate(FAMILIES)}
-    return np.array([g.get(family_of(f), g["籌碼"]) for f in names])                     # h_conc_res（集保）歸籌碼
+    k = np.array([g.get(of(f), -1) for f in names])
+    if w is not None and (np.abs(np.asarray(w, float))[k < 0] > 1e-9).any():
+        raise ValueError("有權重落在不在歸因表裡的族：" + "、".join(f for f, q, v in zip(names, k, w) if q < 0 and abs(v) > 1e-9))
+    return k
 
 
 def one(Z: np.ndarray, w: np.ndarray, fam: np.ndarray) -> dict | None:
@@ -36,7 +41,14 @@ def one(Z: np.ndarray, w: np.ndarray, fam: np.ndarray) -> dict | None:
         return None
     share = a / a.sum()
     return {"nominal": [float(share[fam == k].sum()) for k in range(len(FAMILIES))], "actual": [float(((P[:, k] - P[:, k].mean()) * (s - s.mean())).sum() / v) for k in range(len(FAMILIES))],
-            "max": float(share.max()), "max_i": int(share.argmax()), "eff_n": float(1 / (share ** 2).sum()), "score": s}
+            "max": float(share.max()), "max_i": int(share.argmax()), "eff_n": float(1 / (share ** 2).sum()), "score": s, "parts": P}
+
+
+def dropped(P: np.ndarray, s: np.ndarray, top: int = 8) -> list[int]:
+    """拿掉一族（分數減掉那一族）以後，前 top 名會換掉幾席。v3.51.0（RC17 5.1 之四）：分數變異貢獻說的是橫斷面起伏，這個才是對名單的影響。"""
+    best = lambda x: set(np.argsort(-x, kind="stable")[:top].tolist())                       # noqa: E731
+    b = best(s)
+    return [len(b - best(s - P[:, k])) for k in range(P.shape[1])]
 
 
 def _rank(x: np.ndarray) -> np.ndarray:
@@ -47,6 +59,7 @@ def _rank(x: np.ndarray) -> np.ndarray:
 
 def profile(view, W: list, names: list[str], dates, base: dict | None = None, keep: int = KEEP, top: int = 8) -> dict:
     """最近 keep 個換股日。base＝{期別: (母池代號, 分數)}，用來算和 B0 的重疊與名次相關；母池相同才比。"""
+    from .lines350 import cross_share
     names = [*names, "h_conc_res"]
     rows, keepers = [], {}
     n = len(W)
@@ -54,13 +67,15 @@ def profile(view, W: list, names: list[str], dates, base: dict | None = None, ke
         if W[i] is None:
             continue
         w = np.asarray(W[i], float)
-        x = one(view.Z[i], w, _fam(names[:len(w)]))
+        x = one(view.Z[i], w, _fam(names[:len(w)], w))
         if x is None:
             continue
-        m, s = np.asarray(view.members[i]), x.pop("score")
+        m, s, P = np.asarray(view.members[i]), x.pop("score"), x.pop("parts")
         keepers[i] = (m, s)
         r = {"date": str(dates[i])[:10], "pool": len(m), **{k: (round(v, 4) if isinstance(v, float) else [round(q, 4) for q in v] if isinstance(v, list) else v) for k, v in x.items()}, "max_f": names[x["max_i"]]}
         r.pop("max_i")
+        r["drop"] = dropped(P, s, top)
+        r["cross"] = round(cross_share({f: float(v) for f, v in zip(names, w) if abs(v) > 1e-12}), 4)
         b = (base or {}).get(i)
         if b is not None and len(b[0]) == len(m) and (b[0] == m).all():
             r["overlap"] = int(len(set(np.argsort(-s, kind="stable")[:top]) & set(np.argsort(-b[1], kind="stable")[:top])))
@@ -68,8 +83,8 @@ def profile(view, W: list, names: list[str], dates, base: dict | None = None, ke
         rows.append(r)
     if not rows:
         return {}
-    avg = {k: [round(float(np.mean([r[k][j] for r in rows])), 4) for j in range(len(FAMILIES))] for k in ("nominal", "actual")}
-    for k in ("max", "eff_n", "overlap", "corr"):
+    avg = {k: [round(float(np.mean([r[k][j] for r in rows])), 4) for j in range(len(FAMILIES))] for k in ("nominal", "actual", "drop")}
+    for k in ("max", "eff_n", "overlap", "corr", "cross"):
         v = [r[k] for r in rows if k in r]
         if v:
             avg[k] = round(float(np.mean(v)), 3)
@@ -134,6 +149,6 @@ def run(R, res: dict) -> dict:
 def rows(x: dict) -> list[dict]:
     """攤平成一列一天（CSV 用）。"""
     f = x["families"]
-    return [{"期間": h, "線": k, "換股日": r["date"], "母池檔數": r["pool"], **{f"名目_{n}": r["nominal"][i] for i, n in enumerate(f)}, **{f"實際_{n}": r["actual"][i] for i, n in enumerate(f)},
+    return [{"期間": h, "線": k, "換股日": r["date"], "母池檔數": r["pool"], **{f"名目_{n}": r["nominal"][i] for i, n in enumerate(f)}, **{f"實際_{n}": r["actual"][i] for i, n in enumerate(f)}, **({f"拿掉換幾席_{n}": r["drop"][i] for i, n in enumerate(f)} if "drop" in r else {}), "跨市場沒有重現": r.get("cross", ""),
              "最大單一因子": r["max_f"], "最大單一權重": r["max"], "有效因子數": r["eff_n"], "前八名和B0重疊": r.get("overlap", ""), "名次和B0相關": r.get("corr", "")}
             for h, ls in x["h"].items() for k, p in ls.items() for r in p["daily"]]

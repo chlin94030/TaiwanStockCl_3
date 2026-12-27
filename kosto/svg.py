@@ -6,9 +6,9 @@ import html
 import numpy as np
 import pandas as pd
 
-PALETTE = ["#2563eb", "#6b7280", "#d97706", "#7c3aed", "#0d9488", "#db2777", "#65a30d"]
+PALETTE = ["#2743d3", "#e0a100", "#a3246f", "#159a90", "#d9632b", "#7f8fe8", "#8b8f98"]
 STAGE_COLOR = {"A1": "#16a34a", "A2": "#86efac", "A3": "#f59e0b", "B1": "#f97316", "B2": "#dc2626",
-               "B3": "#3b82f6", "UNKNOWN": "#d1d5db"}
+               "B3": "#2743d3", "UNKNOWN": "#d1d5db"}
 
 
 def _nice_ticks(lo, hi, n=5):

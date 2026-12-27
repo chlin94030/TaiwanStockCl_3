@@ -3,7 +3,7 @@
 
 規則（寫在設定檔 research.auto_promote，可關閉）：
   * 候選＝冠軍在 GRID 每個維度往上／往下一格（精簡因子數 k、價格假說比例、成長假說比例、續抱倍數、持股檔數）。
-  * 分數只用開發期（盲測期不參與）：五種換股日平均的年化超額報酬與資訊比率；再看 2019-20 未用期間不可明顯退步。
+  * 分數只用開發期（歷史留出期不參與）：五種換股日平均的年化超額報酬與資訊比率；再看 2019-20 未用期間不可明顯退步。
   * 每日合格：超額 ≥ 冠軍 + min_gain、資訊比率不低於冠軍、2019-20 超額不低於冠軍 − 5pp。
   * v2.4 風險護欄：開發期最大回撤不可比冠軍深超過 auto_max_mdd_worse（預設 2 個百分點，與 v1.9「平衡型」門檻一致）。
     理由：v1.4→v1.7→v1.9 每一步都「多一點報酬、深一點回撤」，長線開發期最大回撤由 −39% 累積到 −45%，
@@ -229,19 +229,21 @@ def update(prev: dict | None, rows: list[dict], res: dict, cfg: dict, cfg_eff: d
     return st
 
 
-def log_picks(st: dict, res: dict, keep: int = 400, now=None) -> dict:
+def log_picks(st: dict, res: dict, keep: int = 2500, now=None) -> dict:
     """前瞻紀錄：保存每天實際公布的名單（日期、期間、名單）；同一天多次執行以最後一次（完整資料）為準。
     v3.49.2（真實驗證報告發現）：
       * 名單日期比紀錄裡最新的日期還早（換股日倒退，例如 12-18 之後又跑出 12-15）→ 不寫入、不覆蓋，只記一筆事件；
         3.49.1 以前會把 12-15 當天公布過的名單換成事後重算的版本。
-      * 台北 23:00 之後、資料已定版的那一次記為 sealed；之後同一天重跑不再覆蓋（與實績閉環的正式封存同一規則）。"""
+      * 台北 23:00 之後、資料已定版的那一次記為 sealed；之後同一天重跑不再覆蓋（與實績閉環的正式封存同一規則）。
+    v3.51.0（RC17 P0-A）：還要早於下一次可以成交的截止（下一個交易日 08:30），否則只供回顧、之後也不會變成正式；開盤前已經有的預覽不會被事後的版本換掉。"""
+    from . import sealtime as ST
     d = res["protocol"]["last_date"]
     hs = set(res["horizons"])
     old = list(st.get("picks_log", []))
     newest = max((x["date"] for x in old), default=None)
-    now = pd.Timestamp(now) if now is not None else pd.Timestamp.now(tz="Asia/Taipei")
-    if now.tzinfo is None:
-        now = now.tz_localize("Asia/Taipei")
+    ds = res.get("data_status") or {}
+    q = ST.qualify(d, bool(ds.get("final")), now)
+    now = q["at"]
     if newest and str(d) < str(newest):
         ev = list(st.get("signal_events", []))
         ev.append({"type": "regress", "run_signal_date": str(d), "newest_logged": str(newest), "at": now.isoformat(timespec="seconds")})
@@ -249,15 +251,22 @@ def log_picks(st: dict, res: dict, keep: int = 400, now=None) -> dict:
         st.setdefault("live_since", old[0]["date"] if old else d)
         return st
     sealed = {(x["date"], x["h"]) for x in old if x.get("sealed")}
-    ds = res.get("data_status") or {}
-    seal_now = bool(ds.get("final")) and now >= pd.Timestamp(f"{d} 23:00", tz="Asia/Taipei")
+    if q["state"] == "late":                                                                                # 已經可以成交了：開盤前寫過的留著，不拿事後的版本換掉
+        sealed |= {(x["date"], x["h"]) for x in old if x["date"] == d and not x.get("late")}
     log = [x for x in old if not (x["date"] == d and x["h"] in hs and (x["date"], x["h"]) not in sealed)]   # 同一天重跑（初版→完整版）以最後一次為準
     for h, hb in res["horizons"].items():
         if (d, h) in sealed:
             continue
-        e = {"date": d, "h": h, "days": int(hb["days"]), "picks": [p["ticker"] for p in hb["latest"]["picks"]]}
-        if seal_now:
-            e["sealed"] = True
+        ps = hb["latest"]["picks"]
+        e = {"date": d, "h": h, "days": int(hb["days"]), "picks": [p["ticker"] for p in ps]}
+        if ps and all(p.get("w") is not None for p in ps):
+            e["w"] = [round(float(p["w"]), 9) for p in ps]      # v3.49.7：連資金比重一起封存
+        if not ps:
+            e["state"] = "空手"                                  # 有跑、沒有合格標的＝合法空手；和「沒有產生」「來源故障」分開
+        if q["ok"]:
+            e |= ST.stamp(e, q, res.get("meta"))
+        elif q["state"] == "late":
+            e |= {"late": q["why"], "at": q["at"].isoformat(timespec="seconds")}
         log.append(e)
     st["picks_log"] = log[-keep * 3:]
     st.setdefault("live_since", log[0]["date"] if log else d)

@@ -541,7 +541,7 @@ def validation(s,d):
     title("前瞻驗效",fw["review"])
     kpi([("原始名單",str(fw["records"])),("已結算",str(fw["settled"])),("未結算",str(fw["pending"]))])
     markup('<div class="box">'+line("有選股的非重疊樣本",str(fw["test"]["n"]))+line("逾期缺資料",str(fw["late"]))+
-           line("已結算平均費後超額",pct(fw["test"]["mean"]))+line("等權因子版平均超額",pct(fw["shadow"]["mean"]))+
+           line("已結算平均費後超額（兩邊都扣成本）",pct(fw["test"].get("mean_net",fw["test"]["mean"])))+line("等權因子版平均超額（兩邊都扣成本）",pct(fw["shadow"].get("mean_net",fw["shadow"]["mean"])))+
            line("研究狀態",fw["action"])+'</div>')
     if not fw["records"]:info("尚無可採計的前瞻紀錄。即時試看和歷史回測均不會補入前瞻帳本。")
     if not s["demo"]:
@@ -550,9 +550,9 @@ def validation(s,d):
         st.dataframe([dict(訊號日=v["date"],預計到期日=v["due"],標的="、".join(v["names"]) or "空手",
              平均費後超額=pct((v["result"] or {}).get("diff")) if v["names"] else "空手") for v in fw["recent"]],hide_index=True)
     title("保留期間的歷史重播",h["split"]+" 起")
-    kpi([("非重疊樣本",str(t["n"])),("平均費後超額",pct(t["mean"])),("最大回撤",pct(t["maxdd"]))])
+    kpi([("非重疊樣本",str(t["n"])),("平均費後超額（兩邊都扣成本）",pct(t.get("mean_net",t["mean"]))),("最大回撤",pct(t["maxdd"]))])
     markup('<div class="box">'+line("採用門檻",str(s["threshold"])+(" · 開發期入選" if h["calibrated"] else " · 固定觀察值"))+
-           line("成本加倍的平均超額",pct(t["stress"]))+line("勝過母池比例",pct(t["win"]))+line("有效成交比率",pct(t["fill"]))+
+           line("成本加倍的平均超額",pct(t.get("stress_net",t["stress"])))+line("勝過母池比例",pct(t.get("win_net",t["win"])))+line("有效成交比率",pct(t["fill"]))+
            line("未結清／空手期間",str(t["unknown"])+" ／ "+str(t["empty"]))+line("因子等權對照超額",pct(h["shadow"]["mean"]))+
            line("是否達研究要求","通過" if h["passed"] else "未通過或證據不足")+'</div>')
     if t["n"]<12:
@@ -617,10 +617,12 @@ def main(embedded=False):
         else:validation(s,d)
         with st.expander("匯出決策與來源紀錄"):
             st.caption("決策 "+d["decision_id"]+" · "+d["time"]+"。檔案含持股試算資訊，請自行保管。")
-            output=dict(data={k:v for k,v in s.items() if k!="rows"},decision=d)
+            nature="研究試算：每日決策的自選池排名，不是正式名單，也不是可新增部位"                     # v3.51.0（RC17 8.3）匯出檔帶資料截止日與性質
+            output=dict(asof=s["asof"],nature=nature,data={k:v for k,v in s.items() if k!="rows"},decision=d)
             st.download_button("下載完整 JSON",json.dumps(output,ensure_ascii=False,allow_nan=False,indent=2).encode(),
                        file_name="KOSTO_"+d["decision_id"]+".json",mime="application/json",width="stretch")
             plain=table(d["rows"]).map(lambda v:"'"+v if isinstance(v,str) and v.lstrip().startswith(("=","+","-","@")) else v)
+            plain=plain.assign(資料截止=s["asof"],性質=nature)
             st.download_button("下載排名 CSV",plain.to_csv(index=False).encode("utf-8-sig"),
                        file_name="KOSTO_"+s["snapshot_id"]+".csv",mime="text/csv",width="stretch")
         st.caption("未連接券商 · 沒有自動下單。報價、成交和費用均須以交易管道確認。")

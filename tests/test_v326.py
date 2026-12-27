@@ -219,8 +219,8 @@ def test_overnight_session_stats_and_log():
     Bs = SimpleNamespace(days=pd.DatetimeIndex(["2026-12-07", "2026-12-08"]))
     lg = OV.update_log([], Bs, fetch=lambda sym: d)
     assert lg[-1]["date"] == "2026-12-08" and abs(lg[-1]["NVDA"]["ret_1330"] - 0.02) < 1e-9
-    lg2 = OV.update_log(lg, Bs, fetch=lambda sym: None)                                          # 同一天重跑 → 取代
-    assert len(lg2) == 1 and lg2[0]["NVDA"]["n"] == 0
+    lg2 = OV.update_log(lg, Bs, fetch=lambda sym: None)                                          # v3.49.8 同一天重跑抓不到 → 保留已存的，不用空值蓋掉
+    assert len(lg2) == 1 and lg2[0]["NVDA"] == lg[-1]["NVDA"]
     assert OV.update_log(["x"], SimpleNamespace(days=pd.DatetimeIndex(["2026-12-04"])), fetch=lambda s: d) == ["x"]   # 夜盤開始前不記
     assert list(OV.log_frame(lg).columns) == ["date"] + [s for s, _ in OV.SYMS]
 
@@ -234,11 +234,11 @@ def test_app_overnight_html():
             {"sym": "TSM", "name": "台積電 ADR", "n": 20, "price": 300.0, "ret": -0.01, "ret_1330": -0.012, "time": "2026-12-08 13:20"},
             {"sym": "MU", "name": "美光", "n": 0, "price": np.nan, "ret": np.nan, "ret_1330": np.nan, "time": None}]
     h = g["overnight_html"](rows, now=pd.Timestamp("2026-12-08 11:00"), fx=32.0, tw=1800.0)
-    for s in ("🌙 美股夜盤", "輝達", "+2.10%", "13:25", "台積電 ADR 夜盤換算溢價", "+6.7%", "限價單", "docs/v3.26_protocol.md"):
+    for s in ("美股夜盤", "輝達", "+2.10%", "13:25", "台積電 ADR 夜盤換算溢價", "+6.7%", "限價單", "docs/v3.26_protocol.md"):
         assert s in h, s
     assert "美光" not in h
     c = g["overnight_html"](rows, now=pd.Timestamp("2026-12-08 11:00"), compact=True)
-    assert "🌙 輝達" in c and "美光" not in c
+    assert "輝達" in c and "美光" not in c
     assert "沒有夜盤成交資料" in g["overnight_html"](rows[2:], now=pd.Timestamp("2026-12-08 11:00"))
 
 

@@ -160,12 +160,16 @@ def settle(f,i,h,names,pool,bp,caps=None):
 def summarize(trades):
     valid=[v for v in trades if v is not None and not v["abstain"]]
     result={"n":len(valid),"unknown":sum(v is None for v in trades),"empty":sum(v is not None and v["abstain"] for v in trades)}
-    if not valid:return {**result,"mean":None,"net":None,"win":None,"stress":None,"lower":None,"maxdd":None,"fill":None}
+    if not valid:return {**result,"mean":None,"mean_net":None,"win_net":None,"stress_net":None,"lower_net":None,"net":None,"win":None,"stress":None,"lower":None,"maxdd":None,"fill":None}
+    # v3.51.0（第二份審查 NEW-P2-01）：畫面與報告用兩邊都扣成本的 *_net；mean、win、stress、lower 是 3.48 寫死的合格規則（基準不扣成本，比較嚴），只給 passed() 用，不因為換口徑而變鬆。
     dif=np.array([x["diff"] for x in valid])
+    dn=np.array([x["diff_net"] for x in valid])
+    fee=np.array([x["diff_net"]-x["diff"] for x in valid])
     net=np.array([x["net"] for x in valid])
     nav=np.cumprod(np.r_[1,1+net])
     # Diagnostic only. Adjacent observations here use disjoint holding windows.
-    return {**result,"mean":float(dif.mean()),"mean_net":float(np.mean([x["diff_net"] for x in valid])),"net":float(net.mean()),"win":float(np.mean(dif>0)),
+    return {**result,"mean":float(dif.mean()),"mean_net":float(dn.mean()),"win_net":float(np.mean(dn>0)),"stress_net":float(np.mean([x["stress"]-x["bench"] for x in valid]+2*fee)),
+            "lower_net":float(dn.mean()-2.6*dn.std(ddof=1)/math.sqrt(len(dn))) if len(dn)>1 else None,"net":float(net.mean()),"win":float(np.mean(dif>0)),
             "stress":float(np.mean([x["stress"]-x["bench"] for x in valid])),
             "lower":float(dif.mean()-2.6*dif.std(ddof=1)/math.sqrt(len(dif))) if len(dif)>1 else None,
             "maxdd":float(np.min(nav/np.maximum.accumulate(nav)-1)),

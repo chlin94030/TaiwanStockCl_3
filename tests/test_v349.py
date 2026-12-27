@@ -313,6 +313,6 @@ def test_wiring_research_cli_and_page():
     cli = (ROOT / "cli.py").read_text(encoding="utf-8")
     assert "r349.run(B, res" in cli and "r349_log" in cli
     app = (ROOT / "app.py").read_text(encoding="utf-8")
-    assert "def lab_r349_tab" in app and "🧬 3.49 R2′" in app and 'url_path="r349"' not in app   # 不新增頁（維持 21 頁）
+    assert "def lab_r349_tab" in app and "3.49 R2′" in app and 'url_path="r349"' not in app   # 不新增頁（維持 21 頁）
     import kosto.r349_page as PG
     assert hasattr(PG, "render")

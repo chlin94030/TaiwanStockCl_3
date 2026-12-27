@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+/data/
+data_demo/
+artifacts/
+logs/
+status/source_consent.json
+.streamlit/secrets.toml
+*.tar.gz
+.pytest_cache/
+.venv/
+status/auto.log
+_at_*.py
+_shot.py

@@ -1,0 +1,65 @@
+{
+ "excess_net_net": {
+  "left": "個股費後（每席同窗、封存權重）",
+  "right": "同窗 0050 費後",
+  "use": "全部勝負判斷：放行、停用、影子線、首頁成績",
+  "where": [
+   "forward.entry_returns",
+   "forward.tilt_table",
+   "shadow.compare",
+   "verdicts.assess",
+   "livecheck.stock_entries"
+  ]
+ },
+ "excess_net_gross": {
+  "left": "個股費後",
+  "right": "同窗 0050 毛報酬",
+  "use": "舊口徑對照，不判斷輸贏（比 net_net 低約 0.371 個百分點）",
+  "where": [
+   "forward.entry_returns",
+   "forward.summary"
+  ]
+ },
+ "excess": {
+  "left": "等權毛報酬",
+  "right": "同窗 0050 毛報酬",
+  "use": "描述用",
+  "where": [
+   "forward.summary",
+   "livecheck.list_stats"
+  ]
+ },
+ "net_w": {
+  "left": "封存權重費後報酬",
+  "right": null,
+  "use": "絕對損益",
+  "where": [
+   "forward.entry_returns"
+  ]
+ },
+ "net_eq／net_half／net_full": {
+  "left": "同一批股票換三種名次斜率",
+  "right": null,
+  "use": "情境比較，不是成績",
+  "where": [
+   "forward.entry_returns"
+  ]
+ },
+ "vs_b0": {
+  "left": "影子線 excess_net_net",
+  "right": "同一天 B0 excess_net_net",
+  "use": "換模比較",
+  "where": [
+   "shadow.compare"
+  ]
+ },
+ "成本": {
+  "個股來回": 0.00671,
+  "0050 來回": 0.00371,
+  "說明": "手續費 6 折、單邊滑價個股 0.10%／0050 0.05%、證交稅個股 0.3%／ETF 0.1%"
+ },
+ "weight_source": {
+  "封存": "用封存當時存下的權重，可以小於 1，其餘是現金",
+  "重建": "舊紀錄沒有存權重，照名次重建"
+ }
+}

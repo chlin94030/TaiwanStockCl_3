@@ -45,9 +45,8 @@ def seal(prev: dict | None, lists: dict | None, res: dict, now=None) -> dict:
     d = str((res.get("protocol") or {}).get("last_date", ""))
     if not lists or lists.get("date") != d:
         return st
-    now = pd.Timestamp(now) if now is not None else pd.Timestamp.now(tz="Asia/Taipei")
-    now = now.tz_localize("Asia/Taipei") if now.tzinfo is None else now
-    ok = bool((res.get("data_status") or {}).get("final")) and now >= pd.Timestamp(f"{d} 23:00", tz="Asia/Taipei")
+    from . import sealtime as ST
+    m = ST.qualify(d, bool((res.get("data_status") or {}).get("final")), now)                                          # v3.51.0（RC17 P0-A）和正式名單同一個資格判斷
     for key, hs in lists["rows"].items():
         if d < str(hs.get("since", "")):
             continue
@@ -58,34 +57,46 @@ def seal(prev: dict | None, lists: dict | None, res: dict, now=None) -> dict:
             old = list(box.get(h) or [])
             if any(e["date"] == d and e.get("sealed") for e in old) or (old and max(e["date"] for e in old) > d):
                 continue                                              # 已封存不覆寫；日期倒退不寫
-            e = {"date": d, "h": h, "days": int(x["days"]), "picks": x["picks"], "w": x["w"], **({"sealed": True, "at": now.isoformat(timespec="seconds")} if ok else {}), **({} if x["picks"] else {"state": "空手"})}
+            if m["state"] == "late" and any(e["date"] == d and not e.get("late") for e in old):
+                continue                                              # 已經可以成交了：開盤前寫過的預覽留著，不換成事後的版本
+            e = {"date": d, "h": h, "days": int(x["days"]), "picks": x["picks"], "w": x["w"], **({} if x["picks"] else {"state": "空手"})}
+            e |= ST.stamp(e, m, res.get("meta")) if m["ok"] else {"late": m["why"], "at": m["at"].isoformat(timespec="seconds")} if m["state"] == "late" else {}
             box[h] = ([q for q in old if q["date"] != d] + [e])[-KEEP:]
     return st
 
 
-def compare(B, lines: dict | None, base_log: list | None) -> list[dict]:
-    """每條線：封存份數、到期可比份數、不重疊份數、和 B0 同一天名單的費後差（各自的名次權重）。"""
+def compare(B, lines: dict | None, base_log: list | None, chain: list | None = None) -> list[dict]:
+    """每條線：封存份數、到期可比份數、不重疊份數、和 B0 同一天名單的費後差（各自封存時的權重）。
+    v3.51.0（RC17 P0-B、P0-E）：每一席和同一段時間的 0050 比；比 0050 的那一欄兩邊都扣成本（excess_net_net）；不重疊看兩份名單最晚真正出場的那一天；
+    過了截止才封存的不收；判斷只看「能證明早於開盤」的份數（proven）。"""
     from . import forward as FW
+    from . import sealtime as ST
     from .evidence import block_ci, reading
-    b = FW.entry_returns(B, [e for e in base_log or [] if e.get("sealed")])
+    from .loop import official_map
+    off = official_map(chain)
+    late = ("過了截止", "內容被改過", "時間不對")
+    pb = {(str(e["date"]), e["h"]): ST.proof(e, off.get(str(e["date"]))) for e in base_log or [] if e.get("sealed")}
+    b = FW.entry_returns(B, [e for e in base_log or [] if e.get("sealed") and pb[(str(e["date"]), e["h"])]["kind"] not in late])
     bx = {(str(r.date), r.h): r for r in b.itertuples()} if len(b) else {}
     out = []
     for key, hs in (lines or {}).items():
         for h, log in hs.items():
-            sl = [e for e in log if e.get("sealed")]
+            ps = [(e, ST.proof(e)) for e in log if e.get("sealed")]
+            sl = [e for e, p in ps if p["kind"] not in late]
+            good = {str(e["date"]) for e, p in ps if p["ok"] and pb.get((str(e["date"]), h), {}).get("ok")}
             t = FW.entry_returns(B, sl) if sl else pd.DataFrame()
-            d, dt, xs = [], [], []
+            rows = []
             for r in (t.itertuples() if len(t) else ()):
                 q = bx.get((str(r.date), h))
                 if not r.comparable or q is None or not q.comparable:
                     continue
-                n = {"TILT0": "net_eq", "TILT5": "net_half"}.get(key, "net_w")
-                d.append(float(getattr(r, n) - q.net_w))
-                xs.append(float(getattr(r, n) - r.bench))
-                dt.append(str(r.date))
+                rows.append({"date": str(r.date), "h": h, "days": int(r.days), "excess": float(r.excess_net_net - q.excess_net_net), "x0050": float(r.excess_net_net), "entry_i": int(r.entry_i), "exit_i": int(max(r.exit_i, q.exit_i))})
+            g = pd.DataFrame(rows)
             H = int(sl[0]["days"]) if sl else 0
-            ind = len(FW.independent(B, pd.DataFrame({"date": dt, "h": h, "days": H, "excess": d})).get(h, [])) if d else 0
-            lo, hi = block_ci(np.array(d), H, overlap=True) if d else (np.nan, np.nan)
-            out.append({"key": key, "h": h, "listed": len(log), "sealed": len(sl), "comparable": len(d), "independent": ind, "vs_b0": float(np.mean(d)) if d else None, "vs_0050": float(np.mean(xs)) if xs else None, "lo": lo, "hi": hi,
-                        "text": "還沒有到期的封存名單" if not d else (f"不重疊只有 {ind} 份，不下判斷" if ind < NEED else reading(lo, hi, len(d), H, "比 B0 好", "比 B0 差", "分不出來"))})
+            n = lambda q: len(FW.independent(B, q).get(h, [])) if len(q) else 0                             # noqa: E731,B023
+            ind, prov = n(g), n(g[g["date"].isin(good)]) if len(g) else 0
+            lo, hi = block_ci(g["excess"].to_numpy(float), H, overlap=True) if len(g) else (np.nan, np.nan)
+            m = lambda k: float(g[k].mean()) if len(g) else None                                            # noqa: E731,B023
+            out.append({"key": key, "h": h, "listed": len(log), "sealed": len(sl), "rejected": len(ps) - len(sl), "comparable": len(g), "independent": ind, "proven": prov, "vs_b0": m("excess"), "excess_net_net": m("x0050"), "lo": lo, "hi": hi,
+                        "text": "還沒有到期的封存名單" if not len(g) else (f"不重疊只有 {ind} 份，不下判斷" if ind < NEED else f"能證明早於開盤的只有 {prov} 份，不下判斷" if prov < NEED else reading(lo, hi, len(g), H, "比 B0 好", "比 B0 差", "分不出來"))})
     return out

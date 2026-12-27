@@ -44,6 +44,25 @@ def twse_holidays(year: int) -> set:
         return set()
 
 
+def local_holidays(year: int) -> set:
+    """v3.50.0 程式裡自帶的交易日曆（kosto/sessions.py 的 CLOSED、config/daily/closures.json 的臨時休市）。證交所抓不到時也不會在國定假日整天重跑。
+    只讀字面值，不匯入 pandas。"""
+    import ast
+    from pathlib import Path
+    root, out = Path(__file__).resolve().parents[1], set()
+    try:
+        for n in ast.parse((root / "kosto" / "sessions.py").read_text(encoding="utf-8")).body:
+            if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "CLOSED":
+                out |= {f"{year}-{x[:2]}-{x[2:]}" for x in ast.literal_eval(n.value)["TW"].get(year, "").split()}
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        out |= set(json.loads((root / "config" / "daily" / "closures.json").read_text(encoding="utf-8")).get("TW") or {})
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
 def _back_off_holiday(d: dt.date, hol: set) -> dt.date:
     while d.weekday() >= 5 or d.isoformat() in hol:
         d -= dt.timedelta(days=1)
@@ -81,7 +100,7 @@ def main(path: str, busy: int = 0) -> None:
         with open(path, encoding="utf-8") as f:
             st = json.load(f)
         now = dt.datetime.now(TPE)
-        skip, why = decide(st, now, twse_holidays(now.year), busy)
+        skip, why = decide(st, now, twse_holidays(now.year) | local_holidays(now.year) | local_holidays(now.year - 1), busy)
     except Exception as e:  # noqa: BLE001
         skip, why = False, f"讀不到狀態檔（{e}）→ 執行"
     print(why)

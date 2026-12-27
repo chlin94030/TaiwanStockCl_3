@@ -39,7 +39,7 @@ def test_simulate_marks_locked_and_ci_sens_forward():
     out = EN.summary(SimpleNamespace(B=B), {"mid": (tr, "X", 100, None, 20)}, with_alts=False)
     d = out["mid"]
     assert isinstance(d["ci"], pd.DataFrame) and isinstance(d["sens"], pd.DataFrame) and d["forward"]["n_lists"] == 0
-    assert out["version"] == 2
+    assert out["version"] == 3                                           # v3.49.8 沒買到的錢改用做得到的算法
 
 
 def test_paired_ci_detects_clear_difference():

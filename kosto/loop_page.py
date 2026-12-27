@@ -192,6 +192,7 @@ def _sealed(B, res: dict | None, fills) -> bool:
         q = BR.attribute(pl, f, end)
         st.markdown(ui.table(["步驟", "損益（元）", "和上一步差"], [[ui.esc(r["step"]), f"{r['pnl']:+,.0f}", "—" if r["diff"] is None else f"{r['diff']:+,.0f}"] for r in q["rows"]], left=(0,)), unsafe_allow_html=True)
         st.caption(f"用最新收盤估到今天。逐步加總{'一致' if q['check'] else '不一致'}。")
+        st.session_state["kq_fill_state"] = {"n": int(len(fills)), "reconciled": bool(q["check"] and not x["extra"])}          # v3.51.0 對不平或有名單外的成交 → 新增部位的門會關上（只存在這次開啟的頁面）
     return True
 
 

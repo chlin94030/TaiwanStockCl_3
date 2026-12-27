@@ -1,0 +1,12 @@
+{
+  "_說明": "資料來源授權清冊（v3.49.6）。default 是 App 啟動時的預設；on 只能由使用者自己打開（系統狀態頁按鈕，或 Secrets／環境變數 KOSTO_YAHOO=1）。程式只有一個 Yahoo 開關：netsafe.source_ok。",
+  "sources": [
+    {"id": "twse_mis", "zh": "證交所基本市況報導（盤中快照）", "hosts": ["mis.twse.com.tw"], "use": "桌面 App 盤中報價", "auto": true, "default": "on", "basis": "公開網頁資料；證交所未公布此路徑的額度與再利用條款。限流採保守值，被拒就退避，不繞過", "status": "條款未明・低頻自用"},
+    {"id": "twse_open", "zh": "證交所／櫃買中心／公開資訊觀測站（盤後日資料）", "hosts": ["www.twse.com.tw", "www.tpex.org.tw", "mopsov.twse.com.tw"], "use": "每日研究管線", "auto": true, "default": "on", "basis": "官方盤後公開資訊", "status": "沿用"},
+    {"id": "fugle", "zh": "富果行情 API", "hosts": ["api.fugle.tw"], "use": "證交所停住時的備援、逐筆成交時間", "auto": true, "default": "needs_key", "basis": "使用者自己申請的金鑰與方案條款", "status": "需使用者設定金鑰"},
+    {"id": "yahoo", "zh": "Yahoo Finance／Yahoo 奇摩（分時、美股、期貨、國際指數）", "hosts": ["query1.finance.yahoo.com", "query2.finance.yahoo.com", "tw.stock.yahoo.com"], "use": "分時小圖、國際行情、盤前日報、自選池日線", "auto": true, "default": "off", "basis": "服務條款未授權自動擷取；沒有取得書面授權", "status": "App 預設關閉，由使用者確認後開啟"},
+    {"id": "yahoo_pipeline", "zh": "Yahoo Finance（GitHub 每日研究的國際市場收盤）", "hosts": ["query1.finance.yahoo.com"], "use": "每日研究管線的國際市場欄位、美股研究", "auto": true, "default": "existing", "basis": "使用者原本就啟用的流程；同樣沒有書面授權。要停用請設 KOSTO_YAHOO=0，國際市場欄位會變空值", "status": "待使用者決定"},
+    {"id": "news", "zh": "新聞 RSS", "hosts": [], "use": "標題與連結，不轉載全文", "auto": true, "default": "on", "basis": "公開 RSS", "status": "沿用"},
+    {"id": "mobile_yahoo", "zh": "手機版自選日線", "hosts": ["query1.finance.yahoo.com", "query2.finance.yahoo.com"], "use": "使用者按下載時，經使用者自己的私人服務取得", "auto": false, "default": "manual", "basis": "每次手動觸發；畫面已標示來源", "status": "沿用"}
+  ]
+}

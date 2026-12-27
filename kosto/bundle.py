@@ -258,6 +258,11 @@ def data_dates(P: Panel) -> dict:
     return out
 
 
+# 因子算完以後還會再用到的共用中間值（其餘放掉；漏列只會重算，不會錯）
+LATER = ("adj", "shares", "ma5", "ma20", "ma60", "vma5", "vma60", "mom3_0", "mom5_0", "mom20_0", "mom120_20", "sum_total60", "sum_trust60", "mkt_ret", "eps_ttm", "net_margin", "rev_acc", "rev_yoy3",
+         "chain_groups", "listed_mask", "k_mw", "k_stage_scores")
+
+
 def build_bundle(P: Panel, cfg: dict, log=print) -> Bundle:
     t0 = time.time()
     r = cfg["research"]
@@ -276,6 +281,7 @@ def build_bundle(P: Panel, cfg: dict, log=print) -> Bundle:
     fx = B1.panel_arrays(P, inp, sig_dates, pos, cfg)
     for rk in fx["ranks"].values():
         ever |= ((rk >= 1) & (rk <= maxsize)).any(axis=0)
+    ctx.slim(LATER)                                          # v3.51.0 先放掉用不到的中間值，再算下面這一批（只影響記憶體，不影響數值）
     from . import b1c as C1                                  # v3.49.8 從原始列重做的修正基準；同樣另外存
     cx = C1.panel_arrays(P, ctx, inp, sig_dates, pos)
     for rk in cx["ranks"].values():

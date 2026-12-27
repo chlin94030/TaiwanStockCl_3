@@ -1,0 +1,48 @@
+{"id": "B0", "since": "2026-10-30", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "W1", "since": "2026-10-23", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "W2", "since": "2026-10-23", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "W3", "since": "2026-10-23", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "W4", "since": "2026-10-23", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "W5", "since": "2026-10-23", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "W6", "since": "2026-10-23", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "W7", "since": "2026-10-23", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "W8", "since": "2026-11-25", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "W9", "since": "2026-11-25", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "W10", "since": "2026-11-25", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "W11", "since": "2026-11-27", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "W12", "since": "2026-11-27", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "W13", "since": "2026-12-03", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "W14", "since": "2026-12-09", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "W15", "since": "2026-12-16", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "W16", "since": "2026-12-16", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "W17", "since": "2026-12-21", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "R2p-rc11-e1", "since": "2026-12-21", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "comp-decide-348", "since": "2026-12-16", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "comp-decide-3491", "since": "2026-12-21", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "daily-345.r1", "since": "2026-12-16", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "W18", "since": "2026-12-21", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "W19", "since": "2026-12-21", "promotable": false, "share": null, "fp": null, "state": "retired", "why": "登錄理由作廢（近一年數字是貼錯列；還原後 t_high252 近一年 +0.156），只留歷史與影子紀錄"}
+{"id": "W20", "since": "2026-12-21", "promotable": false, "share": null, "fp": null, "state": "retired", "why": "登錄理由作廢（近一年數字是貼錯列；還原後 t_lowidio 近一年 +0.048），只留歷史與影子紀錄"}
+{"id": "W21", "since": "2026-12-22", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "W22", "since": "2026-12-22", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "ABL-O", "since": "2026-12-23", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "ABL-G", "since": "2026-12-23", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "MH-N", "since": "2026-12-24", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "MH-D", "since": "2026-12-24", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "EQ4", "since": "2026-12-24", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "EQ4-C0", "since": "2026-12-24", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "EQ4-CR", "since": "2026-12-24", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "CAP55", "since": "2026-12-24", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "B1b", "since": "2026-12-24", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "B1c", "since": "2026-12-28", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "TILT0", "since": "2026-12-28", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "TILT5", "since": "2026-12-28", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "S5", "since": "2026-12-28", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "CAP55H", "since": "2026-12-28", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "EQ4-VI", "since": "2026-12-28", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "HLD", "since": "2026-12-28", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "EV8", "since": "2026-12-28", "promotable": false, "share": null, "fp": null, "state": "unverified", "why": "登錄早於規則，權重由資料估計、沒有寫死；照原規則觀察"}
+{"id": "Q-EQ", "since": "2026-12-29", "promotable": false, "share": {"short": 0.1667, "mid": 0.25, "long": 0.25}, "fp": "690d9f0e5775c0da", "state": "exempt", "why": "照審查者寫死的十三個因子等權，只回答「換成員有沒有用」；改權重就不是原來的問題；只觀察，不能升級"}
+{"id": "Q16", "since": "2026-12-29", "promotable": false, "share": {"short": 0.1688, "mid": 0.2516, "long": 0.2682}, "fp": "19c42c3528495fd6", "state": "exempt", "why": "和 Q-EQ 只差族內加權，改了就無法比較；只觀察，不能升級"}
+{"id": "OPT-EHO", "since": "2026-12-29", "promotable": false, "share": {"short": 0.22, "mid": 0.24, "long": 0.24}, "fp": "295b5d25e3d635bd", "state": "exempt", "why": "登錄時用舊的上限算法（沒把低特異波動的另一個版本算進去）得到 12～14%，改用群組是 22～24%；已登錄的規格不回頭改，改列例外；只觀察，不能升級"}
+{"id": "KX", "since": "2026-12-29", "promotable": false, "share": {"short": 0.22, "mid": 0.24, "long": 0.24}, "fp": "0f5e4ae90fc6c195", "state": "exempt", "why": "一半是 B0；新指定的部分用群組算是 11～12%，沒有超過，但連同 B0 的部分整體 35～42%；只觀察，不能升級"}

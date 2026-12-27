@@ -23,20 +23,24 @@ def _arrays(B):
 
 
 def stock_entries(B, log: list[dict], h: str | None = None) -> pd.DataFrame:
-    """每一份名單 × 每一席：狀態、持有期間報酬（未到期算到最新收盤）、同期 0050、超額。v3.49.8：和逐份統計、正式重播共用 kosto.seatbook 的規則。"""
+    """每一份名單 × 每一席：狀態、持有期間報酬（未到期算到最新收盤）、同一段時間的 0050、超額。v3.49.8：和逐份統計、正式重播共用 kosto.seatbook 的規則。
+    v3.51.0：0050 改用「這一席自己的進出場時間」（延後賣出的，0050 也算到同一天）；另列兩邊都扣成本的 excess_net_net、原訂與真正出場日。"""
     if not log or "R" not in B.a:
         return pd.DataFrame()
-    from .seatbook import score_list, tradable_arrays
+    from .seatbook import COST_ETF, COST_STOCK, score_list, tradable_arrays
     A, tix, rows = tradable_arrays(B), {t: j for j, t in enumerate(B.tickers)}, []
+    day = lambda i: str(pd.DatetimeIndex(B.days)[i].date()) if i is not None and i < len(B.days) else ""            # noqa: E731
     for x in log:
         if h and x.get("h") != h:
             continue
         s = score_list(B, x, A, tix)
         if s is None or not np.isfinite(s["bench"]):
             continue
-        for q in s["seats"]:
-            rows.append({"date": pd.Timestamp(x["date"]), "h": x.get("h"), "ticker": q["ticker"], "ret": q["ret"], "bench": s["bench"], "excess": q["ret"] - s["bench"],
-                         "matured": s["matured"], "held": s["held_days"], "seat": q["seat"], "state": q["state"], "comparable": s["comparable"]})
+        for q, w in zip(s["seats"], s["weights"]):
+            b = q["bench"] if np.isfinite(q["bench"]) else s["bench"]
+            fee = COST_STOCK if q["entry"] is not None and s["matured"] else 0.0
+            rows.append({"date": pd.Timestamp(x["date"]), "h": x.get("h"), "ticker": q["ticker"], "ret": q["ret"], "bench": b, "excess": q["ret"] - b, "excess_net_net": (q["ret"] - fee) - (b - (COST_ETF if s["matured"] else 0.0)),
+                         "matured": s["matured"], "held": s["held_days"], "seat": q["seat"], "state": q["state"], "comparable": s["comparable"], "weight": w, "plan": day(q["plan"]), "exit": day(q["exit"]), "known": day(q["known"])})
     return pd.DataFrame(rows)
 
 
@@ -45,11 +49,12 @@ def tranche_nav(B, log: list[dict], h: str) -> pd.DataFrame:
       strat  正式名次權重、扣成本前      net  同上、扣掉每一席真的發生的買賣成本      equal  同一份名單改等權、扣成本前      bench  同一段時間持有 0050      n  在手批次數
     v3.49.8：買不到、查不到的席位留現金，不再把其他席位放大；出場日賣不掉就續抱到能賣的開盤。
     v3.49.9：(1) 一批買進後就不再平衡，和逐份統計、回測引擎一致（以前每天把 8 檔拉回等權）；(2) 用正式的名次權重，等權另列；
-    (3) 另列扣成本後的淨值——以前畫面上最大的那個數字是扣成本前的等權，沒有註明；(4) 出場日之後只剩賣不掉的那幾席時，批次只按剩下的比例計，0050 也按同一比例，不再拿 0 去平均。"""
+    (3) 另列扣成本後的淨值——以前畫面上最大的那個數字是扣成本前的等權，沒有註明；(4) 出場日之後只剩賣不掉的那幾席時，批次只按剩下的比例計，0050 也按同一比例，不再拿 0 去平均。
+    v3.51.0：權重用封存當時存下的（可以小於 1，其餘是現金）；沒有存的舊紀錄才照名次重建。"""
     if not log or "R" not in B.a:
         return pd.DataFrame()
     from .benchwin import arrays
-    from .seatbook import COST_BUY, COST_SELL, positions, seat, tilt_weights, tradable_arrays
+    from .seatbook import COST_BUY, COST_SELL, positions, seat, tradable_arrays, weights_of
     days = B.days
     A = tradable_arrays(B)
     bench = B.a["BENCH"].astype(float)
@@ -87,14 +92,15 @@ def tranche_nav(B, log: list[dict], h: str) -> pd.DataFrame:
         val = np.cumprod(1 + path[e: stop + 1], axis=0)                                       # 每一席從進場起的淨值（1＝剛買）
         fee = np.where(buy, 1 - COST_BUY, 1.0) * np.where((np.arange(e, stop + 1)[:, None] >= sell) & (sell >= 0), 1 - COST_SELL, 1.0)
         hold = buy & (np.arange(e, stop + 1)[:, None] <= np.where(sell >= 0, sell, D))        # 當天還有沒有這一席（出場當天算有）
-        wt = {"strat": tilt_weights(n), "net": tilt_weights(n), "equal": np.full(n, 1 / n)}
+        wf = weights_of(x, n)[0]
+        wt = {"strat": wf, "net": wf, "equal": np.full(n, 1 / n)}
         size = np.ones(stop - e + 1)
         late = np.arange(e, stop + 1) > t + H + 1
         if late.any():
             prev = np.vstack([np.ones((1, n)), val[:-1]])
-            size[late] = ((prev * hold) @ wt["strat"] / (prev @ wt["strat"]))[late]
+            size[late] = ((prev * hold) @ wf / (prev @ wf + 1 - wf.sum()))[late]
         for k, w in wt.items():
-            v = (val * fee if k == "net" else val) @ w
+            v = (val * fee if k == "net" else val) @ w + (1 - w.sum())                        # 沒分配出去的權重是現金
             r = v / np.r_[1.0, v[:-1]] - 1
             acc[k][e: stop + 1] += r
         cnt[e: stop + 1] += size
@@ -126,7 +132,8 @@ def nav_stats(nv: pd.DataFrame) -> dict:
     if "net" in nv:                                                       # v3.49.9：扣成本後才是照著做會拿到的
         x = nv["net"].to_numpy(float)
         out.update({"ret_net": float(np.prod(1 + x) - 1), "mdd_net": _mdd(x), "ret_equal": float(np.prod(1 + nv["equal"].to_numpy(float)) - 1)})
-        out["excess_net"] = out["ret_net"] - out["bench"]
+        out["bench_net"] = (1 + out["bench"]) * (1 - 0.001425 * 0.6 - 0.0005) - 1                 # v3.51.0 0050 也要買進成本（還抱著，沒有賣出成本），和名單同一種口徑
+        out["excess_net"] = out["ret_net"] - out["bench_net"]
     if len(s) >= 10 and np.std(b) > 0:
         out["beta"] = float(np.cov(s, b, ddof=1)[0, 1] / np.var(b, ddof=1))
         out["corr"] = float(np.corrcoef(s, b)[0, 1])
@@ -157,7 +164,7 @@ def list_stats(B, log: list[dict]) -> dict:
         if len(m):
             r.update({"m_ret": float(m["ret"].mean()), "m_bench": float(m["bench"].mean()), "m_ex": float(m["excess"].mean()),
                       "m_win": float((m["excess"] > 0).mean())})
-            y = m["net_w"] - m["bench_net"]
+            y = m["excess_net_net"]
             r.update({"m_net": float(y.mean()), "m_net_win": float((y > 0).mean())})
         if len(o):
             r.update({"o_ex": float(o["excess"].mean()), "o_win": float((o["excess"] > 0).mean())})

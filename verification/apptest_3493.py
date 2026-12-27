@@ -43,7 +43,7 @@ def main() -> dict:
         t = time.time()
         at, txt = one(tmp_home)
         css = "\n".join(str(m.value) for m in at.markdown)
-        assert "v3.49.3 明亮雜誌風" in css and "kq-top" in css and "KOSTO" in css
+        assert "v3.49.9 雜誌版面" in css and "kq-top" in css and "KOSTO" in css
         assert "研究資料日" in txt or "資料至" in txt, txt[:1500]
         at, txt = one(tmp_lab, "loop")
         assert "實績驗效閉環" in txt and "因子" in txt and "未開始" in txt

@@ -1,0 +1,19 @@
+{"kind": "flow", "day": "2026-12-09", "amount": 300000000, "slots": null, "key": "flow#0", "seq": 0, "h": "fca770e9b9795fde659cde12b5f4d10a353c050f934d4ab4af036b39bba37665"}
+{"kind": "order", "day": "2026-12-09", "oid": "B1", "ticker": "2330", "side": "B", "qty": 1000, "limit": 211500, "odd": false, "etf": false, "alloc": {"main": 1000}, "ref": "LIST-A", "key": "O:B1", "seq": 1, "h": "6f8fedf23800e25fa3170d6fda36414c58e263f2cd7774c54ae026ed464bacdc"}
+{"kind": "order", "day": "2026-12-09", "oid": "B2", "ticker": "2330", "side": "B", "qty": 500, "limit": 212000, "odd": true, "etf": false, "alloc": {"main": 500}, "ref": "LIST-A", "key": "O:B2", "seq": 2, "h": "fdd92fabf4ea8fe27e88c78d2e3b4bae83c483c29a08008ebff5205d5bf8284f"}
+{"kind": "fill", "day": "2026-12-09", "fid": "f1", "oid": "B1", "qty": 1000, "price": 211500, "key": "F:f1", "seq": 3, "h": "0db5022cfd84413a3090187105c73bb713ac209fb69bb11b3172675014c62dbb"}
+{"kind": "fill", "day": "2026-12-09", "fid": "f2", "oid": "B2", "qty": 300, "price": 212000, "key": "F:f2", "seq": 4, "h": "3ee46bf03e90b9b728f91fe3f29d5881ba2185338107fb831bb9eb1020e38e6d"}
+{"kind": "cancel", "day": "2026-12-09", "oid": "B2", "why": "", "key": "C:B2", "seq": 5, "h": "5684851bf07c13aad15e3524cb770fe4a33b169f083ed6518dbe2df1ca4ef7fb"}
+{"kind": "mark", "day": "2026-12-09", "px": {"2330": 212000}, "stale_ok": false, "key": "M:2026-12-09", "seq": 6, "h": "b6b911989a08e54d50deb647b44954b86224e0232cefa46d809160504bdcb420"}
+{"kind": "corp", "day": "2026-12-10", "ticker": "2330", "action": "cash", "per_share": "700000137/100000000", "pay": "2027-01-07", "key": "K:2330:cash:2026-12-10", "seq": 7, "h": "a76e047a067fd841939ed6ef02289b6f6b95c3ef3ecbabf0308e111fc74ecb5e"}
+{"kind": "mark", "day": "2026-12-10", "px": {"2330": 211000}, "stale_ok": false, "key": "M:2026-12-10", "seq": 8, "h": "941abb7346ba3f9ac13d84a2d0f5150f542c8a8ad0dc1b8805822396df86c5db"}
+{"kind": "flow", "day": "2026-12-11", "amount": 2000000, "slots": null, "key": "flow#9", "seq": 9, "h": "40729cf459a054b2853dd70739f1563e5540bec0d633dfe83bd33b7f3b9fd996"}
+{"kind": "mark", "day": "2026-12-11", "px": {"2330": 201000}, "stale_ok": false, "key": "M:2026-12-11", "seq": 10, "h": "8c54f362a11c7526612d3c42905249e3692565f35a866de8c9c882d6b02e9ee2"}
+{"kind": "mark", "day": "2026-12-16", "px": {"2330": 202000}, "stale_ok": false, "key": "M:2026-12-16", "seq": 11, "h": "09bd73cc1d11797ceedf5fc01759845bc90a721561062bb18f0ab6108ad23337"}
+{"kind": "order", "day": "2026-12-18", "oid": "S1", "ticker": "2330", "side": "S", "qty": 1000, "limit": 215000, "odd": false, "etf": false, "alloc": {"main": 1000}, "ref": "", "key": "O:S1", "seq": 12, "h": "353b3431105758d86de6e7c2e7a316835159cb6da15f7bcb1f6ff827e275e053"}
+{"kind": "order", "day": "2026-12-18", "oid": "S2", "ticker": "2330", "side": "S", "qty": 300, "limit": 215000, "odd": true, "etf": false, "alloc": {"main": 300}, "ref": "", "key": "O:S2", "seq": 13, "h": "1a9480bbf3ed3ff6f848594f6e5a51fbc11c42df0ce7ac89ff4474f8be6aedf2"}
+{"kind": "fill", "day": "2026-12-18", "fid": "f3", "oid": "S1", "qty": 1000, "price": 215000, "key": "F:f3", "seq": 14, "h": "46f9973fefb14c653bf5f214c1042667910eb805cca2b52729b999476b11803b"}
+{"kind": "fill", "day": "2026-12-18", "fid": "f4", "oid": "S2", "qty": 300, "price": 215000, "key": "F:f4", "seq": 15, "h": "9a36fcc1e868bc9b10b5abf3acd624da8f4ae2f3e1c233b34811deda15a72559"}
+{"kind": "mark", "day": "2026-12-18", "px": {}, "stale_ok": false, "key": "M:2026-12-18", "seq": 16, "h": "3676924adba38bd89b59fa403adea9978306815cc7c9a3cb7d7c4a82c23530e4"}
+{"kind": "mark", "day": "2026-12-22", "px": {}, "stale_ok": false, "key": "M:2026-12-22", "seq": 17, "h": "c70f511176e698cfce00c6312b993550a6ce802ecf10ad16af2e4d0b2c66e4e4"}
+{"kind": "mark", "day": "2027-01-07", "px": {}, "stale_ok": false, "key": "M:2027-01-07", "seq": 18, "h": "0e831a4b1d1ddb0ff2c172cccb4d74b45edeec8070ffe449e24eeab296ed36cd"}

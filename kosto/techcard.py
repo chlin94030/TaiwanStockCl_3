@@ -483,18 +483,18 @@ def verdict(row: dict, h: int = 20) -> tuple[str, str]:
     """(短評, 顏色)：依方向判斷有沒有用。偏多訊號要超額 > 0 且 t ≥ 2；偏空訊號要超額 < 0 且 t ≤ −2。"""
     ex, t = row.get(f"ex{h}"), row.get(f"t{h}")
     if ex is None or not np.isfinite(ex) or t is None or not np.isfinite(t):
-        return "樣本不足", "#64748b"
+        return "樣本不足", "#5f636c"
     good = (ex > 0 and t >= 2) if row.get("bull") else (ex < 0 and t <= -2)
     wrong = (ex < 0 and t <= -2) if row.get("bull") else (ex > 0 and t >= 2)
     if good:
-        return "有參考價值", "#15803d"
+        return "有參考價值", "#2743d3"
     if wrong:
-        return "方向相反", "#b91c1c"
-    return "跟擲硬幣差不多", "#64748b"
+        return "方向相反", "#a3246f"
+    return "跟擲硬幣差不多", "#5f636c"
 
 
 # ------------------------------------------------------------------ HTML（看盤 App 風格）
-TONE_COLOR = {"綜合偏多": "#d9363e", "綜合偏空": "#13894f", "多空拉鋸": "#64748b"}
+TONE_COLOR = {"綜合偏多": "#d3262f", "綜合偏空": "#12804a", "多空拉鋸": "#5f636c"}
 
 
 def _f(x, d=2, sign=False):
@@ -528,7 +528,7 @@ def card_html(s: dict, stats: dict | None = None, name: str = "") -> str:
     from . import ui
     if not s:
         return ""
-    tc = TONE_COLOR.get(s["tone"], "#64748b")
+    tc = TONE_COLOR.get(s["tone"], "#5f636c")
     tags = "".join(f"<span class='kq-tt {k}'>{ui.esc(t)}</span>" for t, k in s["tags"])
     if s.get("exdiv") is not None:
         tags += f"<span class='kq-tt warn'>除權息 {pd.Timestamp(s['exdiv']):%m/%d}</span>"
@@ -544,7 +544,7 @@ def card_html(s: dict, stats: dict | None = None, name: str = "") -> str:
     vr_s = "爆量" if np.isfinite(vr) and vr >= 2 else ("量增" if np.isfinite(vr) and vr >= 1.2 else ("量縮" if np.isfinite(vr) and vr < 0.7 else "持平"))
     tiles = [("MACD 柱", f"<span style='color:{osc_c}'>{_f(s['osc'], 2, True)}</span>", s["macd_txt"]),
              ("DIF／MACD", f"<span style='font-size:13.5px'>{_f(s['dif'])} / {_f(s['dem'])}</span>", "DIF 在上" if np.isfinite(s["dif"]) and s["dif"] > s["dem"] else "DIF 在下"),
-             ("KD（9）", f"<span style='color:{kd_c};font-size:14.5px'>{_f(k, 1)} / {_f(d, 1)}</span>", "K>D 偏多" if np.isfinite(k) and k > d else "K<D 偏弱"),
+             ("KD（9）", f"<span style='color:{kd_c};font-size:14.5px'>{_f(k, 1)} / {_f(d, 1)}</span>", "K 在 D 上，偏多" if np.isfinite(k) and k > d else "K 在 D 下，偏弱"),
              ("RSI（14）", _f(rsi, 1), rsi_s),
              ("月線乖離", _pc(s["bias20"]), f"MA20 {ui.price(s['ma20'])}"),
              ("季線乖離", _pc(s["bias60"]), f"MA60 {ui.price(s['ma60'])}"),
@@ -604,7 +604,7 @@ def stats_table_rows(stats: dict) -> list:
 
 def trend_bars(level: int, w: int = 34, h: int = 22) -> str:
     """5 格訊號強弱圖示（看盤 App 的「昨日趨勢」）：亮幾格＝強弱，紅偏多、綠偏空、灰不明。"""
-    col = "#f0464b" if level >= 4 else ("#16a35f" if level <= 2 else "#94a3b8")
+    col = "#d3262f" if level >= 4 else ("#12804a" if level <= 2 else "#8b8f98")
     n = {1: 1, 2: 2, 3: 3, 4: 4, 5: 5}.get(int(level), 3)
     bw = w / 5 - 2
     rects = "".join(f"<rect x='{i * (bw + 2):.1f}' y='{h - (i + 1) * h / 5:.1f}' width='{bw:.1f}' height='{(i + 1) * h / 5:.1f}' rx='1'"
@@ -660,15 +660,15 @@ def trend_svg(close, ma5=None, ma40=None, power=None, w: int = 240, h: int = 64,
             continue
         hh = abs(v) / pm * bh / 2
         rects.append(f"<rect x='{xs[i] - bw / 2:.1f}' y='{(mid - hh) if v >= 0 else mid:.1f}' width='{bw:.1f}' height='{max(hh, 0.6):.1f}'"
-                     f" fill='{'#f0464b' if v >= 0 else '#16a35f'}'/>")
+                     f" fill='{'#d3262f' if v >= 0 else '#12804a'}'/>")
     return (f"<svg viewBox='0 0 {w} {h}' preserveAspectRatio='none' style='width:100%;height:{h}px;display:block'>"
-            + path(c, "#94a3b8", 1.1) + path(m40, "#2dd4bf", 1.4) + path(m5, "#f5b942", 1.4)
+            + path(c, "#8b8f98", 1.1) + path(m40, "#159a90", 1.4) + path(m5, "#e0a100", 1.4)
             + f"<line x1='0' x2='{w}' y1='{mid:.1f}' y2='{mid:.1f}' stroke='var(--line2)' stroke-width='0.6'/>" + "".join(rects) + "</svg>")
 
 
 def watch_card(code: str, name: str, px, chg, closes, s: dict | None, href: str = "", extra: str = "",
                intraday: dict | None = None, event: dict | None = None, focus: tuple | None = None,
-               live: bool = True, day_word: str = "昨日", chart_html: str | None = None) -> str:
+               live: bool = True, day_word: str = "昨日", chart_html: str | None = None, photo: str = "") -> str:
     """自選股卡片（v3.43 參考看盤 App）：名稱／代號、大字價格與漲跌、分時（平盤虛線）或近 60 日走勢；
     盤中＝「即時強弱」（最新盤中訊號）＋「昨日趨勢」（5 格）；盤後＝「今日焦點」（法人）＋「今日趨勢」；下方一列技術數字。"""
     from . import ui
@@ -690,26 +690,26 @@ def watch_card(code: str, name: str, px, chg, closes, s: dict | None, href: str 
         lt, rt = "即時強弱", f"{day_word}趨勢"
     else:
         txt, kind = focus or ("焦點不明", "")
-        col = {"up": "#f0464b", "dn": "#16a35f"}.get(kind, "#94a3b8")
+        col = {"up": "#d3262f", "dn": "#12804a"}.get(kind, "#8b8f98")
         left = (f"<span class='kq-wbox pill' style='color:{col};border-color:{col};background:color-mix(in srgb,{col} 12%,transparent)'>"
                 f"{ui.esc(txt)}</span>")
         lt, rt = f"{day_word}焦點", f"{day_word}趨勢"
     lvl = s.get("level", 3) if s else 3
-    lcol = "#f0464b" if lvl >= 4 else ("#16a35f" if lvl <= 2 else "var(--muted)")
+    lcol = "#d3262f" if lvl >= 4 else ("#12804a" if lvl <= 2 else "var(--muted)")
     right = f"<div class='tr'>{trend_bars(lvl)}<b style='color:{lcol}'>{TREND_LEVEL.get(lvl, '')}</b></div>"
     row = ""
     if s:
         pst = POWER_STATE.get(s.get("power_state", ""), ("", ""))
-        tc = TONE_COLOR.get(s["tone"], "#64748b")
+        tc = TONE_COLOR.get(s["tone"], "#5f636c")
         pos = s["pos60"]
         row = (f"<div class='row'><span>多空力道<b style='color:{ui.color_of(s.get('power'))}'>{_f(s.get('power'), 1, True)}</b>"
                f"<i>{pst[0]}</i></span><span>KD<b>{_f(s['k'], 0)}/{_f(s['d'], 0)}</b></span>"
                f"<span>60日位置<b>{pos * 100:.0f}%</b></span></div>" if np.isfinite(pos) else "")
-        row += (f"<div class='tg'><span class='kq-tt big' style='background:{tc};font-size:11px;padding:1px 8px'>{s['tone']}</span>"
-                + "".join(f"<span class='kq-tt {k}' style='font-size:11px;padding:1px 7px'>{ui.esc(t)}</span>" for t, k in s["tags"][:2])
+        row += (f"<div class='tg'><span class='kq-tt big' style='background:{tc};font-size:12px;padding:1px 8px'>{s['tone']}</span>"
+                + "".join(f"<span class='kq-tt {k}' style='font-size:12px;padding:1px 7px'>{ui.esc(t)}</span>" for t, k in s["tags"][:2])
                 + "</div>")
     a0, a1 = (f"<a class='kq-wc' href='{href}' target='_self'>", "</a>") if href else ("<div class='kq-wc'>", "</div>")
-    return (f"{a0}<div class='top'><span class='nm'>{ui.esc(name)}</span><span class='cd2'>{ui.esc(code)}</span></div>"
+    return (f"{a0}{photo}<div class='top'><span class='nm'>{ui.esc(name)}</span><span class='cd2'>{ui.esc(code)}</span></div>"
             f"<div class='pxrow'><span class='big' style='color:{c}'>{ui.price(px)}</span>"
             f"<span class='ch' style='color:{c}'>{ui.chg(chg, px=px)}</span></div>{extra and f'<div>{extra}</div>'}"
             f"<div class='ch2'>{chart}</div>"

@@ -158,19 +158,22 @@ def test_get_batch_raises_on_empty_and_fugle_parse(monkeypatch):
         def get(self, url, headers=None, timeout=None):
             assert headers["X-API-KEY"] == "k" and url.endswith("/intraday/quote/2330")
             return R({"name": "台積電", "lastPrice": 1500.0, "previousClose": 1490.0, "openPrice": 1495, "highPrice": 1505, "lowPrice": 1488,
-                      "total": {"tradeVolume": 12345}, "lastUpdated": 1796363465000000, "bids": [{"price": 1499.5}], "asks": [{"price": 1500.0}]})
+                      "total": {"tradeVolume": 12345}, "lastUpdated": 1796363465000000,
+                      "lastTrade": {"price": 1500.0, "time": 1796363465000000, "serial": 1},             # v3.49.6 樣本補上官方欄位（lastPrice 含試撮，不再當成交價）
+                       "bids": [{"price": 1499.5}], "asks": [{"price": 1500.0}]})
     f = Q.fugle_quotes(["2330"], "k", session=S())
     assert f["src"].iloc[0] == "fugle" and abs(f["chg"].iloc[0] - (1500 / 1490 - 1)) < 1e-12 and len(f["time"].iloc[0]) == 8
     bq = IDY.best_quote(f.iloc[0].to_dict(), None, 1490.0, 0.0, "2026-12-03", today="2026-12-04 "+f.iloc[0]["time"])
     assert bq["src_zh"] == "富果即時" and bq["newer_than_close"] and not bq["live"]  # 13:51 已收盤
-    q2 = dict(f.iloc[0], time="10:31:05")
+    _e = lambda s: __import__("pandas").Timestamp(f"2026-12-04 {s}", tz="Asia/Taipei").timestamp()      # noqa: E731  v3.49.6：時間要給在四個時刻欄位
+    q2 = dict(f.iloc[0], time="10:31:05", trade_ts=_e("10:31:05"), vendor_ts=_e("10:31:20"), age=5.0)
     assert IDY.best_quote(q2, None, 1490., 0., "2026-12-03", today="2026-12-04 10:31:30")["live"]
 
 
 def test_app_wiring_v329():
     for s in ("def quote_hub", "hub.start()", "hub.fill(list(chs), wait=2.5)", 'secret("FUGLE_API_KEY")', "merge_track(out[t], hub.track(",
               "status_text(quote_hub().health(), True)", "@st.fragment(run_every=15 if auto else None)", "盤中每 15 秒自動更新",
-              "守證交所每 5 秒 3 次的限制"):
+              "全 App 共用、保守限流"):
         assert s in APP, s
     assert "@st.cache_data(ttl=15, show_spinner=False)\ndef live_quotes" not in APP
     doc = (ROOT / "docs" / "v3.29_notes.md").read_text(encoding="utf-8")
