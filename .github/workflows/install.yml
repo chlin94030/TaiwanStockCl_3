@@ -1,0 +1,30 @@
+name: Kosto 安裝更新包
+
+# 更新只要傳一個檔：把 kosto_update_….zip 放進 repo（不用解開），這裡會核對、一次放好、刪掉 zip，再啟動每日研究。
+# 真正做事的是 zip 裡的 scripts/install.py，所以這個檔貼一次就好，以後不用再改。
+on:
+  push:
+    branches: [main, master]
+    paths: ["kosto_update_*.zip", "**/kosto_update_*.zip"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  install:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - name: 安裝
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          no() { echo "::error title=更新沒有安裝，repo 沒有被改動::$1"; exit 1; }
+          Z=$(find . -name 'kosto_update_*.zip' -not -path './.git/*' | sort -V | tail -1)
+          [ -n "$Z" ] || no "找不到 kosto_update_….zip。請用 Add file → Upload files 上傳那一個 zip，不用解開"
+          unzip -tqq "$Z" || no "$Z 壞了，請重新下載再上傳一次"
+          unzip -p "$Z" kosto-lab/scripts/install.py > /tmp/kosto_install.py || no "$Z 不是一次更新包；分成 part1、part2 的那種要解開後自己上傳"
+          python3 -B /tmp/kosto_install.py "$Z" "${{ github.ref_name }}"
