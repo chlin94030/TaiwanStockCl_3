@@ -3,9 +3,9 @@ const esc=x=>String(x??'').replace(/[<>&"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const fmt=(n,k=1)=>finite(n)?n.toLocaleString('zh-TW',{minimumFractionDigits:k,maximumFractionDigits:k}):'—',pct=x=>finite(x)?(x>0?'+':'')+fmt(x*100,2)+'%':'—';
 const icons={今日:'M3 11 12 3 21 11V21H15V14H9V21H3Z',排名:'M3 19H21M5 15V11M12 15V4M19 15V8',組合:'M11 3A9 9 0 1 0 21 13H11ZM15 3V9H21A8 8 0 0 0 15 3Z',驗效:'M3 18 8 12 12 15 21 5M3 4V21H21',設定:'M4 6H12M17 6H20M4 12H7M12 12H20M4 18H12M17 18H20M17 6A2.5 2.5 0 1 1 12 6A2.5 2.5 0 1 1 17 6M12 12A2.5 2.5 0 1 1 7 12A2.5 2.5 0 1 1 12 12M17 18A2.5 2.5 0 1 1 12 18A2.5 2.5 0 1 1 17 18',資料:'M20 8A9 9 0 0 0 4 7L3 10M3 5V10H8M4 16A9 9 0 0 0 20 17L21 14M16 14H21V19',star:'M12 3 15 9 22 10 17 15 18 22 12 18 6 22 7 15 2 10 9 9Z',info:'M22 12A10 10 0 1 1 2 12A10 10 0 1 1 22 12M12 11V17M12 7V7.5',close:'M5 5 19 19M5 19 19 5',save:'M12 3V16M7 11 12 16 17 11M4 15V21H20V15'};
 const icon=(k,on=false)=>'<svg width="20" height="20" viewBox="0 0 24 24" fill="'+(on?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+icons[k]+'"/></svg>';
-const logo='KOST<svg viewBox="0 0 16 22" width="16" height="22" aria-hidden="true"><path d="M1 20Q9 22 15 11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg><i>O</i>';   // 3.50.0 牽繩字標：O 是狗（離線版沒有大盤，位置固定，不代表行情）
+const logo='KOSTO';
 const SHOW={'產業及跨市':'同業動能'},zh=k=>SHOW[k]||k;                      // 3.50.0 只改顯示：這一族實際只有同產業 20 日平均報酬；內部鍵不動，帳本才接得上
-const UI='3.51.0',RULE='3.48.0',NATURE='研究試算，不是正式名單，也不是可新增部位';      // 3.51.0 介面與計分規則的版本一直看得到；匯出檔也帶著
+const UI='3.52.0',RULE='3.48.0',NATURE='研究試算，不是正式名單，也不是可新增部位';      // 3.51.0 介面與計分規則的版本一直看得到；匯出檔也帶著
 const late=()=>!f.demo&&!!R.cal.expected&&R.asof<R.cal.expected;            // 3.50.0 資料過期：只供回顧，不給價位、不寫動作
 const md=d=>String(d||'').slice(5).replace('-','/');
 const line=(a,b)=>'<div class="line"><span>'+esc(a)+'</span><b>'+esc(b)+'</b></div>',kpi=(a,b)=>'<div class="metric panel"><small>'+esc(a)+'</small><b>'+esc(b)+'</b></div>';
@@ -81,7 +81,7 @@ function chart(x,small=false){
  return '<svg role="img" aria-label="最近 '+v.length+' 日還原價走勢" viewBox="0 0 '+W+' '+H+'">'+grid+area+'<path d="'+path+'" stroke="'+color+'" stroke-width="'+(small?1.9:2.8)+'" stroke-linejoin="round" stroke-linecap="round" fill="none"/>'+dot+'</svg>'
 }
 // ---------------------------------------------------------------- 3.48 呈現：趨勢 K 線、個股現行細節、母池風度（只顯示、不進分數）
-const WINDC={'強風':'#2743d3','亂流':'#8a6400','陣風':'#1b31a6','無風':'#5f636c'};         // 3.50.0 和桌面同色；紅綠只留給漲跌
+const WINDC={'強風':'#254aa5','亂流':'#8a5a00','陣風':'#4a6fd6','無風':'#5c667a'};         // 和桌面同色；紅綠只留給漲跌
 const chip=(t,k='')=>'<span class="chip '+k+'">'+esc(t)+'</span>';
 const windChip=(w,pre='')=>w?'<span class="chip solid" style="background:'+(WINDC[w]||'#64748b')+'">'+esc(pre+w)+'</span>':'';
 function trendChart(t){                                 // 灰＝收盤、藍＝5 日線、墨＝40 日線；下方紅柱＝5 日線在 40 日線上方、綠柱＝下方
@@ -125,17 +125,44 @@ function why(r){
 }
 function row(r){
  const i=R.rows.indexOf(r)+1;
- return button('detail:'+r.t,'<span class="idx">'+(finite(r.score)?String(i).padStart(2,'0'):'—')+'</span><span class="grow"><b>'+(starred(r.t)?'★ ':'')+esc(r.name)+'</b><small>'+(r.detail?'<i class="wdot" style="background:'+(WINDC[r.detail.wind]||'#64748b')+'"></i>':'')+esc(r.t)+' · '+esc(r.sector)+'</small></span><span class="spark">'+chart(r,true)+'</span><span class="right"><b class="number">'+txtScore(r)+'</b><small class="'+(P.watch.includes(r.t)?'up':'')+'">'+esc(why(r).replace('符合條件，',''))+'</small></span>','rank '+(r.t===focus?'focus':''))
+ return button('detail:'+r.t,'<span class="idx">'+(finite(r.score)?String(i).padStart(2,'0'):'—')+'</span><span class="grow"><b>'+(starred(r.t)?'★ ':'')+esc(r.name)+'</b><small>'+(r.detail?'<i class="wdot" style="background:'+(WINDC[r.detail.wind]||'#64748b')+'"></i>':'')+esc(r.t)+' · '+esc(r.sector)+'</small><small class="fl">'+esc(faceLine(r))+'</small></span><span class="spark">'+chart(r,true)+'</span><span class="right"><b class="number">'+txtScore(r)+'</b><small class="'+(P.watch.includes(r.t)?'up':'')+'">'+esc(why(r).replace('符合條件，',''))+'</small></span>','rank '+(r.t===focus?'focus':''))
 }
 function hero(r,active=true){
  const days=R.D.dates,ip=R.rows.indexOf(r),q=P.checks.get(r.t);
- return '<section class="hero panel"><div class="between top"><span>'+esc(r.t)+'　'+esc(r.sector)+'</span>'+tag(why(r),!q.visible)+'</div><div class="between"><div class="grow"><h1 class="big">'+esc(r.name)+'</h1><div class="pxrow"><span class="px '+(r.ret<0?'down':r.ret>0?'up':'')+'">'+fmt(r.p,2)+'</span><span class="chg '+(r.ret<0?'down':r.ret>0?'up':'')+'">'+pct(r.ret)+'</span><small>'+money(s)+'</small></div></div><div class="score">'+txtScore(r)+'<small>研究分'+(finite(r.score)?' · #'+(ip+1):'')+'</small></div></div>'+detailBits(r)+'<div class="chart">'+trendChart(r.t)+'</div><div class="chartdates"><span>'+days.at(-90)+'</span><span class="legend2"><span><i style="background:var(--muted)"></i>收盤</span><span><i style="background:var(--accent2)"></i>5 日線</span><span><i style="background:var(--strong)"></i>40 日線</span></span><span>'+R.asof+'</span></div>'+proCon(r)+'<div class="between foot"><div class="grow">'+(late()?md(R.asof)+' 的紀錄，只供回顧':(f.demo?'示範：':'')+'追價觀察上限　<b>'+fmt(r.cap,2)+'</b>')+'</div>'+star(r.t)+(active?button('detail:'+r.t,'看評分','text'):'')+'</div></section>'
+ return '<section class="hero panel"><div class="between top"><span>'+esc(r.t)+'　'+esc(r.sector)+'</span>'+tag(why(r),!q.visible)+'</div><div class="between"><div class="grow"><h1 class="big">'+esc(r.name)+'</h1><div class="pxrow"><span class="px '+(r.ret<0?'down':r.ret>0?'up':'')+'">'+fmt(r.p,2)+'</span><span class="chg '+(r.ret<0?'down':r.ret>0?'up':'')+'">'+pct(r.ret)+'</span><small>'+money(s)+'</small></div></div><div class="score">'+txtScore(r)+'<small>研究分'+(finite(r.score)?' · #'+(ip+1):'')+'</small></div></div>'+faceTable(r)+'<div class="chart">'+trendChart(r.t)+'</div><div class="chartdates"><span>'+days.at(-90)+'</span><span class="legend2"><span><i style="background:var(--muted)"></i>收盤</span><span><i style="background:var(--accent2)"></i>5 日線</span><span><i style="background:var(--strong)"></i>40 日線</span></span><span>'+R.asof+'</span></div>'+'<div class="between foot"><div class="grow">'+(late()?md(R.asof)+' 的紀錄，只供回顧':(f.demo?'示範：':'')+'追價觀察上限　<b>'+fmt(r.cap,2)+'</b>')+'</div>'+star(r.t)+(active?button('detail:'+r.t,'看評分','text'):'')+'</div></section>'
 }
-function proCon(r){                                     // 3.47 P2-01：每個高分標的同時列出最高正貢獻與最強反證
- const e=Object.entries(r.parts||{}).filter(([,v])=>finite(v));
- if(!e.length)return '';
- const pro=e.reduce((a,b)=>b[1]>a[1]?b:a),con=e.reduce((a,b)=>b[1]<a[1]?b:a);
- return '<div class="procon"><span>主要理由　<b>'+esc(pro[1]>0?zh(pro[0])+' +'+fmt(pro[1],1):'沒有明顯強項')+'</b></span><span>最強反證　<b>'+esc(con[1]<0?zh(con[0])+' '+fmt(con[1],1):'沒有明顯弱項')+'</b></span></div>'
+// 3.52.0 和桌面同一套面向：這一面的因子在同一組裡的平均名次，換成贏過幾 %。只顯示，不改分數、不改名單
+const FACES=[['技術面',['趨勢','相對趨勢','反轉與型態','產業及跨市']],['基本面',['營收成長','獲利品質','持股品質']],['籌碼面',['籌碼']],['估值',['估值']],['穩定度',['穩定性','下檔風險']],['流動性',['流動性','流動性與價差','追蹤與費用']]];
+const FWORD={估值:['便宜','合理','偏貴'],穩定度:['平穩','普通','波動大'],流動性:['好','普通','差']};
+const faceAvg=(r,ks)=>{const v=ks.filter(k=>finite(r.parts?.[k])&&R.w[k]>0),n=v.reduce((a,k)=>a+R.w[k],0);return n?v.reduce((a,k)=>a+r.parts[k]+R.w[k]/2,0)/n:null};
+const faceHas=ks=>ks.some(k=>R.w[k]>0);
+function facePos(r,ks){
+ const x=faceAvg(r,ks);if(!finite(x))return null;
+ const all=R.rows.map(y=>faceAvg(y,ks)).filter(finite);
+ return all.length<3?null:Math.round(100*(all.filter(a=>a<x-1e-9).length+all.filter(a=>Math.abs(a-x)<=1e-9).length/2)/all.length)
+}
+const faceLevel=p=>p===null?'na':p>=70?'hi':p<40?'lo':'md';
+const faceWord=(k,p)=>p===null?'沒有資料':(FWORD[k]||['推薦','普通','偏弱'])[p>=70?0:p<40?2:1];
+function faceSay(r,k){
+ const g=(n,i)=>r.signals?.[n]?.[i],d=r.detail,out=[],up=(x,a,b)=>x>=0?a+' '+fmt(100*x,0)+'%':b+' '+fmt(-100*x,0)+'%';
+ if(k==='技術面'){if(finite(r.trend20))out.push('20 日'+up(r.trend20,'漲','跌'));if(finite(d?.ma60))out.push(r.p>=d.ma60?'在 60 日線上':'跌破 60 日線');if(finite(d?.hi20))out.push(d.hi20>=-.0005?'創 20 日新高':'離 20 日高點 '+fmt(-100*d.hi20,0)+'%')}
+ if(k==='基本面'){const a=g('營收成長',0),b=g('營收成長',1),e=g('獲利品質',1);if(finite(a))out.push('近三個月營收'+up(a,'年增','年減'));if(finite(b))out.push(b>0?'成長在加快':'成長在放慢');if(finite(e))out.push(e>0?'獲利上修':'獲利下修')}
+ if(k==='籌碼面'){const a=g('籌碼',0);if(finite(a))out.push('法人近 5 日'+(a>=0?'買超':'賣超')+'占成交 '+fmt(Math.abs(100*a),1)+'%')}
+ if(k==='估值'){const a=g('估值',0),b=g('估值',1);if(finite(a)&&a>0)out.push('本益比 '+fmt(1/a,1)+' 倍');if(finite(b)&&b>0)out.push('股價淨值比 '+fmt(1/b,2)+' 倍')}
+ if(k==='穩定度'&&finite(r.vol))out.push('平均一天波動 '+fmt(100*r.vol,1)+'%');
+ if(k==='流動性'&&finite(r.adv))out.push('一天成交 '+(isTW(s)?fmt(r.adv/1e8,1)+' 億元':fmt(r.adv/1e6,0)+' 百萬美元'));
+ return out.join('；')||'—'
+}
+function faceLine(r){
+ const m=FACES.slice(0,3).filter(([,ks])=>faceHas(ks)),on=m.filter(([,ks])=>facePos(r,ks)>=70).map(([k])=>k.replace('面',''));
+ if(!m.length||!finite(r.score))return '';
+ return on.length===3?'三面都推薦':on.length?on.join('、')+'面推薦':m.length===1?m[0][0]+faceWord(m[0][0],facePos(r,m[0][1])):'沒有一面特別突出'
+}
+function faceTable(r){
+ if(!Object.keys(r.parts||{}).length)return '';
+ const miss=FACES.slice(1,3).filter(([,ks])=>!faceHas(ks)).map(([k])=>k);
+ return '<dl class="faces">'+FACES.filter(([,ks])=>faceHas(ks)).map(([k,ks])=>{const p=facePos(r,ks),l=faceLevel(p);return '<div class="'+l+'"><dt>'+k+'</dt><dd class="v"><span class="tg '+l+'">'+faceWord(k,p)+'</span><b>'+(p??'')+'</b></dd><dd>'+esc(faceSay(r,k))+'</dd></div>'}).join('')+'</dl>'+
+ '<p class="tiny fn">數字＝在這一組 '+R.rows.filter(x=>finite(x.score)).length+' 檔裡贏過幾 %，不是上漲機率。'+(miss.length&&!isETF(s)?'這份資料只有價格和成交量，看不到'+miss.join('和')+'；要看請用桌面匯出的多因子 CSV。':'')+'</p>'
 }
 function how(){
  const date=R.asof,eligible=!R.issues.length&&R.cal.phase!=='盤中'&&!!due(s,date,h);
@@ -165,7 +192,7 @@ function details(t){
   const v=z||0,width=Math.min(50,Math.abs(v)*2);
   return '<div class="contribution"><span>'+esc(zh(k))+'</span><div class="track"><i class="'+(v<0?'neg':'')+'" style="width:'+width+'%;left:'+(v<0?50-width:50)+'%"></i></div><b>'+(finite(z)?(z>0?'+':'')+fmt(z,2):'缺值')+'</b></div>'
  }).join('');
- modal('個別標的',hero(r,false)+note(c.reasons.join('、')|| (f.demo?'這是教學用虛擬公司，請勿據此交易。':R.issues[0]||'入選研究名單。請複核公告、委託價及投資組合限制。'),true)+
+ modal('個別標的',hero(r,false)+detailBits(r)+note(c.reasons.join('、')|| (f.demo?'這是教學用虛擬公司，請勿據此交易。':R.issues[0]||'入選研究名單。請複核公告、委託價及投資組合限制。'),true)+
  (r.detail?'<h2>個股現行細節</h2><div>'+line('5／10／20／60 日線',[r.detail.ma5,r.detail.ma10,r.detail.ma20,r.detail.ma60].map(x=>fmt(x,2)).join('／'))+line('均線排列',r.detail.align)+line('個股風度',r.detail.wind+'（MACD 柱 '+(r.detail.hist>0?'+':'')+fmt(r.detail.hist,3)+'）')+line('多空力道（5 日線對 40 日線）',(r.detail.power>0?'+':'')+fmt(r.detail.power,2)+'%')+line('RSI(14)',fmt(r.detail.rsi,1))+line('60 日位置',fmt(r.detail.pos60*100,0)+'%')+line('量比（對前 5 日）',finite(r.detail.volr)?fmt(r.detail.volr,2):'—')+line('距 20 日高點',pct(r.detail.hi20))+line('連續紅 K',r.detail.redk+' 天')+line('線型',r.detail.tags.join('、')||'無')+line('停損參考：跌破月線／−7%',fmt(r.detail.stop20,2)+'／'+fmt(r.detail.stop7,2))+'</div><p class="tiny">只顯示，不進分數。停損參考只是價位線，驗效固定在第 '+h+' 個交易日收盤出場。手機只有收盤與開盤價，不計算 KD。</p>':'')+'<h2>分數從哪裡來</h2>'+parts+'<p class="tiny">以 50 分為中性，加減每一類因子貢獻。資料不足不視為正向訊號。</p><div>'+line('有效權重',finite(r.cover)?r.cover+'%':'—')+line('20 日線乖離',pct(r.bias))+line('20 日波動',pct(r.vol))+line('60 日均線',fmt(r.ma60,2))+line('20 日平均成交額',fmt(r.adv,0))+line('情境上限試算',c.qty+' 股')+'</div>'+button('pin:'+t,'在首頁顯示這一檔','btn secondary wide'))
 }
 

@@ -127,6 +127,28 @@ def audit(auto: dict | None) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def seal_need(chain: list | None, now=None) -> str:
+    """現在正在哪一個交易日的封存時段、而那一天還沒有正式封存：回傳日期；沒有缺就回空字串。App 用它決定要不要請 GitHub 補跑。"""
+    from . import sessions as SS
+    from .loop import official_map
+    t = _tz(now)
+    d = str(SS.last_open(pd.Timestamp(t.date()) - pd.Timedelta(days=0 if t.hour >= OPEN_HOUR else 1)).date())
+    w = window(d)
+    if not (w["from"] <= t < w["cut"] - pd.Timedelta(minutes=40)):
+        return ""
+    return "" if (official_map(chain).get(d) or {}).get("role") == "official" else d
+
+
+def seal_status(res: dict) -> dict:
+    """給排程檢查與畫面用：最近一次正式封存是哪一個交易日、最新名單封存了沒有。只有「資料完整」的才算 official。"""
+    from .loop import official_map
+    a = res.get("auto") or {}
+    off = [d for d, e in official_map(a.get("seals")).items() if e.get("role") == "official"]
+    d = str((res.get("protocol") or {}).get("last_date") or "")
+    last = [e for e in a.get("picks_log") or [] if str(e.get("date")) == d]
+    return {"official": max(off, default=""), "list": d, "list_sealed": bool(last) and all(bool(e.get("sealed")) for e in last), "list_at": max((str(e.get("at") or "") for e in last), default="")}
+
+
 def tally(auto: dict | None) -> dict:
     """{線: {期間: {類別: 份數}}}，畫面用。"""
     t = audit(auto)

@@ -27,7 +27,7 @@ LABELS = {"up3": ("漲幅超過3%", "bull"), "dn3": ("跌幅超過3%", "bear"),
           "lu_open": ("漲停打開", "bear"), "ld_open": ("跌停打開", "bull"),
           "x_ma5_up": ("突破5MA", "bull"), "x_ma5_dn": ("跌破5MA", "bear"),
           "vol_5": ("突破5日大量", "vol"), "vol_20": ("突破20日大量", "vol"), "vol_60": ("突破60日大量", "vol")}
-STYLE = {"bull": "#d3262f", "bear": "#12804a", "vol": "#8a6400", "stale": "#5f636c"}
+STYLE = {"bull": "#d3262f", "bear": "#12804a", "vol": "#8a5a00", "stale": "#5c667a"}
 
 
 def levels(daily: pd.DataFrame, today, prev_close: float) -> dict:

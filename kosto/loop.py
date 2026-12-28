@@ -402,7 +402,9 @@ def heartbeat(chain: list | None, res: dict, board: dict | None, now=None, kappa
     items = []
     vf = verify(chain)
     stl = stale_status(chain, now)
-    items.append(("封存鏈", "red" if not vf["ok"] else "green", vf["why"] or f"{vf.get('n', 0)} 筆、正式封存 {vf.get('official', 0)} 天，雜湊鏈完整"))
+    gone = stl["missing"][-20:] if not stl["stale"] else stl["missing"][:-1][-20:]                          # v3.52.0 缺了哪幾天要寫出來：以前只寫「完整」，看不出少了三天
+    items.append(("封存鏈", "red" if not vf["ok"] else "yellow" if gone else "green",
+                  vf["why"] or f"{vf.get('n', 0)} 筆、正式封存 {vf.get('official', 0)} 天，雜湊鏈完整" + (f"；缺 {'、'.join(d[5:].replace('-', '/') for d in gone[-6:])}，這幾天的名單不能當正式證據，也不能補" if gone else "")))
     if stl["stale"]:
         items.append(("資料停滯", "red", f"{stl['expected']} 應有正式封存，最後一筆是 {stl['last_official']}"))
     elif not stl["first"]:

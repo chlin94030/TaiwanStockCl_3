@@ -137,7 +137,7 @@ def compare(rows: list[dict]) -> str:
            tr("離 240 日均線", [LS.glyph(r.get("d"), 150) for r in rows])]
     out += [tr(n, [cell(d[n]) for d in fam], "b") for n in FAMS if any(abs(d[n]) > 1e-9 for d in fam)]
     out.append(tr("總分", [f"<strong>{sum(d.values()):+.3f}</strong>" for d in fam], "sum"))
-    out.append(tr("最大的反證", [esc(short(against(r["detail"])["zh"])) if against(r["detail"]) else "模型內沒有扣分項" for r in rows]))
+    out.append(tr("扣分最多的是", [esc(short(against(r["detail"])["zh"])) if against(r["detail"]) else "模型內沒有扣分項" for r in rows]))
     out.append(tr("資料", [f"{len(r['detail']) - int(r.get('missing') or 0)}／{len(r['detail'])} 項有值" for r in rows]))
     if any(r.get("w") for r in rows):
         out.append(tr("占名單", [f"{r['w']:.0%}" if r.get("w") else "–" for r in rows]))

@@ -1,12 +1,13 @@
-"""退版演練：3.51.0 寫的前瞻紀錄，退回 3.50.0 以後讀不讀得到、會不會少資料、封存鏈驗不驗得過；再升回來一次。
+"""退版演練：這一版寫的前瞻紀錄，退回上一版以後讀不讀得到、會不會少資料、封存鏈驗不驗得過；再升回來一次。
 
-    python verification/rollback.py --old <3.50.0 資料夾>
+    python verification/rollback.py --old <上一版資料夾>
 
 兩版各在自己的程序裡跑，中間只靠一個 JSON 檔傳紀錄，和實際退版時讀同一份狀態檔一樣。全部是合成名單，不連外、不碰使用者資料。"""
 from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -64,6 +65,8 @@ def main() -> int:
         print(json.dumps(look(st), ensure_ascii=False))
         return 0
     f = Path(tempfile.mkdtemp(prefix="kosto_rollback_")) / "state.json"
+    ver = lambda r: re.search(r'__version__ = "([^"]+)"', (r / "kosto" / "__init__.py").read_text(encoding="utf-8"))[1]      # noqa: E731
+    old, new = ver(a.old), ver(ROOT)
 
     def go(root: Path, days: str) -> dict:
         p = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--stage", f"{root}|{days}", "--file", str(f)], capture_output=True, text=True, cwd=str(root))
@@ -78,10 +81,10 @@ def main() -> int:
     n2 = go(ROOT, "")                                                                                       # 升回來：只讀
     ck = {"退版後，三天的名單、比重、正式與否都一樣": o1["名單"] == n1["名單"] and o1["影子"] == n1["影子"],
           "補寫的那一天，退版後也不會變成正式": o1["名單"]["2026-12-30"][0] == "不算" and o1["影子"]["2026-12-30"] == "不算",
-          "封存鏈在 3.50.0 驗得過": o1["封存鏈"] and o1["鏈長"] == n1["鏈長"],
-          "3.50.0 算得出報酬": o1["算得出報酬"] == n1["算得出報酬"] == 2,
-          "3.50.0 接著寫一天，舊的一筆都沒少": {k: v for k, v in o2["名單"].items() if k in n1["名單"]} == n1["名單"] and len(o2["名單"]) == 4 and o2["封存鏈"],
-          "升回 3.51.0，四天都在、封存鏈驗得過": n2["名單"] == o2["名單"] and n2["封存鏈"] and n2["鏈長"] == o2["鏈長"]}
+          f"封存鏈在 {old} 驗得過": o1["封存鏈"] and o1["鏈長"] == n1["鏈長"],
+          f"{old} 算得出報酬": o1["算得出報酬"] == n1["算得出報酬"] == 2,
+          f"{old} 接著寫一天，舊的一筆都沒少": {k: v for k, v in o2["名單"].items() if k in n1["名單"]} == n1["名單"] and len(o2["名單"]) == 4 and o2["封存鏈"],
+          f"升回 {new}，四天都在、封存鏈驗得過": n2["名單"] == o2["名單"] and n2["封存鏈"] and n2["鏈長"] == o2["鏈長"]}
     for k, v in ck.items():
         print("通過" if v else "失敗", k)
     return 0 if all(ck.values()) else 1

@@ -9,6 +9,7 @@ from __future__ import annotations
 import html
 import itertools
 import math
+import re
 
 import numpy as np
 
@@ -21,6 +22,11 @@ def _id(p: str) -> str:
 
 def esc(x) -> str:
     return html.escape("" if x is None else str(x), quote=True)
+
+
+def _nb(s: str) -> str:
+    """「0／12 份」不斷行。"""
+    return re.sub(r"\d+／\d+ 份", lambda m: f"<span class='nb'>{m[0]}</span>", s)
 
 
 def ok(x) -> bool:
@@ -326,7 +332,7 @@ def cover(px, avg=None, w: int = 1240, h: int = 560, label: str = "加權指數"
         zz = [(float(x), float(Y(v))) for x, v in zip(X, z) if ok(v)]
         k = 1 if w > 900 else 1.35                                                                         # 手機版：人和狗拉近一點，才不會被裁掉
         xa, xb = (xm - w * .06, xd - w * .02) if dist is None or dist >= 0 else (xm - w * .03, xd - w * .02 * k)
-        return _leash3d(pts, zz, at, w, h, xa, xb, dist, lab.replace("class='pt b'", "class='pt b' style='fill:#1b31a6'"), info, label), info
+        return _leash3d(pts, zz, at, w, h, xa, xb, dist, lab.replace("class='pt b'", "class='pt b' style='fill:#1f3f8f'"), info, label), info
     return (f"<svg class='kq-cov' viewBox='0 0 {w} {h}' preserveAspectRatio='xMidYMax slice' role='img' aria-label='{esc(info['text'] or label)}'><defs>{dots(d, 'var(--b)')}{dots(e, 'var(--paper)', 8, 1.4)}</defs>{body}{lab}</svg>", info)
 
 
@@ -601,21 +607,20 @@ def stamps(n: int, need: int, w: int = 420) -> str:
 
 
 def gate_row(g: dict, zh: str, big: bool = False) -> str:
-    """一個期間的六道門：過了的門打開（黃），第一道沒過的門關著（紫紅），狗停在門前；後面的門還沒輪到，條件已經符合也只畫輪廓，和 road.steps 同一種算法。
+    """一個期間的六道關卡：過了實心（藍），第一道沒過的是琥珀色；後面的還沒輪到，條件已經符合也只畫輪廓，和 road.steps 同一種算法。
     右邊是此刻可以新增多少。g＝kosto.capgate.gate()。"""
     first = next((i for i, x in enumerate(g["steps"]) if not x["ok"]), len(g["steps"]))
     li = "".join(f"<li class='{'ok' if i < first else 'no'}{' at' if i == first else ''}' title='{esc(x['zh'])}：{esc(x['why'])}'>"
-                 + (f"<svg class='dg' viewBox='-62 -146 170 150' aria-hidden='true'>{dog('sit')}</svg>" if i == first else "")
-                 + f"<i></i><b>{esc(x['zh'])}</b><small>{esc(x['why'])}</small></li>" for i, x in enumerate(g["steps"]))
+                 + f"<i></i><b>{esc(x['zh'])}</b><small>{_nb(esc(x['why']))}</small></li>" for i, x in enumerate(g["steps"]))
     say = f"{zh}：此刻因模型可以新增 {g['addable']:.0%}" + (f"，卡在{g['stop']}，{g['gap']}" if g["stop"] else "")
     return (f"<div class='g{' big' if big else ''}' role='group' aria-label='{esc(say)}'><div class='nm'><b>{esc(zh)}</b><small>{g['ev']['n']}／{g['ev']['need']} 份</small></div><ol>{li}</ol>"
-            f"<div class='v'>{g['addable']:.0%}</div><p class='at'>{('停在第 ' + str(first + 1) + ' 道：<b>' + esc(g['stop']) + '</b>，' + esc(g['gap'])) if g['stop'] else '六道門都過了；受限於' + esc(g['binding'])}</p></div>")
+            f"<div class='v'>{g['addable']:.0%}</div><p class='at'>{('停在第 ' + str(first + 1) + ' 道：<b>' + esc(g['stop']) + '</b>，' + esc(g['gap'])) if g['stop'] else '六道關卡都過了；受限於' + esc(g['binding'])}</p></div>")
 
 
 def gate_plate(gates: dict) -> str:
     """三個期間各走到第幾道門。"""
     zh = {"short": "短線", "mid": "中線", "long": "長線"}
-    return ("<figure class='kq-fig'><h3>因模型新增部位的上限：六道門都開了，才大於 0</h3><p class='d'>黃色＝已經過了；紫紅＝停在這一道；空框＝還沒輪到。右邊是此刻因為模型可以新增的部位</p><div class='kq-gates'>"
+    return ("<figure class='kq-fig'><h3>因模型新增部位的上限：六道關卡都過了，才大於 0</h3><p class='d'>藍色＝已經過了；琥珀＝停在這一關；空框＝還沒輪到。右邊是此刻因為模型可以新增的部位</p><div class='kq-gates'>"
             + "".join(gate_row(g, zh.get(h, h)) for h, g in gates.items()) + "</div></figure>")
 
 
@@ -624,15 +629,14 @@ def note_mini(x: dict, w: int = 560, h: int = 118) -> str:
     y, m = np.asarray(x.get("spark"), float), np.asarray(x.get("ma60s"), float)
     if np.isfinite(y).sum() < 30:
         return ""
-    W, B_ = w * .56, h - 20
+    W, B_ = w * .56, h
     al = np.r_[y[np.isfinite(y)], m[np.isfinite(m)]]
     lo, hi = al.min(), al.max()
     X = lambda i: 2 + (W - 8) * i / max(len(y) - 1, 1)                                                    # noqa: E731
     Q = lambda v: 8 + (B_ - 14) * (1 - (v - lo) / max(hi - lo, 1e-9))                                      # noqa: E731
     pt = lambda a: "M" + " L".join(f"{X(i):.1f} {Q(v):.1f}" for i, v in enumerate(a) if ok(v))              # noqa: E731
-    o = (_l(pt(m), 1.6, "faint") if np.isfinite(m).sum() > 2 else "") + _l(pt(y), 2.4, "ink") + f"<circle cx='{X(len(y) - 1):.1f}' cy='{Q(y[-1]):.1f}' r='4.5' style='fill:var(--y);stroke:var(--ink);stroke-width:2'/>"
-    o += f"<text class='ax' x='2' y='{h - 3}'>半年股價，灰線是季線</text>"
-    g = x.get("yoy_hist") or []
+    o = (_l(pt(m), 1.6, "faint") if np.isfinite(m).sum() > 2 else "") + _l(pt(y), 2, "ink") + f"<circle cx='{X(len(y) - 1):.1f}' cy='{Q(y[-1]):.1f}' r='4' style='fill:var(--ink)'/>"
+    g, cap = x.get("yoy_hist") or [], "<span>半年股價，灰線是季線</span>"                                   # v3.52.0 說明改成網頁文字：寫在圖裡，欄位一窄就小到看不清
     if len(g) >= 3:
         v = np.clip([a[1] for a in g], -1, 2)
         mx, mn = max(v.max(), .05), min(v.min(), 0)
@@ -641,8 +645,9 @@ def note_mini(x: dict, w: int = 560, h: int = 118) -> str:
         for i, q in enumerate(v):
             a, b = sorted((Z(q), Z(0)))
             o += f"<rect x='{x0 + st * i:.1f}' y='{a:.1f}' width='{st - 3:.1f}' height='{max(b - a, 1):.1f}' style='fill:var(--{'b' if q >= 0 else 'faint'})'><title>{g[i][0] // 100}/{g[i][0] % 100:02d} {g[i][1]:+.0%}</title></rect>"
-        o += f"<path d='M{x0} {Z(0):.1f} H{w}' style='stroke:var(--ink)'/><text class='ax' x='{x0}' y='{h - 3}'>營收年增，最近 <tspan style='font-weight:700;fill:var(--ink)'>{g[-1][1]:+.0%}</tspan></text>"
-    return f"<div class='kq-fig' style='margin:10px 0 0'>{_svg(w, h, o, '半年股價與營收年增')}</div>"
+        o += f"<path d='M{x0} {Z(0):.1f} H{w}' style='stroke:var(--line)'/>"
+        cap += f"<span>營收年增，最近 <b>{g[-1][1]:+.0%}</b></span>"
+    return f"<div class='kq-fig kq-mini' style='margin:8px 0 0'>{_svg(w, h, o, '半年股價與營收年增')}<p class='mc'>{cap}</p></div>"
 
 
 def weight_plate(rows: list[dict], w: int = 860, both: bool = False) -> str:
@@ -677,4 +682,4 @@ def icon(k: str) -> str:
 
 
 def favicon() -> str:
-    return "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><style>*{--dog:#16171b;--b:#2743d3;--paper:#fff;--ink:#16171b;--collar:#fff}</style><rect width='64' height='64' fill='#ffd21f'/>" + _g(_head(), 17, 44, .82) + "</svg>"
+    return "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><style>*{--dog:#101828;--b:#254aa5;--paper:#fff;--ink:#101828;--collar:#fff}</style><rect width='64' height='64' fill='#d9a441'/>" + _g(_head(), 17, 44, .82) + "</svg>"

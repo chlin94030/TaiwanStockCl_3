@@ -12,11 +12,11 @@ from .config import STAGES
 
 # 原著的定義（成交量、持股人數）與該做的事
 STAGE_INFO = {
-    "A1": dict(name="修正階段（上漲起點）", book="成交量小、持股人數少", act="買入", color="#2743d3"),
-    "A2": dict(name="相隨階段（上漲）", book="成交量和持股人數增加", act="等待、保留股票", color="#8fa2ff"),
-    "A3": dict(name="過熱階段（上漲末段）", book="成交量異常活躍、持股人數多；X 點最高", act="賣出", color="#ffd21f"),
-    "B1": dict(name="修正階段（下跌起點）", book="成交量小、持股人數開始下降", act="賣出", color="#d9632b"),
-    "B2": dict(name="相隨階段（下跌）", book="成交量增加、持股人數繼續降低", act="等待、保留現金", color="#a3246f"),
+    "A1": dict(name="修正階段（上漲起點）", book="成交量小、持股人數少", act="買入", color="#254aa5"),
+    "A2": dict(name="相隨階段（上漲）", book="成交量和持股人數增加", act="等待、保留股票", color="#8fb1ff"),
+    "A3": dict(name="過熱階段（上漲末段）", book="成交量異常活躍、持股人數多；X 點最高", act="賣出", color="#d9a441"),
+    "B1": dict(name="修正階段（下跌起點）", book="成交量小、持股人數開始下降", act="賣出", color="#d0602a"),
+    "B2": dict(name="相隨階段（下跌）", book="成交量增加、持股人數繼續降低", act="等待、保留現金", color="#95306a"),
     "B3": dict(name="過熱階段（下跌末段）", book="成交量很大、持股人數很低；Y 點最低", act="買入", color="#159a90"),
 }
 
@@ -207,9 +207,9 @@ def egg_svg(stage: str, scores: dict | None = None, width: int = 560) -> str:
         on = k == stage
         sc = (scores or {}).get(k)
         r = 30 if on else 22
-        s.append(f"<circle cx='{X(x)}' cy='{y}' r='{r}' fill='{'#ffd21f' if on else 'var(--bg)'}' stroke='var(--strong)' stroke-width='{2.4 if on else 1.6}'"
+        s.append(f"<circle cx='{X(x)}' cy='{y}' r='{r}' fill='{'#d9a441' if on else 'var(--bg)'}' stroke='var(--strong)' stroke-width='{2.4 if on else 1.6}'"
                  + (" style='filter:drop-shadow(4px 4px 0 var(--b))'" if on else "") + "/>")
-        s.append(f"<text x='{X(x)}' y='{y + 5}' text-anchor='middle' fill='{'#16171b' if on else 'var(--strong)'}' font-size='{15 if on else 13}' font-weight='700'>{k}</text>")
+        s.append(f"<text x='{X(x)}' y='{y + 5}' text-anchor='middle' fill='{'#101828' if on else 'var(--strong)'}' font-size='{15 if on else 13}' font-weight='700'>{k}</text>")
         if sc is not None and np.isfinite(sc):
             s.append(f"<text x='{X(x)}' y='{y + r + (19 if on else 14)}' text-anchor='middle' fill='var(--muted)' font-size='11.5'>{sc:.2f}</text>")
     s.append("</svg>")

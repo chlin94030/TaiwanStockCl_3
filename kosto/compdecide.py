@@ -392,7 +392,7 @@ def _one(B, h, H, cal, el, safe, why, L, ceil_ratio, cost, wind, rules: "Rules |
 
 
 def _rows(B, sc, s_now, safe_now, why_now, L, i, T, final, mode, h, top: int = 30) -> list:
-    """今日分數前 30 名＋入選者：分數、合格與原因、價位（換成原始價）、主要理由／最強反證。"""
+    """今日分數前 30 名＋入選者：分數、合格與原因、價位（換成原始價）、主要理由／扣分最多。"""
     fams = sc["fams"]
     P = sc["P_last"]
     w = sc[mode]["W"][-1]

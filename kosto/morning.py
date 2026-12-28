@@ -947,8 +947,8 @@ def picks_of(res: dict | None, h: str = "mid", n: int = 8) -> list[dict]:
     return [{"ticker": p["ticker"], "name": p.get("name", ""), "kept": bool(p.get("kept"))} for p in (lt.get("picks") or [])[:n]]
 
 
-STANCE_ZH = {"watch": ("空手觀望", "#5f636c"), "add": ("分批加碼", "#2743d3"), "trim": ("減碼避險", "#a3246f"),
-             "hold_up": ("續抱・不追高", "#2743d3"), "plan": ("照計畫執行", "#2743d3")}
+STANCE_ZH = {"watch": ("空手觀望", "#5c667a"), "add": ("分批加碼", "#254aa5"), "trim": ("減碼避險", "#95306a"),
+             "hold_up": ("續抱・不追高", "#254aa5"), "plan": ("照計畫執行", "#254aa5")}
 
 
 def stance(rep: dict) -> dict:
@@ -990,7 +990,7 @@ def pause(rep: dict | None, cutoff, lag: int) -> dict | None:
     line = {"text": f"研究資料落後 {lag} 個交易日：不照名單新增部位，等下一次每日研究。", "ev": "ref"}
     adv = {k: [line, *xs] for k, xs in adv.items()} or {"conservative": [line], "aggressive": [line]}
     return {**rep, "headline": [x for x in rep.get("headline") or [] if keep(x)], "analysis": an, "advice": adv, "picks": [], "focus": [x for x in rep.get("focus") or [] if keep(x.get("text")) and keep(x.get("title"))],
-            "stance": {"code": "pause", "zh": "名單暫停", "color": "#a3246f", "why": f"研究資料截至 {d:%m/%d}，落後 {lag} 個交易日；依規則不排名、不給價位", "ev": "ref"}}
+            "stance": {"code": "pause", "zh": "名單暫停", "color": "#95306a", "why": f"研究資料截至 {d:%m/%d}，落後 {lag} 個交易日；依規則不排名、不給價位", "ev": "ref"}}
 
 
 ACT_WORDS = re.compile("照(中線|模型)?名單|照計畫|買進區|新買進|新進股|掛單|進場|全部執行|執行|補足|補名單|只買|只新買|(?<!不)(加碼|承接|分批)|分 ?[0-9]")
@@ -1015,7 +1015,7 @@ def observe(rep: dict | None, evidence: str = "待證") -> dict | None:
     adv = {k: [line] + [{**x, "text": t} for x in xs if not str(x.get("text")).startswith("配置") and (t := _plain(x.get("text")))] for k, xs in (rep.get("advice") or {}).items() if isinstance(xs, list)}
     fc = lambda xs: [{**x, "text": _plain(x.get("text"))} for x in xs or [] if not ACT_WORDS.search(str(x.get("title")))]                      # noqa: E731
     out = {**rep, "headline": [t for x in rep.get("headline") or [] if (t := _plain(x))], "analysis": an, "advice": adv or {"conservative": [line], "aggressive": [line]}, "focus": fc(rep.get("focus")),
-           "stance": {"code": "observe", "zh": "只供觀察", "color": "#16171b", "why": "模型還沒過檢查點；市場資料照登，名單不寫買賣動作", "ev": "ref"}}
+           "stance": {"code": "observe", "zh": "只供觀察", "color": "#101828", "why": "模型還沒過檢查點；市場資料照登，名單不寫買賣動作", "ev": "ref"}}
     if isinstance(rep.get("week"), dict) and rep["week"].get("focus"):
         out["week"] = {**rep["week"], "focus": fc(rep["week"]["focus"])}
     return out

@@ -13,33 +13,18 @@ import re
 import numpy as np
 import pandas as pd
 
-UP, DOWN, FLAT = "#d3262f", "#12804a", "#8b8f98"            # v3.49.9 白紙上的紅綠加深（對比 4.5 以上）；文字用 var(--up)／var(--dn)，深色主題另有亮版
+UP, DOWN, FLAT = "#d3262f", "#12804a", "#8791a5"            # v3.49.9 白紙上的紅綠加深（對比 4.5 以上）；文字用 var(--up)／var(--dn)，深色主題另有亮版
+BULL, BEAR = "var(--gtx)", "var(--ytx)"                     # v3.52.0 狀態用語（偏多／偏空、外資搶／拋、受惠／受傷）用藍和琥珀；紅綠只留給漲跌
 
-PALETTE = {
-    True: {"bg": "#111216", "bg2": "#111216", "panel": "#111216", "panel2": "#1b1d23", "line": "#3a3d45", "line2": "#2a2d34",
-           "hover": "#23262d", "text": "#dcdde0", "strong": "#ffffff", "muted": "#a3a6ad", "faint": "#7d818a",
-           "accent": "#9aabff", "accent2": "#9aabff", "tagbg": "#23262d", "tagline": "#3a3d45", "tagtx": "#d0d2d7",
-           "gbg": "#1a2350", "gtx": "#b9c5ff", "gline": "#33418a", "ybg": "#3a3109", "ytx": "#ffe27a", "yline": "#6b5a14",
-           "shadow": "none",
-           "zone_buy": "rgba(143,162,255,.30)", "zone_chase": "rgba(255,210,31,.30)", "zone_alert": "rgba(240,143,192,.24)",
-           "track": "#2a2d34",
-           "ink": "#f4f4f2", "ok": "#9aabff", "warn": "#e8c04a", "bad": "#f08fc0", "off": "#7d818a", "up": "#ff7070", "dn": "#3fcf8e", "b": "#8ea0ff"},
-    False: {"bg": "#ffffff", "bg2": "#ffffff", "panel": "#ffffff", "panel2": "#f4f5f6", "line": "#d4d6da", "line2": "#e8e9ec",
-            "hover": "#fff8d9", "text": "#24262c", "strong": "#16171b", "muted": "#5f636c", "faint": "#8b8f98",
-            "accent": "#2743d3", "accent2": "#2743d3", "tagbg": "#f1f2f4", "tagline": "#d4d6da", "tagtx": "#3a3d45",
-            "gbg": "#e9edff", "gtx": "#1b31a6", "gline": "#c3cdff", "ybg": "#fff3b8", "ytx": "#5a4700", "yline": "#f0d76a",
-            "shadow": "none",
-            "zone_buy": "rgba(39,67,211,.14)", "zone_chase": "rgba(255,210,31,.45)", "zone_alert": "rgba(157,47,115,.13)",
-            "track": "#e8e9ec",
-            "ink": "#16171b", "ok": "#2743d3", "warn": "#8a6400", "bad": "#a3246f", "off": "#8b8f98", "up": "#d3262f", "dn": "#12804a", "b": "#2743d3"},
-}
+from .skin import PALETTE                                  # noqa: E402  v3.52.0 兩套色盤改放在 kosto/skin.py（版面規矩寫在那裡）
 
 
 def css(dark: bool = True) -> str:
     v = PALETTE[bool(dark)]
     root = ":root{" + "".join(f"--{k}:{c};" for k, c in v.items()) + "}"
-    from . import mag
-    return CSS_BODY.replace("@@FONTS@@", "").replace("@@MAG@@", mag.CSS).replace("<style>", "<style>" + mag.FONTS + root + expiry_css(), 1)
+    from . import mag, skin
+    return (skin.refine(CSS_BODY.replace("@@FONTS@@", "").replace("@@MAG@@", mag.CSS + "/*@@SKIN@@*/")).replace("/*@@SKIN@@*/", skin.CSS)
+            .replace("<style>", "<style>" + skin.FONTS + root + expiry_css(), 1))
 
 
 CSS_BODY = """
@@ -129,9 +114,9 @@ table.kq td .sub, .kq-sub { color:var(--muted); font-size:12px; font-family:'Not
 .kq-strip { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:-2px 0 10px; font-size:12px; }
 .kq-chip { font-family:'Archivo',sans-serif; font-variant-numeric:tabular-nums; padding:2px 8px; border-radius:999px;
   border:1px solid var(--line); color:var(--muted); background:var(--panel); white-space:nowrap; }
-.kq-chip.late { color:#e9a23b; border-color:#e9a23b; }
-.kq-warn { border:1px solid #e9a23b; border-left-width:4px; border-radius:10px; padding:8px 12px; margin:0 0 10px;
-  font-size:13px; line-height:1.6; background:color-mix(in srgb, #e9a23b 8%, transparent); }
+.kq-chip.late { color:#d9a441; border-color:#d9a441; }
+.kq-warn { border:1px solid #d9a441; border-left-width:4px; border-radius:10px; padding:8px 12px; margin:0 0 10px;
+  font-size:13px; line-height:1.6; background:color-mix(in srgb, #d9a441 8%, transparent); }
 .kq-warn a { color:var(--accent); font-weight:600; }
 .kq-q1 { border:1px solid var(--line); border-left:5px solid var(--c); border-radius:4px; background:var(--panel); padding:14px 16px; margin:2px 0 12px; display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:8px 18px; }
 .kq-q1 .st { grid-column:1/-1; display:flex; align-items:baseline; gap:12px; flex-wrap:wrap; } .kq-q1 .st b { font-size:24px; color:var(--c); letter-spacing:.02em; } .kq-q1 .st span { font-size:14.5px; }
@@ -174,7 +159,7 @@ table.kq td .sub, .kq-sub { color:var(--muted); font-size:12px; font-family:'Not
 .kq-alert .s { color:var(--text); font-size:13.5px; } .kq-alert .s2 { color:var(--muted); font-size:12.5px; margin-top:4px; }
 .kq-lock { display:inline-block; font-size:12px; font-weight:700; line-height:1; padding:2px 5px; border-radius:4px; margin-left:4px; color:#fff; vertical-align:middle; } .kq-lock.up { background:#e5383b; } .kq-lock.dn { background:#12804a; }
 .kq-dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; vertical-align:middle; background:#94a3b8; }
-.kq-dot.red { background:#d3262f; box-shadow:0 0 0 3px rgba(240,70,75,.18); } .kq-dot.amber { background:#e9a23b; box-shadow:0 0 0 3px rgba(233,162,59,.18); }
+.kq-dot.red { background:#d3262f; box-shadow:0 0 0 3px rgba(240,70,75,.18); } .kq-dot.amber { background:#d9a441; box-shadow:0 0 0 3px rgba(233,162,59,.18); }
 .kq-dot.green { background:#12804a; box-shadow:0 0 0 3px rgba(22,163,95,.16); }
 .kq-flags { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 2px; }
 .kq-chkgrid { display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:6px; }
@@ -390,7 +375,7 @@ a.kq-schip small { color:var(--muted); font-size:12px; }
 .kq-rcard .px small { font-size:13px; font-weight:600; margin-left:6px; }
 .kq-rcard .row { display:flex; justify-content:space-between; gap:6px; font-size:12px; color:var(--muted); margin-top:5px; }
 .kq-rcard .why { font-size:12px; color:var(--text); margin-top:6px; line-height:1.5; }
-.kq-meter { position:relative; height:10px; border-radius:6px; background:linear-gradient(90deg, #12804a 0%, #12804a 35%, #2743d3 35%, #2743d3 65%, #e9a23b 65%, #d3262f 100%);
+.kq-meter { position:relative; height:10px; border-radius:6px; background:linear-gradient(90deg, #12804a 0%, #12804a 35%, #254aa5 35%, #254aa5 65%, #d9a441 65%, #d3262f 100%);
   opacity:.9; margin:8px 0 3px; }
 .kq-meter i { position:absolute; top:-5px; width:4px; height:20px; border-radius:2px; background:var(--strong); box-shadow:0 0 0 2px var(--panel); transform:translateX(-2px); }
 .kq-meter + .lb { display:flex; justify-content:space-between; font-size:12px; color:var(--faint); }
@@ -544,11 +529,11 @@ table.kq td { padding:10px 11px; }
 .kq-flash .fi { color:var(--muted); white-space:nowrap; } .kq-flash .fi b { margin-left:5px; font-family:var(--sans); font-variant-numeric:tabular-nums; color:var(--strong); }
 .kq-flash .fi b.u { color:var(--up); } .kq-flash .fi b.d { color:var(--dn); }
 .kq-flash .fn { margin-left:auto; color:var(--muted); font-size:12.5px; }
-.kq-flash.lv1, .kq-flash.lv2, .kq-flash.lv3 { color:#e9edf5 !important; border:1px solid #16171b; background:#16171b;
+.kq-flash.lv1, .kq-flash.lv2, .kq-flash.lv3 { color:#e9edf5 !important; border:1px solid #101828; background:#101828;
   box-shadow:inset 6px 0 0 var(--lvc); padding-left:22px; }
-.kq-flash.lv1 { --lvc:#c9ccd3; } .kq-flash.lv2 { --lvc:#ffd21f; } .kq-flash.lv3 { --lvc:#ff9ad2; animation:kqGlow 1.8s ease-in-out infinite; }
+.kq-flash.lv1 { --lvc:#cbd2de; } .kq-flash.lv2 { --lvc:#d9a441; } .kq-flash.lv3 { --lvc:#ff9ad2; animation:kqGlow 1.8s ease-in-out infinite; }
 @keyframes kqGlow { 50% { box-shadow:inset 6px 0 0 var(--lvc), 0 0 0 3px rgba(229,72,77,.22); } }
-.kq-flash.lv1 .fb, .kq-flash.lv2 .fb, .kq-flash.lv3 .fb { color:#16171b; background:var(--lvc); padding:2px 10px; border-radius:999px; }
+.kq-flash.lv1 .fb, .kq-flash.lv2 .fb, .kq-flash.lv3 .fb { color:#101828; background:var(--lvc); padding:2px 10px; border-radius:999px; }
 .kq-flash.lv1 .fh, .kq-flash.lv2 .fh, .kq-flash.lv3 .fh { color:#ffffff; }
 .kq-flash.lv1 .fm, .kq-flash.lv2 .fm, .kq-flash.lv3 .fm { color:#aeb8cc; }
 .kq-flash .ft { font-family:var(--sans); opacity:.85; } .kq-flash .fh { font-size:14.5px; font-weight:800; }
@@ -557,11 +542,11 @@ table.kq td { padding:10px 11px; }
 [data-testid="stPopover"] button { border-radius:999px !important; white-space:nowrap; }
 /* ⚡ 即時快訊頁 */
 .kq-falert { border-radius:20px; padding:16px 22px 18px; color:#e9edf5; margin:6px 0 12px; position:relative; overflow:hidden;
-  background:#16171b; border:1px solid #16171b; box-shadow:inset 0 5px 0 var(--lvc); }
-.kq-falert.lv1 { --lvc:#c9ccd3; } .kq-falert.lv2 { --lvc:#ffd21f; } .kq-falert.lv3 { --lvc:#ff9ad2; }
+  background:#101828; border:1px solid #101828; box-shadow:inset 0 5px 0 var(--lvc); }
+.kq-falert.lv1 { --lvc:#cbd2de; } .kq-falert.lv2 { --lvc:#d9a441; } .kq-falert.lv3 { --lvc:#ff9ad2; }
 .kq-falert::after { content:""; position:absolute; inset:0; background-image:radial-gradient(rgba(255,255,255,.06) 1px, transparent 1.2px); background-size:12px 12px; pointer-events:none; }
 .kq-falert .top { display:flex; justify-content:space-between; align-items:center; position:relative; z-index:1; }
-.kq-falert .badge { display:inline-flex; gap:6px; align-items:center; font-weight:900; background:var(--lvc); color:#16171b; padding:3px 12px; border-radius:999px; }
+.kq-falert .badge { display:inline-flex; gap:6px; align-items:center; font-weight:900; background:var(--lvc); color:#101828; padding:3px 12px; border-radius:999px; }
 .kq-falert .big { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 16px; margin-top:8px; position:relative; z-index:1; }
 .kq-falert .big .nm { font-family:var(--sans); font-size:28px; font-weight:900; }
 .kq-falert .big b { font-family:var(--sans); font-size:46px; font-weight:800; letter-spacing:-1px; color:#fff; }
@@ -573,7 +558,7 @@ table.kq td { padding:10px 11px; }
 .kq-cause .h { display:flex; align-items:center; gap:8px; font-weight:800; color:var(--strong); font-size:15px; }
 .kq-cause .h > b { width:24px; height:24px; flex:0 0 24px; border-radius:50%; background:var(--strong); color:var(--panel); display:inline-flex; align-items:center; justify-content:center; font-size:12px; }
 .kq-cause .c { font-size:12px; padding:1px 8px; border-radius:999px; font-weight:800; white-space:nowrap; }
-.kq-cause .c.conf較可能 { background:#16171b; color:#fff; } .kq-cause .c.conf可能 { background:#d4a72c; color:#16171b; } .kq-cause .c.conf待確認 { background:var(--track); color:var(--muted); }
+.kq-cause .c.conf較可能 { background:#101828; color:#fff; } .kq-cause .c.conf可能 { background:#d4a72c; color:#101828; } .kq-cause .c.conf待確認 { background:var(--track); color:var(--muted); }
 .kq-cause ul { margin:6px 0 0 18px; padding:0; font-size:13px; } .kq-cause li { margin:2px 0; }
 .kq-fstance { display:flex; gap:14px; align-items:center; } .kq-fstance p { margin:4px 0; font-size:13.5px; } .kq-fstance b { color:var(--strong); }
 .kq-fnext { margin-top:8px; border-top:1px dashed var(--line); padding-top:8px; } .kq-fnext b { color:var(--strong); }
@@ -789,6 +774,8 @@ def pts_fmt(p, px=None, digits=None, etf: bool = False, sign: bool = False) -> s
         lvl = abs(float(px)) if ok(px) else abs(p) * 50
         digits = 2 if etf or lvl < 50 else (1 if lvl < 500 else 0)
     s = f"{abs(p):,.{digits}f}"
+    if p and not s.strip("0."):                     # 有漲跌卻被四捨五入成 0（還原價常見）：多給兩位，不寫「▼0」
+        s = f"{abs(p):,.2f}"
     return (("+" if p > 0 else "−" if p < 0 else "") + s) if sign else s
 
 
@@ -869,12 +856,16 @@ scan();}catch(e){}})();</script>"""
 
 
 def badge(text, color) -> str:
+    if str(color).lower() in ("#5c667a", FLAT):                                   # v3.52.0 中性狀態用淡底，不用一整排深灰色塊
+        return f"<span class='kq-badge n'>{esc(text)}</span>"
     return f"<span class='kq-badge' style='background:{color}'>{esc(text)}</span>"
 
 
+STATE = {"偏多": "#254aa5", "正向": "#254aa5", "偏空": "#8a5a00", "保守": "#8a5a00"}      # v3.52.0 紅綠只留給漲跌；狀態用藍（正面）、琥珀（注意）、灰（中性）
+
+
 def tone_badge(tone: str) -> str:
-    col = {"偏多": "#d3262f", "偏空": "#12804a", "中性": "#5f636c"}.get(tone, "#5f636c")
-    return badge(tone, col)
+    return badge(tone, STATE.get(tone, "#5c667a"))
 
 
 def cards(items, raw: bool = False) -> str:
@@ -909,7 +900,7 @@ def kv(rows) -> str:
     return "".join(f"<div class='kq-kv'><span class='kq-muted'>{esc(a)}</span><span class='kq-mono'>{b}</span></div>" for a, b in rows)
 
 
-EVIDENCE = {"tested": ("已回測", "#2743d3"), "ref": ("僅供參考・未回測", "#5f636c"), "observe": ("前瞻觀察中", "#8a6400")}
+EVIDENCE = {"tested": ("已回測", "#254aa5"), "ref": ("僅供參考・未回測", "#5c667a"), "observe": ("前瞻觀察中", "#8a5a00")}
 
 
 def evidence(kind: str) -> str:
@@ -959,7 +950,7 @@ def spark(vals, w: int = 92, h: int = 26, color: str | None = None, fill: bool =
 
 
 def steps(vals, nmax: int = 3, w: int = 150, h: int = 30) -> str:
-    """v3.13 環境判定卡的小階梯線：縱軸固定 0～nmax（站上幾條均線），中線＝拉扯；最後一點紅＝偏多、綠＝偏空。"""
+    """v3.13 環境判定卡的小階梯線：縱軸固定 0～nmax（站上幾條均線），中線＝拉扯；最後一點藍＝偏多、琥珀＝偏空。"""
     v = [float(x) for x in (vals if vals is not None else []) if ok(x)]
     if len(v) < 2:
         return ""
@@ -969,7 +960,7 @@ def steps(vals, nmax: int = 3, w: int = 150, h: int = 30) -> str:
     pts = [f"{xs[0]:.1f},{y(v[0]):.1f}"]
     for i in range(1, n):
         pts += [f"{xs[i]:.1f},{y(v[i - 1]):.1f}", f"{xs[i]:.1f},{y(v[i]):.1f}"]
-    c = UP if v[-1] >= nmax / 2 + 0.01 else DOWN
+    c = BULL if v[-1] >= nmax / 2 + 0.01 else BEAR
     mid = y(nmax / 2)
     return (f"<svg width='{w}' height='{h}' viewBox='0 0 {w} {h}' style='vertical-align:middle'>"
             f"<line x1='2' x2='{w - 6}' y1='{mid:.1f}' y2='{mid:.1f}' stroke='{FLAT}' stroke-dasharray='3 3' stroke-width='1'/>"
@@ -1170,7 +1161,7 @@ def action_board(title: str, note: str, cols) -> str:
 
 
 # ---------------------------------------------------------------------------------------------- v3.31 儀表板元件
-def gauge(frac: float, big: str, label: str = "", color: str = "#2743d3", w: int = 150) -> str:
+def gauge(frac: float, big: str, label: str = "", color: str = "#254aa5", w: int = 150) -> str:
     """半圓儀表：frac 0～1（超出就夾住）；中間大字 big、下方 label。"""
     f = float(np.clip(frac if ok(frac) else 0.0, 0, 1))
     r, cx, cy = 60, 75, 72

@@ -24,13 +24,13 @@ import pandas as pd
 
 HZ = {"short": "短線", "mid": "中線", "long": "長線"}
 LEVEL = {"high": "優先處理", "mid": "留意", "info": "參考"}
-CSS = """body{font-family:-apple-system,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;max-width:1040px;margin:0 auto;padding:18px;color:#24262c;line-height:1.6}
-h1{font-size:1.5rem;margin:.2rem 0}h2{font-size:1.15rem;border-bottom:2px solid #2743d3;padding-bottom:4px;margin-top:2rem}h3{font-size:1rem;margin-top:1.2rem}
-.mut{color:#5f636c;font-size:.88rem}table{border-collapse:collapse;width:100%;font-size:.8rem;margin:.5rem 0;display:block;overflow-x:auto}
-th,td{border:1px solid #d4d6da;padding:4px 6px;text-align:right;white-space:nowrap}th{background:#f1f2f4}td.l,th.l{text-align:left;white-space:normal}
-.card{border:1px solid #d4d6da;border:0;border-top:2px solid var(--c,#16171b);padding:10px 14px;margin:.6rem 0;background:#f4f5f6}
+CSS = """body{font-family:-apple-system,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;max-width:1040px;margin:0 auto;padding:18px;color:#2b3447;line-height:1.6}
+h1{font-size:1.5rem;margin:.2rem 0}h2{font-size:1.15rem;border-bottom:2px solid #254aa5;padding-bottom:4px;margin-top:2rem}h3{font-size:1rem;margin-top:1.2rem}
+.mut{color:#5c667a;font-size:.88rem}table{border-collapse:collapse;width:100%;font-size:.8rem;margin:.5rem 0;display:block;overflow-x:auto}
+th,td{border:1px solid #dde2eb;padding:4px 6px;text-align:right;white-space:nowrap}th{background:#eef1f6}td.l,th.l{text-align:left;white-space:normal}
+.card{border:1px solid #dde2eb;border:0;border-top:2px solid var(--c,#101828);padding:10px 14px;margin:.6rem 0;background:#f6f8fb}
 .pos{color:#d3262f}.neg{color:#12804a}.tag{display:inline-block;padding:0 8px;border-radius:10px;font-size:.75rem;color:#fff}
-.banner{background:#fff3b8;color:#5a4700;border:1px solid #e0a100;padding:10px;margin:10px 0;font-weight:600}
+.banner{background:#fbf1d9;color:#7a4f00;border:1px solid #b8860b;padding:10px;margin:10px 0;font-weight:600}
 @media print{h2{page-break-before:auto}table{display:table}}"""
 
 
@@ -259,8 +259,9 @@ def diagnostics(inp: dict) -> list[dict]:
                     "finding": f"每日研究資料停在 {res.get('last')}（落後 {res.get('behind')} 個交易日）",
                     "action": "先修資料：看系統狀態頁與 GitHub Actions 的錯誤訊息；資料沒有更新時，所有驗證數字都會停住，不要據此修改模型。"})
     sc = inp.get("schedule") or {}
-    if sc.get("regress_now") or any(e.get("type") == "regress" for e in sc.get("events") or []):
-        e = sc.get("regress_now") or [x for x in sc["events"] if x.get("type") == "regress"][-1]
+    back = [e for e in sc.get("events") or [] if e.get("type") == "regress"]
+    if sc.get("regress_now") or any(not e.get("resolved") for e in back):
+        e = sc.get("regress_now") or [x for x in back if not x.get("resolved")][-1]
         out.append({"level": "high", "area": "換股排程",
                     "finding": f"換股日倒退：{e.get('at', '')} 那次的名單日 {e.get('run_signal_date')} 早於已公布的 {e.get('newest_logged')}",
                     "action": "3.49.2 起不再覆蓋已公布的名單；請到 GitHub Actions 該次執行的紀錄看「資料日／名單日」，"
@@ -268,6 +269,13 @@ def diagnostics(inp: dict) -> list[dict]:
     elif sc and not sc.get("ok", True):
         out.append({"level": "mid", "area": "換股排程", "finding": f"名單日 {sc.get('signal')} 落後資料日 {sc.get('data')} 共 {sc.get('lag')} 個交易日（正常 0～4）",
                     "action": "檢查每日研究是否有跳過換股日。"})
+    if back and not sc.get("regress_now") and all(e.get("resolved") for e in back):
+        out.append({"level": "info", "area": "換股排程", "finding": f"換股日曾經倒退 {len(back)} 次（最近 {str(back[-1].get('at', ''))[:16]}，算出 {back[-1].get('run_signal_date')}，早於已公布的 {back[-1].get('newest_logged')}），"
+                    f"沒有寫入紀錄；之後 {sc.get('signal')} 的名單已經正常", "action": "已經恢復，不用處理。原因是換版時換股日的起算點改過一次。"})
+    miss = ((inp.get("loop") or {}).get("stale") or {}).get("missing") or []
+    if miss:
+        out.append({"level": "mid", "area": "正式封存", "finding": f"封存鏈開始以後，{len(miss)} 個交易日沒有正式封存：" + "、".join(str(d)[5:].replace("-", "/") for d in miss[-8:]),
+                    "action": "這幾天的名單不能當正式證據，也不能事後補。3.51.0 以前的排程在資料到齊後就不再執行，換股日的名單常常只留下收盤預覽；3.52.0 起當天沒有封存就會一直補跑到隔天開盤前。"})
     for c in inp.get("checks") or []:
         if c.get("status") == "fail":
             out.append({"level": "high", "area": "資料檢查", "finding": f"沒通過「{c.get('item')}」：{c.get('detail')}", "action": "資料有問題時先修資料，再看績效。"})
@@ -276,7 +284,13 @@ def diagnostics(inp: dict) -> list[dict]:
         for h, r in fs.iterrows():
             new = "完整可比" in r                                              # 3.49.8 以前存下來的摘要沒有這欄：照舊欄位讀，不混用
             ex, mat = (_f(r.get("已到期平均超額")), int(_f(r.get("完整可比")) or 0)) if new else (_f(r.get("平均超額")), int(_f(r.get("已到期")) or 0))
-            if ex is not None and mat >= 12 and ex < 0:
+            lw = inp.get("lagwhy")
+            row = lw[lw["h"] == h].iloc[0] if isinstance(lw, pd.DataFrame) and len(lw) and (lw["h"] == h).any() else None
+            if row is not None and mat >= 12 and row["合計"] < 0:          # v3.52.0 落後的來源直接拆好
+                from .lagwhy import sentence
+                out.append({"level": "mid", "area": f"前瞻紀錄（{HZ.get(h, h)}）", "finding": sentence(row),
+                            "action": "完整的五塊拆解在「落後原因」那一張表。輸在「一般股與 0050」是風格問題，用配置比例處理；輸在「選股」才回頭檢查因子。樣本彼此重疊，這是描述，不能拿來改權重。"})
+            elif ex is not None and mat >= 12 and ex < 0:
                 out.append({"level": "mid", "area": f"前瞻紀錄（{HZ.get(h, h)}）",
                             "finding": f"已到期且可比 {mat} 份名單，等權平均超額 {pct(ex)}、勝過 0050 {num(r.get('已到期勝率'), 2)}；名次權重扣成本 {pct(_f(r.get('到期費後超額（名次權重）')))}",
                             "action": "先分解落後來源：看「各期間報酬」裡 0050 去台積電的比較（是沒重壓台積電，還是選股本身變差），再看因子健康表。"})
@@ -398,6 +412,9 @@ def build(inp: dict) -> bytes:
         for name, df in sheets.items():
             if len(df):
                 z.writestr(f"csv/{name}.csv", df.to_csv(index=False).encode("utf-8-sig"))
+        for name, x in (inp.get("evidence") or {}).items():              # v3.52.0 以前只在每日研究的 report.zip 裡，驗證報告沒有，下一輪就看不到真實數字
+            body = x.to_csv(index=False).encode("utf-8-sig") if isinstance(x, pd.DataFrame) else x if isinstance(x, (str, bytes)) else json.dumps(_jsonable(x), ensure_ascii=False, indent=1)
+            z.writestr(f"evidence/{name}", body)
         z.writestr("data_asof.txt", stamp)
     return zb.getvalue()
 
@@ -412,7 +429,8 @@ def readme(inp: dict) -> str:
 * 3.49.2 起「因子健康」的權重是正式模型真正用的權重（含成長假說、V24 假說與營收相對同業疊加）；3.49.1 以前的報告這一張表的權重有誤。
 * 成本口徑：個股來回 0.671%（含單邊滑價 0.1%）；0050 來回約 0.371%（ETF 稅 0.1%、單邊滑價 0.05%）。兩者滑價假設不同，比較時請留意。
 * validation_summary.json：機器可讀的摘要；想請 AI 協助看模型怎麼修正時，可以直接附上這個檔案。
-* csv/：同 Excel 的每一張表。
+* csv/：同 Excel 的每一張表。「落後原因」把和 0050 的差拆成五塊；「五個面向歷史」是技術面、基本面、籌碼面、估值、穩定度的推薦過去準不準（v3.52.0）。
+* evidence/：可以由第三方重算的帳（封存稽核、逐席時鐘、資金對帳、上限矩陣、有效權重、發榜紀錄……），和每日研究 report.zip 裡的同一份。
 
 怎麼用來修正模型（原則）：
 1. 先看「修正參考」：優先處理（資料管線、資料檢查）→ 留意 → 參考。資料沒更新時，所有驗證數字都會停住，先修資料。
@@ -543,6 +561,12 @@ def sheets_of(inp: dict, dx: list[dict]) -> dict:
     S["驗收閘門"] = pd.DataFrame([{"期間": HZ.get(h, h), **{k: x for k, x in r.items() if k != "fmt"}}
                               for h, v in (inp.get("horizons") or {}).items() for r in (v.get("gate_rows") or [])])
     S["資料檢查"] = pd.DataFrame(inp.get("checks") or [])
+    lw = inp.get("lagwhy")
+    S["落後原因"] = lw.assign(期間=lw["h"].map(lambda q: HZ.get(q, q))).drop(columns=["h"]) if isinstance(lw, pd.DataFrame) and len(lw) else pd.DataFrame()      # v3.52.0
+    fp = inp.get("facet_proof") or {}
+    S["五個面向歷史"] = pd.DataFrame([{"期間": HZ.get(h, h), "面向": k, "推薦組比同池多": v["hi"]["mean"], "t值": v["hi"]["t"], "推薦減偏弱": v["gap"]["mean"], "換股日數": v["hi"]["n"], "母池": x.get("pool")}
+                                    for h, x in fp.items() for k, v in (x.get("facets") or {}).items()] + [{"期間": HZ.get(h, h), "面向": f"三面裡 {c['k']} 面推薦", "推薦組比同池多": c["mean"], "t值": c["t"], "換股日數": c["n"], "母池": x.get("pool")}
+                                    for h, x in fp.items() for c in x.get("count") or []])
     S["稽核摘要"] = pd.DataFrame([{"名稱": k, **v} for k, v in (inp.get("audit") or {}).items()])
     rb = inp.get("rebound") or {}
     S["反彈檢驗"] = pd.DataFrame([{"條件": k, "期間": hz, **v} for k, d in rb.items() if isinstance(d, dict) for hz, v in d.items() if isinstance(v, dict)])
@@ -551,7 +575,7 @@ def sheets_of(inp: dict, dx: list[dict]) -> dict:
 
 def html_of(inp: dict, dx: list[dict]) -> str:
     vs = inp.get("vstatus") or {}
-    col = {"green": "#12804a", "amber": "#8a6400", "red": "#d3262f"}.get(vs.get("lamp"), "#5f636c")
+    col = {"green": "#12804a", "amber": "#8a5a00", "red": "#d3262f"}.get(vs.get("lamp"), "#5c667a")
     p = [f"<!DOCTYPE html><html lang='zh-Hant'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>"
          f"<title>KOSTO 驗證報告 {esc(inp.get('data_last'))}</title><style>{CSS}</style></head><body>",
          f"<h1>KOSTO 驗證報告</h1><div class='mut'>版本 {esc(inp.get('version'))}｜研究資料到 {esc(inp.get('data_last'))}｜產生於 {esc(inp.get('built_at'))}</div>"]
@@ -559,7 +583,7 @@ def html_of(inp: dict, dx: list[dict]) -> str:
         p.append("<div class='banner'>示範模式（合成資料）：數字只用來展示報告格式，沒有投資意義。</div>")
     p.append(f"<div class='card' style='--c:{col}'><b>{esc(vs.get('title', ''))}</b><ul>" + "".join(f"<li>{esc(x)}</li>" for x in vs.get("lines") or []) + "</ul></div>")
     p.append("<h2>0. 模型修正參考（依固定規則自動整理，只給線索）</h2>")
-    tagc = {"high": "#d3262f", "mid": "#8a6400", "info": "#2743d3"}
+    tagc = {"high": "#d3262f", "mid": "#8a5a00", "info": "#254aa5"}
     p.append("".join(f"<div class='card' style='--c:{tagc[d['level']]}'><span class='tag' style='background:{tagc[d['level']]}'>{LEVEL[d['level']]}</span> "
                      f"<b>{esc(d['area'])}</b>：{esc(d['finding'])}<div class='mut'>建議做法：{esc(d['action'])}</div></div>" for d in dx))
     p.append("<div class='mut'>原則：任何改動都要先寫預先宣告的規則、用沒用過的期間檢驗、影子模型前瞻滿 120 個交易日，通過門檻才進主模型。</div>")
@@ -767,9 +791,9 @@ def schedule_info(B, ds: dict | None = None, events: list | None = None) -> dict
         lag = max(0, len(trading_days(sig, data)) - 1)
     except Exception:  # noqa: BLE001
         lag = int(np.busday_count(sig, data))
-    ev = [dict(e) for e in (events or [])][-10:]
-    return {"data": data, "signal": sig, "lag": int(lag), "ok": bool(lag <= 4), "events": ev,
-            "regress_now": (ds or {}).get("signal_regress"), "first_signal": str(pd.Timestamp(B.sig_dates[0]).date()),
+    now = (ds or {}).get("signal_regress")
+    ev = [{**e, **({"resolved": not now and sig > str(e.get("newest_logged") or "")} if e.get("type") == "regress" else {})} for e in (events or [])][-10:]      # v3.52.0 之後又正常出過更新的名單，就不再算「優先處理」
+    return {"data": data, "signal": sig, "lag": int(lag), "ok": bool(lag <= 4), "events": ev, "regress_now": now, "first_signal": str(pd.Timestamp(B.sig_dates[0]).date()),
             "n_signals": int(len(B.sig_dates))}
 
 

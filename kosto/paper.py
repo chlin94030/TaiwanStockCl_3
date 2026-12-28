@@ -83,33 +83,39 @@ def masthead(rep: dict, now=None) -> str:
     weekly = rep.get("edition") == "weekly"
     ed = ("週一版｜美股週五收盤後出刊" if weekly else "每日版｜開盤前出刊") + (f"｜{gen:%m/%d %H:%M} 產出" if gen is not None else "")
     wx = mood_of(rep)
-    return (f"<header class='kp-mast'><div class='kp-mast-l'>{A.mark(46)}<div><div class='kp-name'>KOSTO 開盤報</div>"
-            f"<div class='kp-tagline'>台股 × 美股｜開盤前 5 分鐘讀完</div></div></div>"
-            f"<div class='kp-mast-r'><div class='kp-date'>{d.year} 年 {d.month} 月 {d.day} 日・星期{WEEK[d.weekday()]}</div>"
-            f"<div class='kp-ed'>{esc(ed)}・No.{d:%m%d}</div>"
-            f"<div class='kp-wxline'>{A.weather_icon(wx, 28)}<span>盤勢天氣：{A.WEATHER_ZH[wx]}</span></div></div></header>"
+    return (f"<header class='kp-mast'><div class='kp-mast-l'><div class='kp-name'>KOSTO 開盤報</div>"
+            f"<div class='kp-tagline'>台股 × 美股，開盤前 5 分鐘讀完</div></div>"
+            f"<div class='kp-mast-r'><span class='kp-date'>{d.year} 年 {d.month} 月 {d.day} 日（{WEEK[d.weekday()]}）</span>"
+            f"<span class='kp-ed'>{esc(ed)}</span>"
+            f"<span class='kp-wxline'>{A.weather_icon(wx, 20)}盤勢天氣：{A.WEATHER_ZH[wx]}</span></div></header>"
             "<div class='kp-rule'></div>")
 
 
+def _line(y, w: int = 300, h: int = 62) -> str:
+    """加權指數近 60 日的一條細線。"""
+    v = [float(q) for q in y or [] if _ok(q)]
+    if len(v) < 5:
+        return "<svg class='kp-cover-svg' viewBox='0 0 300 2' aria-hidden='true'></svg>"
+    lo, hi = min(v), max(v)
+    X, Y = (lambda i: 2 + i * (w - 8) / (len(v) - 1)), (lambda q: h - 5 - (q - lo) / ((hi - lo) or 1) * (h - 10))
+    return (f"<svg class='kp-cover-svg' viewBox='0 0 {w} {h}' role='img' aria-label='加權指數近 {len(v)} 日走勢'><path d='M" + " L".join(f"{X(i):.1f} {Y(q):.1f}" for i, q in enumerate(v))
+            + f"' fill='none' stroke='currentColor' stroke-width='1.6' stroke-linejoin='round'/><circle cx='{X(len(v) - 1):.1f}' cy='{Y(v[-1]):.1f}' r='2.6' fill='currentColor'/></svg>")
+
+
 def cover_block(rep: dict, night: bool = False) -> str:
-    hd = rep.get("headline") or []
-    an = rep.get("analysis") or {}
-    stc = rep.get("stance") or {}
-    tw = rep.get("taiex") or {}
-    pr = (rep.get("link") or {}).get("pred") or {}
-    g = pr.get("gap")
+    """頭條：一句結論、今天的態度與理由；右邊四個數字和加權指數的小走勢。v3.52.0 不再放整版的天氣圖。"""
+    hd, an, stc, tw = rep.get("headline") or [], rep.get("analysis") or {}, rep.get("stance") or {}, rep.get("taiex") or {}
     title = (an.get("oneliner") or (hd[0] if hd else "今日開盤報"))
     lead = "；".join(hd[:2]) if hd else ""
-    lab = f"預估開盤 {g * 100:+.1f}%" if _ok(g) else ""
-    svg = A.cover(tw.get("spark") or [], mood_of(rep), night=night, label=lab, chg=g if _ok(g) else None)
-    nums = "".join(f"<li><span class='l'>{esc(a)}</span><b>{b}</b><small>{c}</small></li>" for a, b, c in _numbers(rep))
+    nums = "".join(f"<li><span class='l'>{esc(a)}<small>{c}</small></span><b>{b}</b></li>" for a, b, c in _numbers(rep))
     regime = (an.get("regime") or ["", ""])[1]
-    side = (f"<aside class='kp-side'>{A.stamp(stc.get('zh', '照計畫執行'), stc.get('color', '#2743d3'))}"
-            f"<div class='kp-why'>{esc(stc.get('why', ''))} {ev(stc.get('ev', 'ref'))}</div><ul class='kp-nums'>{nums}</ul></aside>")
-    cap = f"盤勢天氣：{A.WEATHER_ZH[mood_of(rep)]}｜山脊＝加權指數近 60 日走勢" + (f"（{esc(tw.get('date'))} 收 {tw['close']:,.0f}）" if _ok(tw.get("close")) else "")
-    return (f"<section class='kp-cover'><figure class='kp-fig'>{svg}<figcaption>{cap}</figcaption></figure>"
-            f"<div class='kp-lead'><span class='kp-kicker'>今日頭條</span>" + (f"<span class='kp-regime'>市況：{esc(regime)}</span>" if regime else "")
-            + f"<h1 class='kp-h1'>{esc(title)}</h1><p class='kp-dek'>{esc(lead)}</p></div>{side}</section>")
+    cap = "加權指數近 60 日" + (f"，{esc(tw.get('date'))} 收 {tw['close']:,.0f}" if _ok(tw.get("close")) else "")
+    pic = f"<figure class='kp-fig'>{_line(tw.get('spark'))}<figcaption>{cap}</figcaption></figure>"
+    side = (f"<ul class='kp-nums'>{nums}</ul>" if nums else "") + (pic if len([q for q in tw.get("spark") or [] if _ok(q)]) >= 5 else "")       # 沒有資料就不留空框
+    return (f"<section class='kp-cover'><div class='kp-lead'><span class='kp-kick'>今日頭條</span><span class='kp-stamp' style='--c:{esc(stc.get('color', '#254aa5'))}'>{esc(stc.get('zh', '照計畫執行'))}</span>"
+            + (f"<span class='kp-regime'>市況：{esc(regime)}</span>" if regime else "") + f"<h1 class='kp-h1'>{esc(title)}</h1>" + (f"<p class='kp-dek'>{esc(lead)}</p>" if lead else "")
+            + f"<p class='kp-why'>{esc(stc.get('why', ''))} {ev(stc.get('ev', 'ref'))}</p></div>"
+            + (f"<aside class='kp-side'>{side}</aside>" if side else "") + "</section>")
 
 
 def focus_block(items: list, title: str = "三個觀盤重點", icon: str = "compass") -> str:
@@ -254,7 +260,7 @@ def foot_block(rep: dict) -> str:
     src = "、".join(f"<a href='{u}' target='_blank' rel='noopener'>{esc(n)}</a>" for n, u in EV.SOURCES)
     return (f"<footer class='kp-foot'><p>{esc(rep.get('disclaimer', '僅供研究參考，非投資建議。'))}</p>"
             f"<p>證據標示：{ev('tested')} 經過預先宣告的歷史檢驗；{ev('ref')} 輔助資訊、規則或新聞，未回測。行事曆來源：{src}。</p>"
-            "<p>版面為 KOSTO 原創的通勤刊物風格；資料：Yahoo Finance、期交所、Google 新聞、每日研究。</p></footer>")
+            "<p>資料：Yahoo Finance、期交所、Google 新聞、每日研究。</p></footer>")
 
 
 def paper_html(rep: dict, night: bool = False, now=None) -> str:
@@ -305,16 +311,16 @@ def teaser_html(rep: dict, night: bool = False, link: str = "./daily") -> str:
             f"<h2>{esc(an.get('oneliner') or (hd[0] if hd else ''))}</h2><ul class='kt-nums'>{nums}</ul>"
             + (f"<ol class='kt-focus'>{fc}</ol>" if fc else "")
             + "<span class='kt-more'>閱讀全文 →</span></div>"
-            f"<div class='kt-stamp'>{A.stamp(stc.get('zh', '照計畫執行'), stc.get('color', '#2743d3'), size=118)}</div></a></div>")
+            f"<div class='kt-stamp'>{A.stamp(stc.get('zh', '照計畫執行'), stc.get('color', '#254aa5'), size=118)}</div></a></div>")
 
 
-PAPER_CSS = """
-.kp { --paper:#fff; --paper2:#f3f4f6; --ink:#16171b; --ink2:#33363e; --mute:#5f636c; --rule:#16171b; --line:#dcdee3;
-  --up:#d3262f; --dn:#12804a; --acc:#2743d3; --sky:#8fa2ff; --saffron:#ffd21f; --teal:#16171b;
+_CSS = """
+.kp { --paper:#fff; --paper2:#f3f4f6; --ink:#101828; --ink2:#2b3548; --mute:#5c667a; --rule:#101828; --line:#dde2eb;
+  --up:#d3262f; --dn:#12804a; --acc:#254aa5; --sky:#8fb1ff; --saffron:#d9a441; --teal:#101828;
   background:var(--paper); color:var(--ink); border:0; padding:6px 0 0;
   font-family:var(--sans); line-height:1.7; font-size:15px; }
-.kp.night { --paper:var(--bg,#111216); --paper2:#1b1d23; --ink:#f4f4f2; --ink2:#d6d7da; --mute:#a3a6ad; --rule:#f4f4f2; --line:#34373f;
-  --up:#ff6b6b; --dn:#3fcf8e; --acc:#8fa2ff; --teal:#f4f4f2; }
+.kp.night { --paper:var(--bg,#0f141e); --paper2:#171e2b; --ink:#eef2f9; --ink2:#d6d7da; --mute:#97a1b5; --rule:#eef2f9; --line:#2b3548;
+  --up:#ff6b6b; --dn:#3fcf8e; --acc:#8fb1ff; --teal:#eef2f9; }
 .kp a { color:inherit; } .kp p, .kp li, .kp-teaser p, .kp-teaser li, .kp-teaser h2 { color:inherit; }
 .kp b, .kp-teaser b { color:inherit; } .kp .kp-up, .kp-teaser .kp-up { color:var(--up, #d3262f); } .kp .kp-dn, .kp-teaser .kp-dn { color:var(--dn, #12804a); }
 .kp .kp-up { color:var(--up); font-weight:700; } .kp .kp-dn { color:var(--dn); font-weight:700; }
@@ -333,7 +339,7 @@ PAPER_CSS = """
 .kp-lead { grid-area:lead; }
 .kp-kicker { display:inline-block; background:var(--acc); color:#fff; font-weight:800; font-size:12px; padding:3px 10px; letter-spacing:.2em; }
 .kp-kicker.alt { background:var(--teal); }
-.kp-regime { margin-left:10px; font-size:12px; font-weight:700; color:var(--ink2); border:1px solid var(--ink2); padding:1px 9px; }
+.kp-kick { margin-right:10px; font-size:12px; color:var(--mute); } .kp-regime { margin-left:10px; font-size:12px; font-weight:700; color:var(--ink2); border:1px solid var(--ink2); padding:1px 9px; }
 .kp-h1 { font-family:var(--sans); font-weight:900; font-size:clamp(24px,3.3vw,40px); line-height:1.3; margin:10px 0 8px; color:var(--ink); letter-spacing:.02em; }
 .kp-dek { font-family:var(--kai); font-size:18px; line-height:1.65; color:var(--ink2); margin:0; }
 .kp-side { grid-area:side; border-left:1px solid var(--line); padding-left:26px; display:flex; flex-direction:column; align-items:flex-start; gap:10px; }
@@ -352,7 +358,7 @@ PAPER_CSS = """
 .kp-col.span2 { grid-column:span 2; }
 .kp-small { font-size:12.5px; color:var(--mute); margin:8px 0 0; }
 .kp-ev { display:inline-block; font-size:12px; font-weight:700; padding:0 6px; vertical-align:1px; white-space:nowrap; }
-.kp-ev.t { background:rgba(18,128,74,.13); color:var(--dn); } .kp-ev.r { background:rgba(107,100,87,.14); color:var(--mute); }
+.kp-ev.t { background:var(--gbg, #e8eefb); color:var(--gtx, #1f3f8f); } .kp-ev.r { background:rgba(107,100,87,.14); color:var(--mute); }
 .kp-focus { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:12px; }
 .kp-focus li { display:grid; grid-template-columns:40px 1fr; gap:10px; align-items:start; }
 .kp-focus .n { color:var(--ink); line-height:1;
@@ -378,8 +384,8 @@ PAPER_CSS = """
 .kp-metro li.big .dot { width:22px; height:22px; margin-top:-2px; }
 .kp-metro .lb { font-size:12.5px; line-height:1.35; color:var(--ink); max-width:110px; }
 .kp-metro li.past { opacity:.45; }
-.kp-metro li.next .dot { box-shadow:0 0 0 6px rgba(255,210,31,.75); animation:kpPulse 1.8s ease-in-out infinite; }
-@keyframes kpPulse { 50% { box-shadow:0 0 0 11px rgba(255,210,31,0); } }
+.kp-metro li.next .dot { box-shadow:0 0 0 6px rgba(217,164,65,.75); animation:kpPulse 1.8s ease-in-out infinite; }
+@keyframes kpPulse { 50% { box-shadow:0 0 0 11px rgba(217,164,65,0); } }
 .kp-todo2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
 .kp-todo { border-top:1px solid var(--ink); padding:12px 0; }
 .kp-todo.c, .kp-todo.a { border-top:2px solid var(--ink); }
@@ -392,7 +398,7 @@ PAPER_CSS = """
 .kp-para { break-inside:avoid; margin-bottom:12px; } .kp-para p { margin:0; font-size:14.5px; text-align:left; }
 .kp-columns .kp-para:first-child p::first-letter { font-family:var(--sans); font-weight:900; font-size:2.6em; float:left; line-height:1; margin:4px 8px 0 0; color:var(--acc); }
 .kp-fact { position:relative; border-top:2px solid var(--ink); padding:18px 0 10px; margin:16px 0 0; }
-.kp-fact .rib { position:absolute; top:-11px; left:0; background:var(--saffron); color:#16171b; font-weight:800; font-size:12.5px; padding:2px 9px; }
+.kp-fact .rib { position:absolute; top:-11px; left:0; background:var(--saffron); color:#101828; font-weight:800; font-size:12.5px; padding:2px 9px; }
 .kp-fact p { margin:0; font-size:13.5px; }
 .kp-news { list-style:none; margin:0; padding:0; } .kp-news li { padding:7px 0; border-bottom:1px solid var(--line); font-size:13.5px; }
 .kp-news .tag { display:inline-flex; gap:4px; align-items:center; font-size:12px; font-weight:800; background:var(--ink); color:var(--paper); padding:0 6px; margin-right:6px; }
@@ -410,10 +416,10 @@ PAPER_CSS = """
 .kp-foot p { margin:4px 0; }
 /* 總覽封面卡 */
 .kp-teaser { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1.4fr) auto; gap:18px; align-items:center; text-decoration:none !important;
-  color:#16171b !important; background:#ffffff; border:1px solid #16171b; padding:14px; margin:4px 0 16px;
+  color:#101828 !important; background:#ffffff; border:1px solid #101828; padding:14px; margin:4px 0 16px;
    transition:transform .18s, box-shadow .18s; }
 
-.kp-teaser.night { color:#f4f4f2 !important; background:#111216; border-color:#34373f; }
+.kp-teaser.night { color:#eef2f9 !important; background:#0f141e; border-color:#2b3548; }
 .kp-teaser *, .kp-teaser:hover * { text-decoration:none !important; }
 .kp-teaser .kt-fig svg { width:100%; height:auto; display:block; border:1.5px solid currentColor; }
 .kt-mast { display:flex; align-items:center; gap:8px; font-family:var(--sans); font-weight:900; font-size:18px; letter-spacing:.1em; }
@@ -424,8 +430,8 @@ PAPER_CSS = """
 .kt-nums .kp-up { color:#d3262f; } .kt-nums .kp-dn { color:#12804a; } .kp-teaser.night .kp-up { color:#ff6b5e; } .kp-teaser.night .kp-dn { color:#3fcf8e; }
 .kt-focus { list-style:none; margin:10px 0 0; padding:0; display:flex; flex-direction:column; gap:3px; font-size:13.5px; }
 .kt-focus b { display:inline-flex; width:20px; height:20px; border-radius:50%; background:currentColor; align-items:center; justify-content:center; margin-right:6px; font-size:12px; }
-.kt-focus b { color:#ffffff; background:#16171b; } .kp-teaser.night .kt-focus b { color:#111216; background:#f4f4f2; }
-.kt-more { display:inline-block; margin-top:10px; font-weight:800; font-size:13.5px; color:#2743d3; }
+.kt-focus b { color:#ffffff; background:#101828; } .kp-teaser.night .kt-focus b { color:#0f141e; background:#eef2f9; }
+.kt-more { display:inline-block; margin-top:10px; font-weight:800; font-size:13.5px; color:#254aa5; }
 @media (max-width: 1100px) {
   .kp-cover { grid-template-columns:1fr; grid-template-areas:"fig" "lead" "side"; }
   .kp-side { border-left:0; padding-left:0; border-top:1px solid var(--line); padding-top:12px; display:grid; grid-template-columns:auto 1fr; align-items:center; }
@@ -450,7 +456,28 @@ PAPER_CSS = """
   .kp-teaser { grid-template-columns:1fr; padding:10px; } .kp-teaser .kt-fig { order:0; }
   .kp-wtiles { grid-template-columns:repeat(2, minmax(0,1fr)); }
 }
+/* v3.52.0：和全站同一套尺——細線、一個強調色、不放大圖 */
+.kp { line-height:1.65; font-size:14.5px; } .kp h3 { font-size:14.5px; border-top:0; border-bottom:1px solid var(--line); padding:0 0 7px; margin:0 0 8px; } .kp h3 svg { display:none; } .kp h3 small { font-weight:400; } .kp h4 { font-size:14px; }
+.kp-mast { align-items:baseline; } .kp-mast-l { gap:12px; align-items:baseline; } .kp-name { font-size:20px; font-weight:600; line-height:1.3; } .kp-tagline { font-size:13px; margin:0; } .kp-mast-r { display:flex; flex-wrap:wrap; gap:2px 16px; align-items:center; font-size:12.5px; color:var(--mute); } .kp-date { font-size:13px; font-weight:600; } .kp-wxline { margin:0; }
+.kp-rule { border:0; border-top:1px solid var(--line); height:0; margin:10px 0 16px; }
+.kp-cover { grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); grid-template-areas:"lead side"; gap:0 40px; } .kp-stamp { display:inline-block; align-self:auto; filter:none; font-size:12px; font-weight:600; line-height:21px; padding:0 8px; border-radius:3px; color:#fff; background:var(--c,var(--acc)); } .kp-regime { font-size:12.5px; font-weight:400; border:0; padding:0; color:var(--mute); }
+.kp-h1 { font-size:24px; font-weight:600; line-height:1.4; letter-spacing:0; margin:8px 0 4px; } .kp-dek { font-size:14.5px; } .kp-why { font-size:13.5px; color:var(--mute); margin:6px 0 0; } .kp-side { display:block; padding-left:32px; } .kp-nums { margin:0; } .kp-nums li { padding:6px 0; align-items:center; } .kp-nums .l small { display:inline; margin-left:8px; } .kp-nums b { font-size:16px; font-weight:600; } .kp-fig { margin:10px 0 0; } .kp-fig svg { aspect-ratio:auto; height:auto; color:var(--ink2); } .kp-fig figcaption { font-size:12px; margin-top:2px; }
+.kp-grid3 { gap:24px 36px; margin-top:24px; } .kp-focus { gap:9px; } .kp-focus li { grid-template-columns:20px 1fr; gap:6px; } .kp-focus .n { font-size:14px; line-height:1.65; font-weight:600; color:var(--mute); } .kp-focus b { font-size:14px; font-weight:600; } .kp-focus p { font-size:13px; }
+.kp-metro::before { top:41px; height:1px; background:var(--line); } .kp-metro { padding-top:12px; } .kp-metro .dot, .kp-metro li.big .dot { width:11px; height:11px; border-width:2px; margin:0; } .kp-metro li.big .dot { width:13px; height:13px; margin-top:-1px; } .kp-metro .t { font-size:12.5px; font-weight:600; } .kp-metro .lb { font-size:12px; color:var(--ink2); } .kp-metro li.next .dot { box-shadow:0 0 0 4px rgba(217,164,65,.45); animation:none; } .kp-metro li.event .dot { border-color:var(--saffron); }
+.kp-pick { border-bottom:0; padding:2px 0; margin-right:12px; font-size:13px; } .kp-pick b { font-weight:600; } .kp-todo, .kp-todo.c, .kp-todo.a { border-top:0; padding:0; } .kp-story, .kp-route { margin-top:24px; }
+.kp-columns .kp-para:first-child p::first-letter { font-size:inherit; float:none; margin:0; color:inherit; font-weight:inherit; } .kp-para p { font-size:13.5px; } .kp-fact { border-top:1px solid var(--line); padding:7px 0; margin:0; } .kp-fact:first-of-type { border-top:0; } .kp-fact .rib { display:none; } .kp-news .tag { border-radius:3px; background:var(--paper2); color:var(--ink2); font-weight:500; } .kp-ev { font-weight:500; border-radius:3px; }
+.kp-week { border-top:1px solid var(--line); margin-top:20px; } .kp-weekhd h2 { font-size:18px; font-weight:600; } .kp-weekhd svg { display:none; } .kp-wtile { border-top:1px solid var(--line); } .kp-wtile b { font-size:17px; font-weight:600; } .kp-foot { border-top:1px solid var(--line); } .kp-usrow .bar { height:6px; }
+@media (max-width:1100px) { .kp-cover { grid-template-columns:1fr; grid-template-areas:"lead" "side"; gap:16px; } .kp-side { display:block; padding:0; border:0; } }
+@media (max-width:720px) { .kp { padding:0; } .kp-mast-r { gap:0 12px; } .kp-metro li:not(:last-child) .dot::after { width:1px; margin-left:0; background:var(--line); opacity:1; } .kp-metro .t { width:44px; } }
 """
+
+
+def _css() -> str:
+    from .skin import refine
+    return refine(_CSS)
+
+
+PAPER_CSS = _css()
 
 
 def document(rep: dict, night: bool = False) -> str:
@@ -459,7 +486,7 @@ def document(rep: dict, night: bool = False) -> str:
     d = rep.get("date", "")
     return embed("<!DOCTYPE html><html lang='zh-Hant'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'>"
             f"<title>KOSTO 開盤報 {esc(d)}</title><link rel='preconnect' href='https://fonts.googleapis.com'>"
-            "<link href='https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800;900&family=Noto+Sans+TC:wght@400;500;700;900&family=LXGW+WenKai+TC:wght@400;700&display=swap' rel='stylesheet'>"
-            f"<style>:root{{--bg:{'#111216' if night else '#ffffff'};--sans:'Archivo','Noto Sans TC','PingFang TC','Microsoft JhengHei',sans-serif;--kai:'LXGW WenKai TC','BiauKaiTC','Kaiti TC','DFKai-SB',serif;}}"      # v3.49.9 單獨打開時沒有 App 的字型變數，自己帶
+            "<link href='https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap' rel='stylesheet'>"
+            f"<style>:root{{--bg:{'#0f141e' if night else '#ffffff'};--sans:'Archivo','Noto Sans TC','PingFang TC','Microsoft JhengHei',sans-serif;--kai:var(--sans);}}"      # v3.49.9 單獨打開時沒有 App 的字型變數，自己帶
             f"body{{margin:0;padding:24px 18px;background:var(--bg);}} .kp{{max-width:1180px;margin:0 auto;}}{PAPER_CSS}</style></head>"
             f"<body>{paper_html(rep, night)}</body></html>")

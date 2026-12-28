@@ -4,6 +4,9 @@
 status/status.json（每次自動流程結束時寫入）中 research.last_date、latest.institutional、latest.margin 都已到位 → skip=true。
 另一次更新正在執行（busy > 0）→ skip=true（不重複啟動；那一次跑完後下一個檢查會再判斷）。
 任何讀不到、格式不對的情況一律 skip=false（寧可多跑一次）。
+v3.52.0 兩個更正（查驗效報告的封存缺口時找到的；報告缺的那三天另有原因，見 docs/v3.52.0_protocol.md 第 3 節）：
+* 用「資料日」判斷新舊，不用「換股日」。換股日每 5 個交易日才前進一次，以前在非換股日永遠算成落後，每一個時段都重跑。
+* 23:00 以後、下一個交易日開盤以前，當天還沒有正式封存就要再跑一次。以前資料到齊就一路略過，換股日的名單會只剩收盤預覽，不能當前瞻證據。
 用法：python3 scripts/fresh_check.py status/status.json [busy]   → 寫 skip=true/false 到 $GITHUB_OUTPUT 並印出原因。
 """
 from __future__ import annotations
@@ -70,6 +73,17 @@ def _back_off_holiday(d: dt.date, hol: set) -> dt.date:
 
 
 PX_READY, INST_READY, MARGIN_READY = 14 * 60 + 45, 16 * 60, 21 * 60
+SEAL_FROM, SEAL_CUT = 23, (7, 50)                                # 資料日 23:00 起才算定版；下一個交易日 08:30 截止，留 40 分鐘讓這次執行算完名單
+
+
+def seal_day(now: dt.datetime, hol: set) -> str | None:
+    """現在是哪一個交易日的正式封存時段（該日 23:00～下一個交易日 07:50）；不在時段裡＝None。"""
+    d = _back_off_holiday(now.date() if now.hour >= SEAL_FROM else now.date() - dt.timedelta(days=1), hol)
+    nx = d + dt.timedelta(days=1)
+    while nx.weekday() >= 5 or nx.isoformat() in hol:
+        nx += dt.timedelta(days=1)
+    a = dt.datetime(d.year, d.month, d.day, SEAL_FROM, tzinfo=now.tzinfo)
+    return d.isoformat() if a <= now < dt.datetime(nx.year, nx.month, nx.day, *SEAL_CUT, tzinfo=now.tzinfo) else None
 
 
 def decide(status: dict, now: dt.datetime, hol: set | None = None, busy: int = 0) -> tuple[bool, str]:
@@ -80,7 +94,8 @@ def decide(status: dict, now: dt.datetime, hol: set | None = None, busy: int = 0
     exp_px = _back_off_holiday(expected_day(now, PX_READY), hol).isoformat()
     exp_in = _back_off_holiday(expected_day(now, INST_READY), hol).isoformat()
     exp_mg = _back_off_holiday(expected_day(now, MARGIN_READY), hol).isoformat()
-    last = str((status.get("research") or {}).get("last_date") or "")[:10]
+    rs = status.get("research") or {}
+    last = str(rs.get("data_date") or rs.get("last_date") or "")[:10]            # data_date＝資料日（3.52.0 起）；舊狀態檔只有換股日
     lat = status.get("latest") or {}
     margin = str(lat.get("margin") or "")[:10]
     inst = str(lat.get("institutional") or "")[:10]
@@ -92,6 +107,9 @@ def decide(status: dict, now: dt.datetime, hol: set | None = None, busy: int = 0
         return False, f"研究資料到 {last}，但三大法人只到 {inst}（應到 {min(last, exp_in)}）→ 執行"
     if not margin or margin < exp_mg:
         return False, f"研究資料到 {last}，融資融券只到 {margin or '–'}（應到 {exp_mg}）→ 執行"
+    need, seal = seal_day(now, hol), status.get("seal")
+    if need and isinstance(seal, dict) and str(seal.get("official") or "") < need:     # 舊狀態檔沒有 seal 這一欄：照舊
+        return False, f"資料齊了，但 {need} 還沒有正式封存（23:00 以後、開盤以前寫下的才算前瞻證據）→ 執行"
     return True, f"研究資料已到 {last}（融資融券到 {margin}）→ 這次排程不需要執行"
 
 

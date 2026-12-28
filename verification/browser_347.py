@@ -1,7 +1,7 @@
 """3.47 瀏覽器驗收（Chromium；不是 iOS 實機）。
 
 1. 離線單檔：360／390／430／768／820／1024／1180／1400 寬、直橫兩向沒有非預期橫捲；首屏可分辨示範；
-   主要理由／最強反證可見；設定頁顯示帳號空間；加密備份→錯密碼拒絕→正確密碼預覽「沒有需要匯入的內容」（重匯不重複）。
+   各面向的結論與理由可見；設定頁顯示帳號空間；加密備份→錯密碼拒絕→正確密碼預覽「沒有需要匯入的內容」（重匯不重複）。
 2. 本機預覽伺服器（node mobile/scripts/preview.mjs）＋模擬登入標頭：A 帳號存的持股，切到 B 帳號看不到；
    回到 A 仍在；清除後兩個帳號都不殘留。這只驗程式的隔離路徑，真實登入要在部署環境另驗（P0-04 待現場確認）。
 用法：python verification/browser_347.py [--shots 資料夾]
@@ -39,7 +39,7 @@ def offline(browser):
         tab.goto(OFFLINE.as_uri())
         tab.locator("header").wait_for()
         assert "示範" in tab.locator(".banner").inner_text(), "首屏要能分辨示範"
-        assert tab.locator(".procon").count() >= 1, "主要理由／最強反證"
+        assert tab.locator(".faces dt").count() >= 3, "每個標的列出各面向的結論與理由"                    # 3.52.0：原本是「加分最多／扣分最多」一行，改成和桌面相同的面向表
         for name in ["今日", "排名", "組合", "驗效", "設定"]:
             tab.locator("nav").get_by_role("button", name=name, exact=True).click()
             assert tab.evaluate("document.documentElement.scrollWidth<=innerWidth+1"), (w, h, name)

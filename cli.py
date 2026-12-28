@@ -792,8 +792,10 @@ def write_status(cfg, path, extra=None):
         try:
             with open(ART / "results.pkl", "rb") as f:
                 res = pickle.load(f)["res"]
-            st["research"] = {"last_date": res["protocol"]["last_date"], "built": res["meta"].get("built"),
-                              "synthetic": bool(res["meta"].get("synthetic"))}
+            st["research"] = {"last_date": res["protocol"]["last_date"], "data_date": str((res.get("data_status") or {}).get("price") or res["protocol"]["last_date"]),
+                              "built": res["meta"].get("built"), "synthetic": bool(res["meta"].get("synthetic"))}
+            from kosto.sealtime import seal_status
+            st["seal"] = seal_status(res)                 # v3.52.0 排程要知道今天的正式封存做了沒有（scripts/fresh_check.py）
             rtiming = res.get("timing")
         except Exception:  # noqa: BLE001
             rtiming = None

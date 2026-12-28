@@ -11,7 +11,6 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from . import photo as PH
 from . import ui
 
 OPEN, CLOSE = (9, 0), (13, 30)
@@ -90,21 +89,16 @@ def chain_live_html(gl: pd.DataFrame, idx_chg: float | None, br: dict, layer_nam
          + f"｜產業鏈代表股 {br['n']} 檔：上漲 {br['up']}、下跌 {br['down']}"
          + (f"、漲停 {br['lu']}" if br.get("lu") else "") + (f"、跌停 {br['ld']}" if br.get("ld") else "") + "</div>")
 
-    used: set = set()
-
-    def card(r, gid, pic=False):
+    def card(r, gid):
         col = ui.color_of(r["chg"])
-        k = PH.GROUP.get(gid, "solids")
-        im = PH.crop("s_" + k, "gp", k in used) if pic and PH.has("s_" + k) else ""                          # v3.50.0 今天最強的族群配照片
-        used.add(k)
-        return (f"<div class='kq-panel' style='padding:8px 10px;margin:0'>{im}<div><a href='./chain?g={gid}' target='_self'><b>{ui.esc(r['name'])}</b></a> "
+        return (f"<div class='kq-panel' style='padding:8px 10px;margin:0'><div><a href='./chain?g={gid}' target='_self'><b>{ui.esc(r['name'])}</b></a> "
                 f"<small class='kq-muted'>{ui.esc(layer_name.get(r['layer'], ''))}</small></div>"
                 f"<div style='font-size:20px;font-weight:700;color:{col}'>{r['chg'] * 100:+.2f}%</div>"
                 f"<div class='kq-muted' style='font-size:12px'>漲 {int(r['up'])}／跌 {int(r['down'])}"
                 + (f"｜量比 {r['vr']:.1f}" if np.isfinite(r.get("vr", np.nan)) else "") + "</div>"
                 f"<div style='font-size:12px'>{_who(r['lead'] if r['chg'] >= 0 else r['lag'])}</div></div>")
     grid = "<div style='display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:18px 20px;margin:8px 0 22px'>{}</div>"
-    h += "<div class='kq-gh'>今天最強</div>" + grid.format("".join(card(r, gid, True) for gid, r in g.head(top).iterrows()))
+    h += "<div class='kq-gh'>今天最強</div>" + grid.format("".join(card(r, gid) for gid, r in g.head(top).iterrows()))
     h += "<div class='kq-gh'>今天最弱</div>" + grid.format("".join(card(r, gid) for gid, r in g.tail(top).iloc[::-1].iterrows()))
     lay = g.groupby("layer")["chg"].mean().reindex(list(layer_name)).dropna()
     if len(lay):

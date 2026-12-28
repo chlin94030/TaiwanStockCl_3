@@ -55,7 +55,7 @@ def spark(p):
             f'<polyline points="{" ".join(pts)}" fill="none" stroke="{color}" stroke-width="1.8" vector-effect="non-scaling-stroke"/></svg>')
 
 UP,DOWN="#d3262f","#12804a"
-WIND={"強風":"#2743d3","亂流":"#8a6400","陣風":"#1b31a6","無風":"#5f636c"}
+WIND={"強風":"#254aa5","亂流":"#8a5a00","陣風":"#1f3f8f","無風":"#5c667a"}
 def updown(x):return "var(--muted)" if x is None or not math.isfinite(x) or x==0 else UP if x>0 else DOWN
 
 def css(standalone=True):
@@ -315,7 +315,7 @@ def accountbox(m,demo):
     return ac
 
 def wind_chip(w,prefix=""):
-    return f'<span class="chip solid" style="background:{WIND.get(w,"#5f636c")}">{esc(prefix+w)}</span>' if w else ""
+    return f'<span class="chip solid" style="background:{WIND.get(w,"#5c667a")}">{esc(prefix+w)}</span>' if w else ""
 
 def detail_bits(r):
     """3.48 個股現行細節（details-v1，只顯示、不進分數）：標籤、三格數字、價位線。"""
@@ -346,7 +346,7 @@ def tile(r,action=True):
         f'<span>月線 <b>{num(d.get("ma20"),2)}</b></span><span>60日線 <b>{num(r.get("ma60"),2)}</b></span>'
         f'<span>停損參考 <b>{num(d.get("stop20"),2)}</b>／<b>{num(d.get("stop7"),2)}</b></span></div>') if r.get("price") else ""
     if off() and lv:lv='<div class="levels"><span>追價上限、停損參考：資料過期，暫停</span></div>'                     # v3.50.0 RC16 T12
-    tip=r["limits"][0] if r["limits"] else "主要理由 "+zh(r["driver"])+"　·　最強反證 "+zh(r["contra"])
+    tip=r["limits"][0] if r["limits"] else "加分最多 "+zh(r["driver"])+"　·　扣分最多 "+zh(r["contra"])
     live=f'　{"成交" if q.get("fresh") else "參考"} {num(q["price"],2)}' if q.get("price") else ""
     rich(f'''<div class="tile {'pick' if pick else ''}"><div class="top"><div><span class="name">{esc(r["name"])}</span><span class="code">{esc(r["ticker"])}</span>
     <div class="sub">{esc(r["sector"])}　{chip(r["state"],"warm" if r["limits"] else "")}</div>
@@ -361,7 +361,7 @@ def detail(r):
     tile(r,False)
     q=r["quote"]
     if r["limits"]:info(" · ".join(r["limits"]))
-    else:info("主要反證　"+zh(r["contra"])+"　／　"+r["reason"])
+    else:info("扣分最多　"+zh(r["contra"])+"　／　"+r["reason"])
     title("為什麼得到這個分數","中性分 50")
     parts=""
     for k,d in sorted(r["contributions"].items(),key=lambda v:-(v[1] or 0)):
@@ -396,12 +396,12 @@ def table(rows):
         "個股風度":dd(r,"wind"),"均線":dd(r,"align"),"多空力道":None if dd(r,"power") is None else round(dd(r,"power"),1),
         "RSI":None if dd(r,"rsi") is None else round(dd(r,"rsi")),"量比":None if dd(r,"volr") is None else round(dd(r,"volr"),2),
         "線型":"、".join(dd(r,"tags") or []),"行情":r["quote"].get("price"),
-        "報價狀態":r["quote"]["reason"],"正向":zh(r["driver"]),"反證":zh(r["contra"]),"有效資料":f'{r["coverage"]:.0%}'} for r in rows])
+        "報價狀態":r["quote"]["reason"],"正向":zh(r["driver"]),"扣分最多":zh(r["contra"]),"有效資料":f'{r["coverage"]:.0%}'} for r in rows])
 
 def wind_strip(s):
     w=s.get("wind")
     if not w:return
-    seq=''.join(f'<i title="{esc(dd)} {esc(x)}" style="background:{WIND.get(x,"#c9ccd3")}"></i>' for dd,x in w["seq"])
+    seq=''.join(f'<i title="{esc(dd)} {esc(x)}" style="background:{WIND.get(x,"#cbd2de")}"></i>' for dd,x in w["seq"])
     play={"強風":"強勢股可依規則找進場點，第 3 根以上紅 K 不追。","陣風":"線下但動能轉強，只做最強的。",
           "亂流":"線上但動能轉弱，短線有賺先落袋。","無風":"線下且動能轉弱，新單先不進場。"}.get(w["wind"],"")
     if off():play="這是當時的風度，今天不適用。"
@@ -425,7 +425,7 @@ def home(s,d):
     if not s["demo"] and d["problems"]:
         st.warning("目前只提供研究與查核。請在「市場」確認資料日期與報價，再檢查組合風險。")
     if watch:
-        title(f"{a} 當時的優先研究" if off() else "優先研究","只供回顧" if off() else "點開檢查反證與估價")
+        title(f"{a} 當時的優先研究" if off() else "優先研究","只供回顧" if off() else "點開檢查扣分項與估價")
         cols=st.columns(max(2,len(watch)))
         for col,t in zip(cols,watch):
             with col:tile(next(r for r in d["rows"] if r["ticker"]==t))
@@ -473,7 +473,7 @@ def finder(s,d):
             with col:tile(opts[t])
         if len(pair)==2:
             a,b=[opts[t] for t in pair]
-            markup('<div class="box">'+line("因子貢獻",pair[0]+" ／ "+pair[1])+''.join(line(zh(k),num(v,2)+" ／ "+num(b["contributions"][k],2)) for k,v in a["contributions"].items())+line("反證",zh(a["contra"])+" ／ "+zh(b["contra"]))+'</div>')
+            markup('<div class="box">'+line("因子貢獻",pair[0]+" ／ "+pair[1])+''.join(line(zh(k),num(v,2)+" ／ "+num(b["contributions"][k],2)) for k,v in a["contributions"].items())+line("扣分最多",zh(a["contra"])+" ／ "+zh(b["contra"]))+'</div>')
     title("研究分與狀態",f"共 {len(rows)} 檔")
     if not pair:
         for r in rows[:2]:tile(r)

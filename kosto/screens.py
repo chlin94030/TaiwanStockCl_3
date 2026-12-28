@@ -358,18 +358,18 @@ def verdict(row: dict, h: int = 20) -> tuple[str, str]:
     """預先寫好的判讀：方向對、t ≥ 2、前後兩半同方向 → 有參考價值；只有大盤某一邊對 → 註明；方向反 → 方向相反。"""
     ex, t = row.get(f"ex{h}"), row.get(f"t{h}")
     if ex is None or not np.isfinite(ex) or t is None or not np.isfinite(t):
-        return "樣本不足", "#5f636c"
+        return "樣本不足", "#5c667a"
     sgn = 1 if row.get("bull") else -1
     a, b = row.get(f"ex_a{h}", np.nan), row.get(f"ex_b{h}", np.nan)
     stable = np.isfinite(a) and np.isfinite(b) and a * sgn > 0 and b * sgn > 0
     if ex * sgn > 0 and t * sgn >= 2 and stable:
-        return "有參考價值", "#2743d3"
+        return "有參考價值", "#254aa5"
     if ex * sgn < 0 and t * sgn <= -2:
-        return "方向相反", "#a3246f"
+        return "方向相反", "#95306a"
     up, dn = row.get(f"ex_up{h}", np.nan), row.get(f"ex_dn{h}", np.nan)
     if np.isfinite(up) and np.isfinite(dn) and (up * sgn > 0.005) != (dn * sgn > 0.005):
-        return "只在" + ("多頭" if up * sgn > dn * sgn else "空頭") + "市場有用", "#8a6400"
-    return "跟擲硬幣差不多", "#5f636c"
+        return "只在" + ("多頭" if up * sgn > dn * sgn else "空頭") + "市場有用", "#8a5a00"
+    return "跟擲硬幣差不多", "#5c667a"
 
 
 # ------------------------------------------------------------------ 模型 × 線型

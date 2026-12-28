@@ -229,7 +229,7 @@ def figure(data: dict, items, start, end, dark: bool = True, height_row: int = 1
     from plotly.subplots import make_subplots
     rows = [(k, s, z, kd, frame(data.get(s), start, end)) for k, s, z, kd in items]
     n = len(rows)
-    ink = "#dcdde0" if dark else "#24262c"
+    ink = "#ccd3e0" if dark else "#2b3447"
     grid = "rgba(148,163,184,.16)" if dark else "rgba(15,23,42,.08)"
     titles = []
     for k, s, z, kd, f in rows:
@@ -248,7 +248,7 @@ def figure(data: dict, items, start, end, dark: bool = True, height_row: int = 1
         if not f:
             continue
         p = f["pct"]
-        col = "#d3262f" if f["chg"] > 0 else "#12804a" if f["chg"] < 0 else "#8b8f98"
+        col = "#d3262f" if f["chg"] > 0 else "#12804a" if f["chg"] < 0 else "#8791a5"
         fig.add_trace(go.Scatter(x=p.index, y=p.values, mode="lines", line=dict(color=col, width=1.8), name=z, showlegend=False, connectgaps=False,
                                  hovertemplate=f"{z}<br>%{{x|%m/%d %H:%M}}<br>%{{y:+.2f}}%<extra></extra>"), row=i, col=1)
         fig.add_hline(y=0, line=dict(color=grid, width=1), row=i, col=1)

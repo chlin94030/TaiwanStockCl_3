@@ -300,14 +300,14 @@ def treemap(B: dict, period: str = "r1", dark: bool = True, height: int = 560, l
         colors.append(float(r["v"]) if ui.ok(r["v"]) else 0.0)
         text.append(f"{r['v'] * 100:+.2f}%" if ui.ok(r["v"]) else "–")
     lim = {"r1": 0.03, "r5": 0.06, "r20": 0.12, "r60": 0.2}.get(period, 0.05)
-    bg = "#111216" if dark else "#ffffff"
+    bg = "#0f141e" if dark else "#ffffff"
     fig = go.Figure(go.Treemap(ids=ids, labels=labels, parents=parents, values=values, branchvalues="total", text=text,
                                texttemplate="%{label}<br>%{text}", hovertemplate="%{label}<br>%{text}<extra></extra>",
                                marker=dict(colors=colors, cmin=-lim, cmid=0, cmax=lim,
-                                           colorscale=[[0, "#12804a"], [0.5, "#2a2d34" if dark else "#eceef1"], [1, "#d3262f"]],
+                                           colorscale=[[0, "#12804a"], [0.5, "#202838" if dark else "#eef1f6"], [1, "#d3262f"]],
                                            line=dict(width=1, color=bg)), maxdepth=2, tiling=dict(pad=2)))
     fig.update_layout(height=height, margin=dict(l=4, r=4, t=4, b=4), paper_bgcolor=bg,
-                      font=dict(color="#dcdde0" if dark else "#24262c", size=12))
+                      font=dict(color="#ccd3e0" if dark else "#2b3447", size=12))
     return fig
 
 

@@ -9,8 +9,8 @@ import itertools
 
 import numpy as np
 
-INK, PAPER = "#16171b", "#ffffff"
-RED, GREEN, SAFFRON, SKY, TEAL, LILAC = "#d3262f", "#12804a", "#ffd21f", "#8fa2ff", "#2743d3", "#7f8fe8"      # v3.49.9 兩色套印
+INK, PAPER = "#101828", "#ffffff"
+RED, GREEN, SAFFRON, SKY, TEAL, LILAC = "#d3262f", "#12804a", "#d9a441", "#8fb1ff", "#254aa5", "#6a86ea"      # v3.49.9 兩色套印
 _ids = itertools.count(1)
 
 
@@ -79,9 +79,9 @@ def weather_icon(code: str, size: int = 44, title: str = "") -> str:
 
 
 # ---------------------------------------------------------------------------------------------- 封面
-MOOD = {"sunny": ("#ffd21f", "#ffd21f", 0.28), "partly": ("#ffd21f", "#ffd21f", 0.34), "cloudy": ("#d3dbff", "#d3dbff", 0.36),
-        "rain": ("#2743d3", "#2743d3", 0.5), "storm": ("#1b31a6", "#1b31a6", 0.56), "rainbow": ("#ffd21f", "#ffd21f", 0.36)}
-MOOD_NIGHT = {k: ("#2743d3" if k in ("sunny", "partly", "rainbow") else "#1b31a6", "#2743d3" if k in ("sunny", "partly", "rainbow") else "#1b31a6", v[2]) for k, v in MOOD.items()}
+MOOD = {"sunny": ("#d9a441", "#d9a441", 0.28), "partly": ("#d9a441", "#d9a441", 0.34), "cloudy": ("#d3dbff", "#d3dbff", 0.36),
+        "rain": ("#254aa5", "#254aa5", 0.5), "storm": ("#1f3f8f", "#1f3f8f", 0.56), "rainbow": ("#d9a441", "#d9a441", 0.36)}
+MOOD_NIGHT = {k: ("#254aa5" if k in ("sunny", "partly", "rainbow") else "#1f3f8f", "#254aa5" if k in ("sunny", "partly", "rainbow") else "#1f3f8f", v[2]) for k, v in MOOD.items()}
 
 
 def _smooth(y: np.ndarray, k: int = 5) -> np.ndarray:
@@ -91,7 +91,7 @@ def _smooth(y: np.ndarray, k: int = 5) -> np.ndarray:
     return np.convolve(pad, np.ones(k) / k, mode="valid")
 
 
-SKY3 = {"sunny": ("#ffd65c", "#f7b52c"), "partly": ("#ffdf80", "#f9c14a"), "cloudy": ("#d5dfff", "#b4c4fb"), "rain": ("#4a63e6", "#2743d3"), "storm": ("#2a3a9e", "#131d5c"), "rainbow": ("#ffe7a3", "#fbcd62")}
+SKY3 = {"sunny": ("#ffd65c", "#f7b52c"), "partly": ("#ffdf80", "#f9c14a"), "cloudy": ("#d5dfff", "#b4c4fb"), "rain": ("#4a63e6", "#254aa5"), "storm": ("#2a3a9e", "#131d5c"), "rainbow": ("#ffe7a3", "#fbcd62")}
 
 
 def _props(w: float, h: float, mood: str, night: bool) -> list[tuple]:
@@ -171,7 +171,7 @@ def cover(series, mood: str = "partly", w: int = 720, h: int = 300, night: bool 
         bh = rng.uniform(14, 46) * (1.5 if rng.random() < 0.1 else 1)
         city += f"<rect x='{x:.1f}' y='{h * 0.86 - bh:.1f}' width='{bw:.1f}' height='{bh + 20:.1f}' rx='1.5'/>"
         if bh > 30 and rng.random() < 0.6:
-            city += "".join(f"<rect x='{x + 3:.1f}' y='{h * 0.86 - bh + 6 + k * 9:.1f}' width='{bw - 6:.1f}' height='3' fill='#ffd21f' opacity='.9'/>"
+            city += "".join(f"<rect x='{x + 3:.1f}' y='{h * 0.86 - bh + 6 + k * 9:.1f}' width='{bw - 6:.1f}' height='3' fill='#d9a441' opacity='.9'/>"
                             for k in range(int(bh // 12)))
         x += bw + rng.uniform(2, 7)
     sky_fg = "#f6f1e6" if night else INK
@@ -201,7 +201,7 @@ def cover(series, mood: str = "partly", w: int = 720, h: int = 300, night: bool 
         tw_ = 22 + 14 * len(label)
         tag = (f"<g transform='translate(16 14)'><rect width='{tw_}' height='34' rx='17' fill='{PAPER}' stroke='{INK}' stroke-width='1.5'/>"
                f"<text x='{tw_ / 2:.0f}' y='22' text-anchor='middle' font-size='14' font-weight='700' fill='{tc}' font-family='Inter,Noto Sans TC,sans-serif'>{esc(label)}</text></g>")
-    land1, land2, land3 = ("#1b31a6", "#0d1440", "#05081c") if night else ("#8fa2ff" if mood in ("rain", "storm") else "#2743d3", "#16171b", "#16171b")
+    land1, land2, land3 = ("#1f3f8f", "#0d1440", "#05081c") if night else ("#8fb1ff" if mood in ("rain", "storm") else "#254aa5", "#101828", "#101828")
     return (f"<svg class='kp-cover-svg' viewBox='0 0 {w} {h}' preserveAspectRatio='xMidYMid slice' role='img' aria-label='盤勢封面插圖'>"
             f"<defs><linearGradient id='{gid}' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='{top}'/><stop offset='1' stop-color='{bot}'/></linearGradient>"
             f"<pattern id='{pid}' width='6' height='6' patternUnits='userSpaceOnUse'><circle cx='1.5' cy='1.5' r='0.9' fill='{INK}' opacity='.10'/></pattern></defs>"
@@ -210,7 +210,7 @@ def cover(series, mood: str = "partly", w: int = 720, h: int = 300, night: bool 
             f"<path d='{path}' fill='{land2}'/>"
             f"<path d='{line}' fill='none' stroke='{PAPER}' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' opacity='.95'/>"
             f"<circle cx='{end_x:.1f}' cy='{end_y:.1f}' r='6' fill='{RED if up else GREEN}' stroke='{PAPER}' stroke-width='2.5'/>"
-            f"<g fill='{'#8fa2ff' if night or mood in ('rain', 'storm') else '#4c66f0'}'>{city}</g>"
+            f"<g fill='{'#8fb1ff' if night or mood in ('rain', 'storm') else '#4c66f0'}'>{city}</g>"
             f"<path d='M0 {h} L0 {h * 0.9:.1f} {front} L{w} {h} Z' fill='{land3}'/>"
             f"<rect width='{w}' height='{h}' fill='url(#{pid})'/>{tag}</svg>")
 
@@ -256,10 +256,10 @@ def icon(name: str, size: int = 20, color: str = "currentColor", stroke: float =
 
 
 def mark(size: int = 40) -> str:
-    """開盤報刊頭標誌。v3.50.0 換成「牽繩」：立柱＝主人、底線＝240 日均線、圓圈＝狗；和手機圖示、每檔股票的小圖同一個圖形。"""
-    return (f"<svg class='kp-mark' width='{size}' height='{size}' viewBox='0 0 512 512' aria-hidden='true'><rect width='512' height='512' fill='#ffd21f'/>"
-            "<path d='M150 214Q214 330 300 226' fill='none' stroke='#16171b' stroke-width='17' stroke-linecap='round'/><rect x='128' y='190' width='42' height='180' fill='#16171b'/>"
-            "<rect x='72' y='352' width='368' height='44' fill='#16171b'/><circle cx='352' cy='188' r='62' fill='none' stroke='#2743d3' stroke-width='46'/></svg>")
+    """開盤報刊頭標誌。立柱、底線、繩、圓圈；和網站圖示、手機圖示同一個圖形。v3.52.0 換成深藍底。"""
+    return (f"<svg class='kp-mark' width='{size}' height='{size}' viewBox='0 0 512 512' aria-hidden='true'><rect width='512' height='512' fill='#101828'/>"
+            "<path d='M150 214Q214 330 300 226' fill='none' stroke='#8fa3c8' stroke-width='13' stroke-linecap='round'/><rect x='128' y='190' width='42' height='180' fill='#fff'/>"
+            "<rect x='72' y='352' width='368' height='44' fill='#fff'/><circle cx='352' cy='188' r='62' fill='none' stroke='#6f93f0' stroke-width='42'/></svg>")
 
 
 def bars(values, w: int = 120, h: int = 28) -> str:

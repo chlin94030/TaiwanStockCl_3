@@ -1,4 +1,5 @@
-"""3.51.0 桌面冒煙測試（Streamlit AppTest，合成研究結果 artifacts/；行情來源指到本機）：
+"""（3.52.0：柵欄照片、拔河圖、選股卡依使用者要求拿掉；四格、六關、理由這些檢查改讀新的頁首、關卡條與名單總表，條件不變。對照在 docs/v3520/changed_tests.md）
+3.51.0 桌面冒煙測試（Streamlit AppTest，合成研究結果 artifacts/；行情來源指到本機）：
 第一眼的四格與六道柵欄跟著實際狀態、選股卡的拔河圖與重複合併、並排比較的同日同本金、風控先寫理由再給金額、
 配置頁沒選試算就不給金額、ETF 兩張榜、模型驗證的四層權重與逐項移除、系統狀態的交易日曆；資料過期時改成暫停排名。
     python verification/apptest_3510.py            # 需要先有 artifacts/（python cli.py demo --stocks 300 --seed 7）
@@ -56,15 +57,16 @@ def main() -> dict:
         return at, t, used
 
     def cells(x):
-        m = re.search(r"<div class='kq-ans([^']*)'[^>]*>(.*?)</div>", x, re.S)
-        return m[1].strip(), re.findall(r"<span>(.*?)</span><b>(.*?)</b>", m[2])
+        """頁首右邊的四個數字：使用狀態、因模型可新增、資料品質、模型信心。"""
+        m = re.search(r"<section class='kd-hd'>.*?<dl>(.*?)</dl>", x, re.S)
+        return "stop" if "class='warn'><dt>使用狀態" in m[1] else "", re.findall(r"<dt>(.*?)</dt><dd>(.*?)</dd>", m[1])
 
     def road(x):
-        """圖片停在第幾道、文字停在第幾道、步驟列過了幾道：三個要一致。"""
-        k = max(int(q) for q in re.findall(r"gate(\d)\.webp", x))
-        s = x[x.index("<section class='kq-road'"):]
+        """六道關卡：文字停在第幾關、實心的有幾格，兩個要一致。"""
+        s = x[x.index("<div class='cap'>"):]
         s = s[:s.index("</ol>")]
-        assert s.count("class='ok'") == k and (k == 6 or f"停在第 {k + 1} 道" in s)
+        k = s.count("class='ok'")
+        assert (k == 6 or f"卡在第 {k + 1} 關" in s) and s.count("<li") == 6
         return k, s
     out = {}
     try:
@@ -72,9 +74,10 @@ def main() -> dict:
         # ---------------------------------------------------------------- 資料過期（示範資料停在過去）
         at, x, _ = page("home")
         c, q = cells(x)
-        assert c == "stop" and [a for a, _ in q] == ["排名", "資料截至", "新增上限", "下次檢查"] and dict(q)["排名"] == "暫停" and dict(q)["新增上限"] == "0%", q
+        assert c == "stop" and [a for a, _ in q] == ["使用狀態", "因模型可新增", "資料品質", "模型信心"] and "暫停" in dict(q)["使用狀態"] and dict(q)["因模型可新增"] == "0%", q
+        assert "今日排名暫停：研究資料只到" in x and "下一次：" in x                                                    # 暫停、資料截至哪一天、下次檢查：以前是四格，現在寫在標題與第二行
         k, s = road(x)
-        assert k == 0 and "研究資料過期" in s                                                                       # 資料過期：狗停在第一道
+        assert k == 0 and "研究資料過期" in s                                                                       # 資料過期：停在第一關
         assert "設計分數" not in x and "工程分" not in x                                                             # 首頁不放設計分數
         out["過期"] = dict(q)
         # ---------------------------------------------------------------- 資料是新的，模型還沒過檢查點
@@ -87,32 +90,32 @@ def main() -> dict:
             c, q = cells(x)
             q = dict(q)
             k, s = road(x)
-            assert c == "" and q["狀態"] == "只供觀察" and q["新增上限"] == "0%" and re.fullmatch(r"\d+ 檔", q["今日研究"]) and k >= 1
-            stop = re.search(r"停在第 \d 道<br>(.*?)</h2>", s)[1]
-            assert q["卡在"] == stop, (q, stop)                                                                     # 四格、柵欄、文字說的是同一關
-            out["新鮮"] = {**q, "柵欄": k}
-            pos = [x.index(z) for z in ("<div class='kq-bar", "<section class='kq-cover", "<section class='kq-road'", "<div class='kq-sheet", "<figure class='kq-leash")]
-            assert pos == sorted(pos) and "x_man" in u, pos                                                          # 先看能不能用、停在哪一關，再看名單，最後才是大盤
-            assert x[pos[0]:pos[3]].count("只供觀察") <= 3, x[pos[0]:pos[3]].count("只供觀察")                          # 刊頭的狀態燈、手機四格、封面大標：每一種寬度最多看到兩次
+            assert c == "" and q["使用狀態"] == "只供觀察" and q["因模型可新增"] == "0%" and re.search(r"<h1>中線名單 \d+ 檔", x) and k >= 1
+            stop = re.search(r"卡在第 \d 關「(.*?)」", s)[1]
+            out["新鮮"] = {**q, "關卡": k, "卡在": stop}
+            pos = [x.index(z) for z in ("class='kd-hd'", "class='kd-ts n4'", "class='kd-bd'")]
+            assert pos == sorted(pos) and not u, pos                                                                 # 先看能不能用、停在哪一關，再看名單；沒有照片
+            assert x[pos[0]:pos[2]].count("只供觀察") <= 2, x[pos[0]:pos[2]].count("只供觀察")
             # 風控：不能做的原因在金額前面
             a, b = x.index("先看這幾件不行的"), x.index("試算金額")
             assert a < b and "模型此刻不新增部位" in x[a:b]
             assert not ACT.search(x), ACT.findall(x)
             at, x, u = page("picks")
             brief = "".join(str(m.value) for m in at.tabs[0].markdown)
-            assert brief.count("<div class='bk'>") == 3 and brief.count("class='tug'") == 3 and brief.count("反證") >= 3 and "持有 20 日" in brief
-            assert brief.count("資料日期、權重、成本、反例") == 3 and "紙上權重，不是建議部位" in brief and "來回成本" in brief and "反例" in brief
-            w = [float(z) for z in re.findall(r"width:([\d.]+)%'></s>", brief)]
-            assert w and max(w) == 50.0                                                                            # 共用一把尺：最長的一條剛好滿格
+            n = brief.count("<details class='r'>")                                                                 # 每一檔（不只前三檔）都有理由、要注意的事、資料日期、權重、成本、最差的一次、什麼情況算看錯
+            assert n >= 3 and all(brief.count(z) == n for z in ("class='c k-tech", "class='c k-fund", "class='c k-chip", "class='c k-value", "class='c w'", "什麼情況算看錯", "模型怎麼給分")) and "持有 20 個交易日" in x
+            assert brief.count("紙上權重，不是建議部位") == n and brief.count("來回成本") == n and brief.count("最差的一次") == n and "截至" in brief
+            w = [float(z) for z in re.findall(r"class='(?:ad|su)'><span>[^<]*</span><i><u style='width:([\d.]+)%'", brief)]
+            assert w and max(w) == 100.0                                                                           # 模型給分那幾條共用一把尺：每一檔最長的一條剛好滿格
             cmp_ = "".join(str(m.value) for m in at.tabs[1].markdown)
             assert "kq-cmp" in cmp_ and "同一天、同一筆 100 萬" in cmp_ and "0050" in cmp_ and any(t.key == "cmp_q" for t in at.text_input)
             assert not ACT.search(x), ACT.findall(x)
             next(g for g in at.button_group if g.key == "pick_h").set_value(["short"])                              # 切到短線：和中線重複的只列一行
             at.run()
             y = "".join(str(m.value) for m in at.tabs[0].markdown)
-            dup, cards = re.search(r"和中線重複的 (\d+) 檔", y), y.count("<div class='bk'>")
-            assert not at.exception and dup, y[:400]
-            out["短線"] = {"和中線重複": int(dup[1]), "大卡": cards}
+            dup, cards = y.count("也選到；用的是同一組分數，不是多一個理由"), y.count("<details class='r'>")
+            assert not at.exception and 0 < dup <= cards, y[:400]
+            out["短線"] = {"和中線重複": dup, "檔數": cards}
             at, x, _ = page("alloc")
             assert "模型目前不新增部位" in x and "這筆錢怎麼放，模型現在沒有意見" in x and "合計手續費" not in x                  # 沒選試算之前，不出現任何一檔要買多少
             next(g for g in at.button_group if g.key == "mn_mode").set_value(["只放 0050（試算）"])
@@ -128,7 +131,9 @@ def main() -> dict:
             y = text_of(at)
             assert not at.exception and ("還沒有配息紀錄" in y or ("依含息總報酬排，不依殖利率" in y and "未知（公開資料沒有逐檔揭露）" in y))
             at, x, _ = page("validate")
-            assert road(x)[0] == k and x[x.index("kq-gates"):].count(stop) >= 1                                       # 和首頁停在同一道
+            mid = x[x.index("<div class='kq-gates'>"):]
+            mid = mid[mid.index("中線"):][:mid[mid.index("中線"):].index("</ol>")]
+            assert mid.count("<li class='ok'") == k and re.search(rf"<li class='no at'[^>]*>.*?{stop}", mid, re.S)       # 和首頁停在同一關
             for w_ in ("逐項移除", "四件事分開看", "這條放行規則會看錯幾次"):
                 assert w_ in x + "".join(t.label for t in at.tabs), w_
             _, x, _ = page("health")
@@ -136,16 +141,16 @@ def main() -> dict:
             for q_ in ("daily", "stock", "live", "score"):
                 _, x, _ = page(q_)
                 assert not ACT.search(x), (q_, ACT.findall(x))
-                assert cells(x)[1] if q_ in ("daily", "stock", "score") else True
+                assert "因模型新增的部位上限" in x or "只供觀察" in x
         finally:
             FR.expected_data_day, QT.market_phase = k0, k1
-        # ---------------------------------------------------------------- 照片沒上傳：柵欄退回向量版，數字不變
+        # ---------------------------------------------------------------- 照片沒上傳：首頁本來就不用照片，數字不變
         from kosto import road as RO
         keep, keep2 = F.index, RO.index
         F.index = RO.index = lambda: {}
         try:
             _, x, u = page("home")
-            assert not u and "kq-gates" in x and "/road/gate" not in x and dict(cells(x)[1])["新增上限"] == "0%"
+            assert not u and "/road/gate" not in x and dict(cells(x)[1])["因模型可新增"] == "0%"
         finally:
             F.index, RO.index = keep, keep2
         return {"ok": True, "seconds": round(time.time() - t0), **out}

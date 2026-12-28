@@ -149,11 +149,12 @@ def status(now: pd.Timestamp, last: pd.Timestamp, run: dict | None, history: lis
     return "red", f"資料落後：應更新到 {exp:%m/%d}", url
 
 
-def should_dispatch(now: pd.Timestamp, last, history: list | None, margin_late: bool = False) -> tuple[bool, str]:
-    """v3.28 App 自動補跑：交易日 15:40～01:30，資料該更新卻沒有更新、沒有任何執行中的更新、最近 40 分鐘也沒有人啟動過 → 請 GitHub 開始。"""
+def should_dispatch(now: pd.Timestamp, last, history: list | None, margin_late: bool = False, unsealed: str = "") -> tuple[bool, str]:
+    """v3.28 App 自動補跑：交易日 15:40～01:30，資料該更新卻沒有更新、沒有任何執行中的更新、最近 40 分鐘也沒有人啟動過 → 請 GitHub 開始。
+    v3.52.0：unsealed＝現在在封存時段、而那一天還沒有正式封存（kosto.sealtime.seal_need）→ 時段外也補跑，趕在開盤前。"""
     hm = now.hour * 60 + now.minute
     day = pd.Timestamp(now.date()) if hm >= 90 else pd.Timestamp(now.date()) - pd.Timedelta(days=1)
-    if not SS.is_open(day) or not (hm >= 15 * 60 + 40 or hm < 90):
+    if not unsealed and (not SS.is_open(day) or not (hm >= 15 * 60 + 40 or hm < 90)):
         return False, "不在自動補跑時段"
     h = list(history or [])
     if any(r.get("status") in RUNNING for r in h):
@@ -161,6 +162,8 @@ def should_dispatch(now: pd.Timestamp, last, history: list | None, margin_late: 
     t0 = _tpe(h[0].get("created")) if h else None
     if t0 is not None and (now - t0).total_seconds() < 40 * 60:
         return False, "40 分鐘內已有執行"
+    if unsealed:
+        return True, f"{unsealed[5:].replace('-', '/')} 的名單還沒有正式封存"
     stale = pd.Timestamp(last) < day
     if stale or (margin_late and (hm >= 21 * 60 + 45 or hm < 90)):
         return True, ("今天的研究資料還沒更新" if stale else "融資券還沒補上")

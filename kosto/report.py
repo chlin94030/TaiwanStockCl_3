@@ -15,8 +15,8 @@ from .svg import bar_chart, heat_table, line_chart, stage_strip
 from .universe import RULE_ZH
 
 CSS = """
-:root{--bg:#ffffff;--fg:#24262c;--mut:#5f636c;--line:#d4d6da;--card:#f4f5f6;--acc:#2743d3;--up:#d3262f;--dn:#12804a}
-@media (prefers-color-scheme: dark){:root{--bg:#16171b;--fg:#d4d6da;--mut:#8b8f98;--line:#33363e;--card:#24262c;--acc:#8fa2ff;--up:#ff7070;--dn:#3fcf8e}}
+:root{--bg:#ffffff;--fg:#2b3447;--mut:#5c667a;--line:#dde2eb;--card:#f6f8fb;--acc:#254aa5;--up:#d3262f;--dn:#12804a}
+@media (prefers-color-scheme: dark){:root{--bg:#101828;--fg:#dde2eb;--mut:#8791a5;--line:#2b3548;--card:#2b3447;--acc:#8fb1ff;--up:#ff7070;--dn:#3fcf8e}}
 body{background:var(--bg);color:var(--fg);font-family:-apple-system,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;
 max-width:1000px;margin:0 auto;padding:16px;line-height:1.55}
 h1{font-size:1.5rem;margin:.2rem 0}h2{font-size:1.2rem;border-bottom:2px solid var(--acc);padding-bottom:4px;margin-top:2rem}
@@ -24,7 +24,7 @@ h3{font-size:1.05rem;margin-top:1.4rem}.mut{color:var(--mut);font-size:.9rem}
 table{border-collapse:collapse;width:100%;font-size:.82rem;margin:.5rem 0;display:block;overflow-x:auto}
 th,td{border:1px solid var(--line);padding:4px 6px;text-align:right;white-space:nowrap}th{background:var(--card)}
 td.l,th.l{text-align:left;white-space:normal}.card{background:var(--card);border-top:2px solid var(--fg);padding:10px 0;margin:.6rem 0}
-.banner{background:#fff3b8;color:#5a4700;border:1px solid #e0a100;padding:10px;margin:10px 0;font-weight:600}
+.banner{background:#fbf1d9;color:#7a4f00;border:1px solid #b8860b;padding:10px;margin:10px 0;font-weight:600}
 .pos{color:var(--up)}.neg{color:var(--dn)}svg.chart{width:100%;height:auto;margin:.4rem 0}
 .ct{font-size:13px;font-weight:600;fill:var(--fg)}.ax{font-size:10px;fill:var(--mut)}.lg{font-size:11px;fill:var(--fg)}
 .grid{stroke:var(--line);stroke-width:1}.legend{font-size:.75rem;color:var(--mut)}.sw{display:inline-block;width:10px;height:10px;margin:0 3px 0 8px}

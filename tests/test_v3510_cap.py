@@ -244,5 +244,5 @@ def test_matrix_and_plate_show_the_same_numbers():
     t = G.matrix(gs)
     assert [r["此刻可新增"] for r in t] == [0.0, .05, 0.0, .05] and t[0]["先卡在"] == "前瞻證據"
     h = PL.gate_plate(gs)
-    assert h.count("<li class='ok'") + h.count("<li class='no") + h.count("<li class='ok at'") == 18 and ">5%</div>" in h and "六道門都過了" in h and h.count("class='dg'") == 2
+    assert h.count("<li class='ok'") + h.count("<li class='no") + h.count("<li class='ok at'") == 18 and ">5%</div>" in h and "六道關卡都過了" in h and "class='dg'" not in h      # 3.52.0 插圖拿掉，關卡名稱改「六道關卡」
     json.dumps(G.matrix(gs), ensure_ascii=False)

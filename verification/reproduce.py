@@ -97,7 +97,7 @@ def real_lists():
 
 def catalog():
     import csv
-    with open(ROOT / "docs" / "v3510" / "factors" / "catalog.csv", encoding="utf-8-sig") as f:
+    with open(ROOT / "docs" / "v3520" / "factors" / "catalog.csv", encoding="utf-8-sig") as f:
         t = list(csv.DictReader(f))
     ids = {r["id"] for r in t}
     sys.path.insert(0, str(ROOT))
@@ -143,6 +143,8 @@ if __name__ == "__main__":
     step("檔案雜湊 SHA256SUMS", sums)
     step("兩份審查的 20 個反例，答案和審查者要的一樣", lambda: py("verification/rc17_cases.py"))
     step("RC17 第 4 節的 20 個數字，用真實名單重算", lambda: py("verification/real_lists.py"))
+    step("使用者 12/24 報告的 49 份到期名單，不讀 App 的程式重算", lambda: py("verification/real_1224.py"))
+    step("3.52.0 新測試（封存排程、誤報、五個面向、落後拆解、畫面）", lambda: tests("tests/test_v3520_*.py"))
     step("3.51.0 新測試（封存、時鐘、上限、治理、畫面、更新檢查）", lambda: tests("tests/test_v3510_*.py", "tests/test_v3501_release.py"))
     step("放行規則的誤放率（換一批亂數驗收，R＝8,000）", lambda: py("verification/decision_size.py", "--check", "--R", "8000"))
     step("不依賴本專案的重算 verify_standalone", lambda: py("-I", "docs/v3497/review/verify_standalone.py"))

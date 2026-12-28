@@ -34,7 +34,8 @@ def test_every_page_has_an_opener_with_its_own_scene():
     assert len(set(sc)) == len(sc)
     for k, (c, _, t, lead) in openers.PAGES.items():
         h = openers.html(k)
-        assert h.count("<h1>") == 1 and "<svg" in h and c in openers.DEPT and len(t) <= 14 and lead.endswith(("。", "？"))
+        assert h.count("<h1>") == 1 and "<svg" not in h                                                   # 3.52.0 使用者要求：頁首不放插圖，只留頁名、一句話和一個數字
+        assert c in openers.DEPT and len(t) <= 14 and lead.endswith(("。", "？"))
 
 
 def test_no_emoji_or_version_numbers_in_titles_and_navigation():

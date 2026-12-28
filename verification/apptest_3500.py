@@ -1,4 +1,5 @@
-"""3.50.0 桌面冒煙測試（Streamlit AppTest，合成研究結果 artifacts/；行情來源指到本機，開盤報頁抓不到新聞也要打得開）：封面、名單照片、卡片照片、產業鏈照片，和照片沒上傳時的退回版；
+"""（3.52.0：使用者要求拿掉照片與插圖，這裡原本查照片的地方改查同一個位置的新元件；和版面無關的檢查一條都沒少。逐條對照在 docs/v3520/changed_tests.md）
+3.50.0 桌面冒煙測試（Streamlit AppTest，合成研究結果 artifacts/；行情來源指到本機，開盤報頁抓不到新聞也要打得開）：封面、名單照片、卡片照片、產業鏈照片，和照片沒上傳時的退回版；
 牽繩小圖、名單重點、並排比較、整合候選 KX、資料品質與模型信心、異地備份、停用與試行的兩條規矩、過期時不給價位與動作。
     python verification/apptest_3500.py            # 需要先有 artifacts/（python cli.py demo --stocks 300 --seed 7）
 """
@@ -55,24 +56,21 @@ def main() -> dict:
     try:
         t0 = time.time()
         at, x, u = page("home")
-        sheet = x[x.index("kq-sheet"):]
-        n = len(re.findall(r"<i>\d+</i>", sheet[:sheet.index("class='x s")]))
-        assert "kq-cover ph" in x and "封面：" in x and F.NOTE in x and n >= 3 and {"x_man"} < u and len([k for k in u if k.startswith("s_")]) >= 4
-        cov = re.search(r"kq-cover ph.*?(s_[a-z_]+)\.webp", x, re.S)[1]
-        big = re.search(r"class='t big'.*?(s_[a-z_]+)\.webp", x, re.S)
-        out["home"] = {"檔數": n, "封面": F.alt(cov), "第一名": F.alt(big[1]) if big else ""}
+        n = x.count("<details class='r'>")                                                                         # 3.52.0 名單總表：一檔一列
+        assert "class='kd-hd'" in x and "class='kd-ts n4'" in x and n >= 3 and not u                               # 一句結論、四格、名單；一張照片都沒有
+        out["home"] = {"檔數": n}
         for h in ("short", "long"):                                                                                # 換持有天數，名單照片跟著換
             next(g for g in at.button_group if g.key == "fq_h").set_value([h])
             at.run()
-            assert not at.exception and "kq-sheet" in text_of(at)
+            assert not at.exception and "class='kd-bd'" in text_of(at)
         stale = "今日排名暫停" in x                                                                                   # 示範資料停在過去：全站要說清楚而且不給動作
-        assert stale and "研究資料截至" in x and "回顧" in x and "照計畫執行" not in x and x.count("kq-lg") >= n
+        assert stale and "研究資料只到" in x and "回顧" in x and "照計畫執行" not in x and x.count("class='c k-tech") == n
         at, x, u = page("picks")
-        assert "p_picks" in u and x.count("kq-rcard") >= 3 and len([k for k in u if k.startswith("s_")]) >= 3
+        assert not u and x.count("<details class='r'>") >= 3
         labels = [t.label for t in at.tabs]
-        assert labels[:3] == ["名單重點", "並排比較", "整合候選"] and "回顧" in labels[3], labels
+        assert labels[:3] == ["名單與理由", "並排比較", "整合候選"] and "回顧" in labels[3], labels
         head = "".join(str(m.value) for t in at.tabs[:3] for m in t.markdown)
-        assert "kq-bks" in head and "kq-cmp" in head and "kq-vs" in head and "KX" in head and not re.search("建議買進區|追價上限 <|可以買", head)
+        assert "kd-bd" in head and "kq-cmp" in head and "kq-vs" in head and "KX" in head and not re.search("建議買進區|追價上限 <|可以買", head)
         _, x, _ = page("health")
         assert "kq-dqs" in x and "資料品質" in x and "模型信心" in x and "待證" in x and "異地備份" in x and "offsite_backup.jsonl" in x
         at, x, _ = page("validate")
@@ -87,11 +85,11 @@ def main() -> dict:
         _, x, _ = page("alloc")
         assert "因模型新增的部位上限是 0%" in x and "試算" in x
         _, x, u = page("stock")
-        assert "kq-pics" in x and "p_stock" in u                                                                 # 還沒選股票：從今天的名單挑
+        assert "還沒想到要看哪一檔" in x and "kq-chips" in x and not u                                                # 還沒選股票：從今天的名單挑
         _, x, u = page("chain")
-        assert {f"s_{v}" for v in F.LAYER.values()} <= u and x.count("cm-layer") >= 9
+        assert not u and x.count("cm-layer") >= 9
         _, x, u = page("daily")
-        assert "x_dog" in u and "kp-cover-svg" in x
+        assert not u and "開盤前十分鐘讀完" in x                                                                    # 開盤報內文（今日頭條、三個重點、路線圖）由 tests/test_v333.py 查
         # 資料是新的、模型還沒過檢查點（使用者平常每天看到的狀態）：把「應該要有的資料日」撥成示範資料日，每一頁都只供觀察，沒有買賣動作
         from kosto import freshness as FR
         from kosto import quotes as QT
@@ -103,7 +101,7 @@ def main() -> dict:
             assert "只供觀察" in x and "今日排名暫停" not in x and "class='kq-pause'" not in x and "名單怎麼用" in x and "美股只看 ETF" in x
             seen = {"home": act.findall(x)}
             at, x, _ = page("picks")
-            assert [t.label for t in at.tabs][:4] == ["名單重點", "並排比較", "整合候選", "價位參考"] and "名單的變動" in x and "紙上紀錄" in x and "開盤後才判斷" in x and "無法計算候補" not in x and "即時名單略過" not in x
+            assert [t.label for t in at.tabs][:4] == ["名單與理由", "並排比較", "整合候選", "價位參考"] and "名單的變動" in x and "紙上紀錄" in x and "開盤後才判斷" in x and "無法計算候補" not in x and "即時名單略過" not in x
             seen["picks"] = act.findall(x)
             at, x, _ = page("alloc")
             assert "照現在的上限" in x + str([g.options for g in at.button_group if g.key == "mn_mode"]) and next(g for g in at.button_group if g.key == "mn_mode").value in ("照現在的上限", ["照現在的上限"])

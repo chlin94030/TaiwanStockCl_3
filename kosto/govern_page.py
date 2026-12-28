@@ -8,7 +8,7 @@ from .evidence_page import _ci, _p
 from .frontpage import H_ZH
 
 e = ui.esc
-STATE_COLOR = {"停用": "#a3246f", "退回基準": "#a3246f", "人工檢視": "#8a6400", "延長觀察": "#2743d3", "還沒到檢查點": "#5f636c"}
+STATE_COLOR = {"停用": "#95306a", "退回基準": "#95306a", "人工檢視": "#8a5a00", "延長觀察": "#254aa5", "還沒到檢查點": "#5c667a"}
 
 
 def _t(head, rows, left=(0,), ph=None):
@@ -36,11 +36,10 @@ def _verdicts(res: dict) -> None:
     """v3.51.0 三個互不混用的數字：證據上限、同意的試行、此刻可新增（kosto.capgate）。gates 由 App 傳進來；沒有傳（獨立檢視報告）就用研究結果自己算，帳戶一律當沒有授權。"""
     from . import capgate as CG
     from . import plates as PL
-    from . import road as RO
     V = res.get("verdicts") or {}
     v = V.get("rows")
     g = res.get("_gates") or {h: CG.gate(h, CG.row_evidence(V, h), ((v or {}).get(h) or {}).get("kill"), {}) for h in CG.H}
-    st.markdown((RO.plate(g, motion=False) if RO.ready() else "") + PL.gate_plate(g), unsafe_allow_html=True)
+    st.markdown(PL.gate_plate(g), unsafe_allow_html=True)
     mx, p0 = CG.matrix(g), lambda r, k: f"{r[k]:.0%}" if r[k] != "" else ""                              # noqa: E731
     _t(["期間", "證據上限", "同意的試行", "此刻可新增", "停用線", "擋住的原因"], [[r["期間"], *[p0(r, k) for k in ("證據上限", "同意的試行", "此刻可新增")], e(r["停用線"]), e(r["擋住的原因"])] for r in mx], left=(0, 4, 5),
        ph=[ui.mcard(f"<b>{e(r['期間'])}</b>", f"<b>{p0(r, '此刻可新增')}</b>", f"證據 {p0(r, '證據上限')}、試行 {p0(r, '同意的試行')}" if r["證據上限"] != "" else "三個期間加起來", f"停用線：{e(r['停用線'])}" if r["停用線"] else "") for r in mx])
@@ -122,7 +121,7 @@ def _table():
 
     import pandas as pd
     r = Path(__file__).resolve().parents[1] / "docs"
-    p = next((q for q in (r / "v3510" / "factors" / "catalog.csv", r / "v3500" / "factors" / "catalog.csv") if q.is_file()), None)
+    p = next((q for q in (r / "v3520" / "factors" / "catalog.csv", r / "v3510" / "factors" / "catalog.csv", r / "v3500" / "factors" / "catalog.csv") if q.is_file()), None)
     return pd.read_csv(p, encoding="utf-8-sig", dtype=str).fillna("") if p else None
 
 

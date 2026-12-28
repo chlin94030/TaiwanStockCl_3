@@ -162,6 +162,43 @@ def summary(df: pd.DataFrame) -> dict:
 
 
 # ---------------------------------------------------------------------------------------------- 資料與程式檢查
+HALTS = (("2025-06-11", "2025-06-17", "一拆四停止交易"),)              # 0050 受益憑證分割，停止交易期間沒有報酬是正常的
+
+
+HZ_ZH = {"short": "短線", "mid": "中線", "long": "長線"}
+
+
+def zero_runs(r, days, n: int = 3) -> list[dict]:
+    """連續 n 天以上報酬剛好是 0 的每一段；已知的停止交易另外標明。"""
+    r, out, i = np.asarray(r, float), [], 0
+    while i < len(r):
+        j = i
+        while j < len(r) and r[j] == 0:
+            j += 1
+        if j - i >= n:
+            a, b = str(days[i].date()), str(days[j - 1].date())
+            out.append({"from": a, "to": b, "n": j - i, "known": next((w for s, e, w in HALTS if a <= e and b >= s), "")})
+        i = max(j, i + 1)
+    return out
+
+
+def used_coverage(B, res: dict | None, n: int = 20) -> list[tuple]:
+    """[(期間, 因子, 母池覆蓋率)]：正式模型每一個有權重的因子，在最近 n 個換股日的模型母池裡有值的比例。"""
+    if not (res or {}).get("horizons"):
+        return []
+    rules, F, out = list(B.meta.get("rules") or []), list(B.factors), []
+    for h, hb in res["horizons"].items():
+        cp, w = hb.get("chosen_pool") or {}, (hb.get("latest") or {}).get("weights") or {}
+        if cp.get("rule") not in rules or "U" not in B.a:
+            continue
+        rk = np.asarray(B.a["RANKS"][rules.index(cp["rule"])][-n:])
+        m = (rk >= 1) & (rk <= int(cp.get("size") or 0))
+        for f, x in w.items():
+            if f in F and abs(float(x)) > 1e-9 and m.any():
+                out.append((HZ_ZH.get(h, h), f, float((np.asarray(B.a["U"][-n:, :, F.index(f)]) > 0)[m].mean())))
+    return out
+
+
 def data_checks(B, res: dict | None = None, today=None) -> list[dict]:
     """研究資料包的健康檢查：基準（0050 含息）、異常報酬、資料新舊、可交易檔數、因子覆蓋、訊號日、美股對齊。
     status：ok／warn／fail。"""
@@ -175,7 +212,14 @@ def data_checks(B, res: dict | None = None, today=None) -> list[dict]:
     add("基準 0050 單日報酬都在漲跌幅限制內", "ok" if big == 0 else "fail", f"超過 ±10.5% 的天數 {big}",
         "0050 一天最多漲跌 10%；超過＝分割、除息或資料錯誤沒有處理好，會讓模型看起來比較好或比較差")
     zero = float((bench == 0).mean()) if len(bench) else 1.0
-    add("基準 0050 每天都有報酬", "ok" if zero < 0.03 else "warn", f"報酬為 0 的天數比例 {zero:.1%}", "大量 0 代表缺資料")
+    run, odd = zero_runs(bench, days), 0
+    if "Q_TAIEX" in B.a and B.meta.get("q_days"):
+        t_ = pd.Series(np.asarray(B.a["Q_TAIEX"], float), index=pd.DatetimeIndex(B.meta["q_days"])).pct_change().reindex(days)
+        odd = int(((bench == 0) & (t_.abs().to_numpy() >= 0.01)).sum())
+    bad = [r for r in run if not r["known"]]                             # v3.52.0：0050 一跳是 0.05 元，平盤收盤本來就常有；要看的是連續好幾天、或大盤動了它卻沒動
+    add("基準 0050 每天都有報酬", "ok" if zero < 0.08 and not bad and odd <= 2 else "warn",
+        f"平盤的日子占 {zero:.1%}（一跳 0.05 元，屬正常）；連續 3 天以上沒有變動 " + (f"{len(bad)} 段：" + "、".join(f"{r['from']}～{r['to']}" for r in bad[:3]) if bad else "0 段")
+        + ("；" + "、".join(f"{r['from']}～{r['to']} {r['known']}" for r in run if r["known"]) if any(r["known"] for r in run) else "") + f"；大盤漲跌超過 1% 而 0050 平盤 {odd} 天", "連續沒有變動，或大盤大動而 0050 沒動，才代表缺資料")
     if "Q_TAIEX" in B.a and B.meta.get("q_days"):
         tx = pd.Series(np.asarray(B.a["Q_TAIEX"], float), index=pd.DatetimeIndex(B.meta["q_days"])).pct_change()
         bb = pd.Series(bench, index=days).reindex(tx.index)
@@ -207,8 +251,16 @@ def data_checks(B, res: dict | None = None, today=None) -> list[dict]:
     cov = B.meta.get("coverage") or {}
     inactive = set(((B.meta.get("config") or {}).get("research") or {}).get("inactive_factors") or [])
     low = [f for f, v in cov.items() if v < 0.5 and f not in inactive]
-    add("使用中的因子覆蓋率 ≥ 50%", "ok" if not low else "warn", ("、".join(low[:6]) + (" 等" if len(low) > 6 else "")) if low else "全部 ≥ 50%",
-        "覆蓋率低的因子在排名時被當成中性")
+    own = used_coverage(B, res)
+    if own:                                                               # v3.52.0 有研究結果：只看正式模型真的有權重的因子、在模型母池裡的覆蓋率（沒有權重的再低也不影響名單）
+        thin = [q for q in own if q[2] < 0.5]
+        lo_ = min(own, key=lambda q: q[2])
+        idle = [f for f in low if f not in {q[1] for q in own}]
+        add("使用中的因子覆蓋率 ≥ 50%", "ok" if not thin else "warn", ("、".join(f"{h} {f} {v:.0%}" for h, f, v in thin[:6]) if thin else f"{len({q[1] for q in own})} 個有權重的因子在母池裡全部 ≥ 50%，最低 {lo_[1]} {lo_[2]:.0%}")
+            + (f"；沒有權重、全市場覆蓋較低的 {len(idle)} 個不影響名單" if idle else ""), "覆蓋率低的因子在排名時被當成中性")
+    else:
+        add("使用中的因子覆蓋率 ≥ 50%", "ok" if not low else "warn", ("、".join(low[:6]) + (" 等" if len(low) > 6 else "")) if low else "全部 ≥ 50%",
+            "覆蓋率低的因子在排名時被當成中性")
     sp = np.asarray(B.sig_pos)
     mono = bool(len(sp) and np.all(np.diff(sp) > 0) and sp[-1] < len(days))
     add("訊號日遞增且在交易日範圍內", "ok" if mono else "fail", f"訊號 {len(sp)} 個，最後 {B.sig_dates[-1].date() if len(sp) else '–'}")

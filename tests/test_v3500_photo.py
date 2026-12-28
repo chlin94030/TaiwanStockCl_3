@@ -66,7 +66,7 @@ def test_the_cover_industry_is_the_one_holding_the_most_money():
     assert F.lead([{**r, "w": None} for r in rows])["sector"] == "航運業"                                  # 沒有權重就看檔數
     assert F.lead([]) is None
     src = APP[APP.index("def today_status"):APP.index("def sheet_rows")]
-    assert "PH.lead(sheet_rows(" in src and "PH.NOTE" in src and "p_cover" in src
+    assert "PH." not in src and "p_cover" not in src and "FA.tally(" in src                              # 3.52.0 使用者要求拿掉首頁大照片：最集中的產業改用一句話講（facets.tally）
 
 
 def test_sheet_shows_every_pick_in_rank_order_with_its_weight():
@@ -134,13 +134,12 @@ def test_weather_cover_uses_the_index_as_the_ground():
 def test_without_the_photo_folder_everything_falls_back_to_drawings(monkeypatch):
     monkeypatch.setattr(F, "index", lambda: {})
     h = openers.html("market")
-    assert "<h1>大盤</h1>" in h and "<svg" in h and "app/static/art" not in h
+    assert "<h1>大盤</h1>" in h and "app/static/art" not in h                                             # 3.52.0 頁首本來就沒有圖
     assert "app/static/art" not in PL.cover(np.linspace(100, 120, 400))[0] + art.cover(list(range(60)), "sunny") and F.strip([{"t": "1", "name": "a"}]) == "" == F.band("s_semi", "x")
     import pandas as pd
     assert "cm-layer np" in chainmap.overview_html(pd.DataFrame(columns=["r20", "x20", "n"]))
-    s, css = APP.split("def today_status")[1].split("\ndef ")[0], (ROOT / "kosto" / "mag.py").read_text(encoding="utf-8")
-    assert "kq-cover flat" in s and "xMidYMax meet" in s and css.count(".kq-cover.flat") >= 6                  # 更新傳到一半、照片還沒到：封面的字不能壓在地形上
-    assert "s-hole" in openers.html("rebound") and ".kq-op.s-hole .tx" in css
+    s = APP.split("def today_status")[1].split("\ndef ")[0]
+    assert "kq-cover" not in s and "art/" not in s and "app/static/art" not in openers.html("rebound")        # 3.52.0 首頁與頁首都不用照片，更新傳到一半也不會缺圖
 
 
 def test_the_shared_morning_paper_carries_its_own_pictures():

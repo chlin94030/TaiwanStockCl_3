@@ -46,7 +46,7 @@ def render(out: dict | None, res_r349: bool, p: dict, ctx: dict | None = None) -
 def _today(out: dict) -> None:
     if out.get("halt"):
         st.warning("今天不發 R2′ 研究名單：" + out["halt"])
-    rows = [[ui.badge("通過", "#2743d3") if c["ok"] else ui.badge("未通過", "#a3246f"), ui.esc(c["name"]), ui.esc(c["text"])]
+    rows = [[ui.badge("通過", "#254aa5") if c["ok"] else ui.badge("未通過", "#95306a"), ui.esc(c["name"]), ui.esc(c["text"])]
             for c in out.get("contract") or []]
     if rows:
         with st.expander("資料契約（失效即停）", expanded=bool(out.get("halt"))):
@@ -134,7 +134,7 @@ def _account(p: dict, ctx: dict | None = None) -> None:
     a = R.account_cap(L, d, mdd, reserve, [(etf, etf_mdd)] if etf > 0 else [], float(p["stress_mult"]))
     stt = R.cap_status(held, a["cap"])
     st.session_state["kq_stress_room"] = max(0.0, a["cap"] - held)          # v3.51.0 給 kosto.capgate：壓力後還能再放多少（只存在這次開啟的頁面）
-    col = {"over": "#a3246f", "under": "#8a6400", "ok": "#2743d3"}[stt["level"]]
+    col = {"over": "#95306a", "under": "#8a5a00", "ok": "#254aa5"}[stt["level"]]
     st.markdown(ui.cards([("剩餘緩衝 b", _pp(a["buffer"]), f"1 −（1 − {L_opt}）÷（1 − {_pp(d, 1)}）"),
                           ("模型部位上限", _pp(a["cap"]), f"壓力跌幅 {_pp(a['model_stress'], 3)}；準備 {_pp(reserve)}"),
                           ("其他資產壓力", _pp(a["other_stress"]), "0050 以 1.25 × 歷史回撤計"),

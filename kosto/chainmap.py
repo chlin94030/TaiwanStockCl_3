@@ -10,7 +10,6 @@ import numpy as np
 import pandas as pd
 
 from kosto import impact, supply
-from kosto import photo as PH
 from kosto import ui
 
 AI_TAG = {2: ("AI 核心", "gold"), 1: ("部分 AI", ""), 0: ("", "")}
@@ -103,9 +102,7 @@ def overview_html(gs: pd.DataFrame, sel: str | None = None, base_url: str = "./c
             chips.append(f"<a class='cm-chip{' sel' if gid == sel else ''}' href='{base_url}?g={gid}' target='_self' "
                          f"style='background:{heat(x20)}'><div class='n'>{esc(d['name'])}{badge}</div><div class='s'>{sub}"
                          f"{'｜' if sub else ''}{int(r['n']) if r is not None else 0} 檔</div></a>")
-        sc = "s_" + PH.LAYER.get(lid, "solids")                                                           # v3.50.0 每一層一張照片
-        im = PH.crop(sc) if PH.has(sc) else ""
-        out.append(f"<div class='cm-layer{'' if im else ' np'}'>{im}<div class='cm-lab'><div class='n'>{k + 1}　{esc(lname)}</div><div class='d'>{esc(desc)}"
+        out.append(f"<div class='cm-layer np'><div class='cm-lab'><div class='n'>{k + 1}　{esc(lname)}</div><div class='d'>{esc(desc)}"
                    f"<br><span style='color:var(--faint)'>比喻：{esc(analogy)}</span></div></div><div class='cm-chips'>{''.join(chips)}</div></div>")
         if k == len(supply.LAYERS) - 2:
             out.append("<div class='cm-arrow'>最後賣給國外終端客戶：</div><div class='cm-cust' style='margin:0 0 10px 0'>"
@@ -238,7 +235,7 @@ def depth_bar(x: int) -> str:
     if x == 0:
         return "<span class='kq-muted'>幾乎無</span>"
     w = abs(int(x)) * 16
-    col = "var(--dn)" if x < 0 else "var(--up)"
+    col = "var(--ytx)" if x < 0 else "var(--gtx)"                      # v3.52.0 受傷／受惠是評估，不是漲跌
     return (f"<span style='white-space:nowrap'><span class='cm-bar' style='width:{w}px;background:{col}'></span> <b style='color:{col}'>"
             f"{'受傷' if x < 0 else '受惠'}・{['', '淺', '中', '深'][min(abs(int(x)), 3)]}</b></span>")
 
@@ -317,7 +314,7 @@ def treemap_frame(B, met: pd.DataFrame, labels: dict, top: int = 400, elec_only:
 def treemap_figure(df: pd.DataFrame, period: str = "r1", dark: bool = True, height: int = 620):
     import plotly.graph_objects as go
     lim = PERIODS[period][1]
-    mid = "#2a2d34" if dark else "#eceef1"
+    mid = "#202838" if dark else "#eef1f6"
     ids, labels, parents, values, colors, texts = [], [], [], [], [], []
 
     def wavg(x):
@@ -341,9 +338,9 @@ def treemap_figure(df: pd.DataFrame, period: str = "r1", dark: bool = True, heig
         ids=ids, labels=labels, parents=parents, values=values, branchvalues="total", text=texts,
         texttemplate="<b>%{label}</b><br>%{text}", hovertemplate="<b>%{label}</b><br>%{text}<br>成交額 %{value:.1f} 億/日<extra></extra>",
         marker=dict(colors=col, colorscale=[[0, "#12804a" if dark else "#57ae82"], [0.5, mid], [1, "#d3262f" if dark else "#ea777c"]], cmin=-lim, cmax=lim, cmid=0,
-                    line=dict(width=1, color="#111216" if dark else "#ffffff")),
+                    line=dict(width=1, color="#0f141e" if dark else "#ffffff")),
         tiling=dict(pad=2), pathbar=dict(visible=True, thickness=22), maxdepth=4, insidetextfont=dict(size=12),
-        textfont=dict(family="Noto Sans TC, Inter, sans-serif", color="#ffffff" if dark else "#16171b")))
+        textfont=dict(family="Noto Sans TC, Inter, sans-serif", color="#ffffff" if dark else "#101828")))
     fig.update_layout(height=height, margin=dict(l=2, r=2, t=26, b=2), paper_bgcolor="rgba(0,0,0,0)",
                       font=dict(family="Noto Sans TC, Inter, sans-serif"))
     return fig
@@ -351,7 +348,7 @@ def treemap_figure(df: pd.DataFrame, period: str = "r1", dark: bool = True, heig
 
 # ------------------------------------------------------------------ v3.2 AI 晶片陣營輪動
 CAMP_LABEL = {"nv": "輝達陣營", "amd": "AMD 陣營", "asic": "ASIC 陣營", "shared": "三陣營共用"}
-CAMP_COLOR = {"nv": "#76b900", "amd": "#ed1c24", "asic": "#4285f4", "shared": "#8b8f98"}
+CAMP_COLOR = {"nv": "#76b900", "amd": "#ed1c24", "asic": "#4285f4", "shared": "#8791a5"}
 
 
 def camp_rows(camps, hist: pd.DataFrame | None, paths: pd.DataFrame | None, cell) -> tuple[list, list]:

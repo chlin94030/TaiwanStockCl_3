@@ -62,14 +62,14 @@ def main() -> dict:
         from kosto.us import view as UV
         a, b = UV.round5_html()
         assert "沒有通過" in a and a.count("沒有通過") == 5 and b.count("不支持") == 4
-        # 雜誌版面：封面、蛋盒、開版、研究短評
+        # 版面：3.49.9 是封面、蛋盒、開版、前兩名的研究短評；3.52.0 使用者要求拿掉插圖，改查一句結論、四格、每一檔的理由（不只前兩名）
         at, x = page("home")
-        assert "kq-cov" in x and "240 日均線" in x and "kq-carton" in x and x.count("kq-nt'") >= 2 and "研究短評" in x
+        assert "class='kd-hd'" in x and "離年線" in x and x.count("<details class='r'>") >= 2 and x.count("什麼情況算看錯") == x.count("<details class='r'>")
         import json
         from kosto import openers
         for u in ("picks", "market"):
             _, x = page(u)
-            want = r"<h1>\d\d/\d\d 的名單</h1>" if u == "picks" else f"<h1>{openers.PAGES[u][2]}</h1>"          # v3.50.0 今日選股的標題改成名單日期（過期時不能還寫「今天的名單」）
+            want = r"<h1>\d\d/\d\d 的中線名單（回顧）</h1>" if u == "picks" else f"<h1>{openers.PAGES[u][2]}</h1>"          # v3.50.0 今日選股的標題改成名單日期（過期時不能還寫「今天的名單」）
             assert re.search(want, x) and x.count("<h1>") == 1, u
         at, x = page("stock")
         tk = [str(o).split()[0] for o in at.selectbox(key="diag_sel").options]
@@ -78,8 +78,8 @@ def main() -> dict:
             at.selectbox(key="diag_sel").set_value(t)
             at.run()
             x = text_of(at)
-            assert not at.exception and "暫時無法顯示" not in x and x.count("kq-nt'") == 1, (t, [e.message[:200] for e in at.exception], x[max(0, x.find("暫時無法顯示") - 200):][:400] if "暫時無法顯示" in x else "")
-            n = x[x.index("kq-nt'"):][:6000]
+            assert not at.exception and "暫時無法顯示" not in x and x.count("class='kd-bd one'") == 1, (t, [e.message[:200] for e in at.exception], x[max(0, x.find("暫時無法顯示") - 200):][:400] if "暫時無法顯示" in x else "")
+            n = x[x.index("class='kd-bd one'"):][:9000]
             assert "nan" not in n and "None" not in n and "目標價" not in n, t
             for k in seen:
                 seen[k] += k in n

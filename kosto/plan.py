@@ -93,8 +93,8 @@ def rebase(p: Plan | None, ref: float) -> Plan | None:
 
 
 # ------------------------------------------------------------------ 盤中狀態
-STATUS_STYLE = {"buy": "#2743d3", "dip": "#1b31a6", "wait": "#8a6400", "warn": "#a3246f", "lock": "#5f636c",
-                "hold": "#16171b", "none": "#5f636c"}
+STATUS_STYLE = {"buy": "#254aa5", "dip": "#1f3f8f", "wait": "#8a5a00", "warn": "#95306a", "lock": "#5c667a",
+                "hold": "#101828", "none": "#5c667a"}
 
 
 STATUS_HELP = {"buy": "現價在建議買進區（或略高但未超過追價上限）→ 可分批進場",
@@ -143,8 +143,8 @@ def price_pos(price: float, plan: Plan | None) -> float:
     return 0.85 + 0.15 * seg(p, ch, ch * 1.05)
 
 
-FIT = {"buy": ("適合（買進區內）", "#2743d3"), "dip": ("便宜（拉回買點）", "#2743d3"), "buy_s": ("略高・可小量", "#8a6400"),
-       "wait": ("偏高・等拉回", "#8a6400"), "warn": ("跌破警戒", "#a3246f"), "lock": ("漲停不追", "#a3246f"), "none": ("無報價", "#5f636c")}
+FIT = {"buy": ("適合（買進區內）", "#254aa5"), "dip": ("便宜（拉回買點）", "#254aa5"), "buy_s": ("略高・可小量", "#8a5a00"),
+       "wait": ("偏高・等拉回", "#8a5a00"), "warn": ("跌破警戒", "#95306a"), "lock": ("漲停不追", "#95306a"), "none": ("無報價", "#5c667a")}
 
 
 def price_fit(price: float, plan: Plan | None, limit_up: float = np.nan) -> tuple[str, str, str]:
@@ -349,7 +349,7 @@ def lots(amount: float, price: float) -> tuple[int, int]:
 
 
 # ------------------------------------------------------------------ v3.11 個股診斷：空手／持有的處理建議
-HOLD_STYLE = {"add": "#2743d3", "hold": "#16171b", "trim": "#8a6400", "sell": "#a3246f", "own": "#5f636c"}
+HOLD_STYLE = {"add": "#254aa5", "hold": "#101828", "trim": "#8a5a00", "sell": "#95306a", "own": "#5c667a"}
 
 
 def entry_advice(code: str, plan: Plan | None) -> str:
