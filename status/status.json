@@ -1,49 +1,52 @@
 {
  "groups": {
-  "price": 1.0,
-  "institutional": 1.0,
-  "margin": 1.0,
-  "valuation": 1.0,
+  "price": 0.9996,
+  "institutional": 0.9996,
+  "margin": 0.9996,
+  "valuation": 0.9996,
   "misc": 1.0
  },
  "blocked": {
   "exright": "2026-12-01 12:10 HTTPSConnectionPool(host='www.twse.com.tw', port=443): Read timed out. (read timeout=30)",
-  "revenue": "2026-12-01 12:12 HTTPSConnectionPool(host='mopsov.twse.com.tw', port=443): Max retries exceeded with url: /nas/t21/sii/t21sc03_115_10_0.html (Caused by SSLError(SSLError(1, '[SSL: SSLV3_ALERT_HANDSHAK"
+  "revenue": "2026-12-01 12:12 HTTPSConnectionPool(host='mopsov.twse.com.tw', port=443): Max retries exceeded with url: /nas/t21/sii/t21sc03_115_10_0.html (Caused by SSLError(SSLError(1, '[SSL: SSLV3_ALERT_HANDSHAK",
+  "shares:TWSE": "2026-12-29 01:45 收到 HTML 而非 JSON（網站維護或封鎖）"
  },
- "checked_at": "2026-12-28 13:31:59+08:00",
- "percent": 1.0,
+ "checked_at": "2026-12-29 02:18:26+08:00",
+ "percent": 0.9997,
  "complete": true,
  "stage": "done",
  "latest": {
-  "price": "2026-12-24",
-  "institutional": "2026-12-24",
-  "margin": "2026-12-24",
-  "valuation": "2026-12-24"
+  "price": "2026-12-28",
+  "institutional": "2026-12-28",
+  "margin": "2026-12-28",
+  "valuation": "2026-12-28"
  },
- "run_started": "2026-12-28T05:03:51Z",
+ "run_started": "2026-12-28T17:44:01Z",
  "research": {
   "last_date": "2026-12-22",
-  "data_date": "2026-12-24",
-  "built": "2026-12-28T13:11:41+08:00",
+  "data_date": "2026-12-28",
+  "built": "2026-12-29T01:53:17+08:00",
   "synthetic": false
  },
  "seal": {
-  "official": "2026-12-24",
+  "official": "2026-12-28",
   "list": "2026-12-22",
   "list_sealed": true,
   "list_at": ""
  },
  "last_run": {
-  "event": "push",
-  "schedule": "",
-  "recorded": "2026-12-28 13:31",
-  "started": "12/28 13:03",
-  "data_min": 5.5,
+  "event": "schedule",
+  "schedule": "13,43 7-11 * * 1-5",
+  "recorded": "2026-12-29 02:18",
+  "started": "12/29 01:44",
+  "due": "19:43",
+  "delay_min": 361.0,
+  "data_min": 6.9,
   "data_slowest": "data (misc)",
-  "finish_start": "13:09",
-  "core_min": 7.0,
-  "extras_min": 12.3,
-  "published": "13:19",
-  "total_min": 28.1
+  "finish_start": "01:51",
+  "core_min": 7.9,
+  "extras_min": 15.8,
+  "published": "02:04",
+  "total_min": 34.4
  }
 }
