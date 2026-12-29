@@ -84,7 +84,7 @@ def cmd_bundle(a, cfg):
     log(f"bundle 已存：{ART/'bundle.npz'} ({(ART/'bundle.npz').stat().st_size/1e6:.1f} MB)")
 
 
-EXTRA_KEYS = ("phases", "consensus", "beat0050", "morning_model", "openday", "shock", "watch", "influence", "crowd", "buffett", "plateau", "entry", "techsig", "live", "evidence", "evidence2", "evidence3", "screens")
+EXTRA_KEYS = ("phases", "consensus", "beat0050", "morning_model", "openday", "shock", "watch", "influence", "crowd", "buffett", "plateau", "entry", "techsig", "live", "evidence", "evidence2", "evidence3", "evidence4", "facet_proof", "weight_bridge", "screens")
 
 
 def load_prev() -> dict:
@@ -187,6 +187,30 @@ def publish_vault() -> bool:
         return False
 
 
+def publish_receipt(res: dict) -> None:
+    """v3.53.0 今天的正式封存另外放一個只能新增的檔，讓 GitHub 伺服器記下收件時間與雜湊（kosto.receipts）。在紀錄備份之後做；失敗只提醒，不影響名單。"""
+    from kosto import receipts as RC
+    from kosto.remote import SEALS_TAG, list_assets, token_from_env, upload_once
+    repo, tok = os.getenv("GITHUB_REPOSITORY"), token_from_env()
+    chain = (res.get("auto") or {}).get("seals")
+    if repo and tok:
+        try:
+            have = list_assets(repo, SEALS_TAG, tok)
+            row = RC.due(chain, have)
+            if row is not None:
+                st = upload_once(repo, SEALS_TAG, RC.asset_name(row["data_asof"]), RC.pack(row), tok)
+                log(f"封存收件：{row['data_asof']} " + ("已由 GitHub 收件" if st == "ok" else "已經有收件檔，不覆蓋"))
+                have = list_assets(repo, SEALS_TAG, tok)
+            res["receipts"] = RC.parse(have)
+        except Exception as e:  # noqa: BLE001
+            log(f"⚠ 封存收件失敗：{str(e)[:160]}")
+    m = RC.manifest(chain, res.get("receipts"))
+    res.setdefault("proofs", {})["seal_manifest.csv"] = m
+    if len(m):
+        t = RC.tally(m)
+        log("應封清單：" + (f"{t['due']} 個交易日，" + "、".join(f"{k} {n}" for k, n in t["by"].items()) + f"；外部收件時間成立 {t['proved']}" if t["due"] else "封存功能裝好以後，還沒有應封的交易日"))
+
+
 def publish(cmd: str | None) -> bool:
     """v3.26 先發布：核心名單算完、存檔後立刻執行上傳指令（GitHub：gh release upload …），App 幾分鐘內就看得到新名單。"""
     if not cmd:
@@ -209,6 +233,7 @@ def cmd_research(a, cfg):
     from kosto import tournament as T
     from kosto.bundle import Bundle
     from kosto.research import Research
+    os.environ.setdefault("KOSTO_RUN_STARTED", tpe_now())
     B = Bundle.load(a.bundle)
     try:
         prev_res = load_prev()
@@ -377,6 +402,7 @@ def cmd_research(a, cfg):
     save_results(res, cfg_eff, comparison, old_auto)
     log(f"① 核心名單完成（{core_min:.0f} 分）")
     publish_vault()
+    publish_receipt(res)
     if publish(getattr(a, "publish", None)):
         res["timing"]["published_core"] = tpe_now()
     if ex["fresh"] and upgraded(prev_res):
@@ -419,6 +445,9 @@ def seal_lines(B, res, prev, log) -> None:
         log("停用線：" + "、".join(f"{h} {x['kill']['state']}（不重疊 {x['n']} 份、證據上限 {x['cap']['cap']:.0%}）" for h, x in res["verdicts"]["rows"].items()))
         from kosto import proofs
         res["proofs"] = proofs.build(B, res)
+        err = [k for k, v in res["proofs"].items() if hasattr(v, "columns") and "錯誤" in v]
+        if err:                                                           # v3.53.0 哪一張算不出來要在日誌看得到，不能只寫在檔案裡
+            log("⚠ 可重算的檔案有幾張算不出來：" + "、".join(err))
     except Exception as e:  # noqa: BLE001
         log(f"影子線封存略過：{e}")
 
@@ -576,6 +605,25 @@ def extras(a, cfg, cfg_eff, B, R, res, room) -> None:
         log("研究證據第三組完成" + ("｜失敗：" + "、".join(res["evidence3"]["errors"]) if res["evidence3"]["errors"] else ""))
     except Exception as e:  # noqa: BLE001
         log(f"研究證據第三組略過：{e}")
+    try:                                                              # v3.53.0 第四組：重估頻率 A–D、逐項與整族移除、選池 × 打分、組合方法、產業分錯的影響；五個面向 27 項一起校正；權重橋
+        if not room(8, "研究證據第四組"):
+            raise RuntimeError("時間預算不足")
+        import pandas as pd
+        from kosto import evidence4, facets, weightbridge
+        res["evidence4"] = evidence4.run_all(R, res, log=log)
+        hs = {h: hb.get("chosen_pool") or {} for h, hb in res["horizons"].items()}
+        res["facet_proof"] = facets.pack({h: facets.history(B, h, cp["rule"], int(cp["size"])) for h, cp in hs.items() if cp.get("rule")})
+        res["weight_bridge"] = {h: {"rows": (t_ := weightbridge.bridge(cfg, h, res["horizons"][h]["latest"]["weights"], B.factors)).to_dict("records"), "bad": weightbridge.check(cfg, h, t_), "shares": weightbridge.shares(cfg, h),
+                                    "focus": weightbridge.concentration(res["horizons"][h]["latest"]["weights"]), "meta": weightbridge.meta(res, h, cfg)} for h in hs if (res["horizons"][h].get("latest") or {}).get("weights")}
+        ed = ART / "evidence"
+        ed.mkdir(parents=True, exist_ok=True)
+        for nm, t in evidence4.tables(res["evidence4"]).items():
+            t.to_csv(ed / f"{nm}.csv", index=False, encoding="utf-8-sig")
+        pd.DataFrame([{**x, **res["weight_bridge"][h]["meta"]} for h in res["weight_bridge"] for x in res["weight_bridge"][h]["rows"]]).to_csv(ed / "weight_bridge.csv", index=False, encoding="utf-8-sig")
+        bad_ = [f"{h}：{b}" for h, x in res["weight_bridge"].items() for b in x["bad"]]
+        log("研究證據第四組完成；權重橋" + ("對不平：" + "；".join(bad_) if bad_ else "對平") + ("｜失敗：" + "、".join(res["evidence4"]["errors"]) if res["evidence4"]["errors"] else ""))
+    except Exception as e:  # noqa: BLE001
+        log(f"研究證據第四組略過：{e}")
     try:                                                              # v3.24 籌碼擁擠（主動式 ETF／投信重倉股在大跌日）
         if not room(3, "擁擠研究"):
             raise RuntimeError("時間預算不足")
@@ -749,7 +797,7 @@ def cmd_summary(a, cfg):
     with open(ART / "results.pkl", "rb") as f:
         res = pickle.load(f)["res"]
     lines = ["## Kosto Lab 研究摘要", "", f"資料至 {res['protocol']['last_date']}｜歷史留出起點 {res['protocol']['holdout_start']}", "",
-             "| 期間 | 母池 | 模型 | 開發期CAGR | 0050 | 歷史留出CAGR | 0050 | 市場階段 | 今日推薦 |",
+             "| 期間 | 母池 | 模型 | 開發期CAGR | 0050 | 歷史留出CAGR | 0050 | 市場階段 | 今日名單 |",
              "|---|---|---|---|---|---|---|---|---|"]
     for h, r in res["horizons"].items():
         e, lt = r["eval"], r["latest"]

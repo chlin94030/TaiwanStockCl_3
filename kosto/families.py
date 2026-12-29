@@ -18,7 +18,7 @@ _T = {
     "連動": "g_us_beta g_us_lead g_asia_lead g_fx_flow",                                             # 停用中，沒有任何一條線給權重
 }
 FAMILY = {f: k for k, v in _T.items() for f in v.split()}
-CONCEPT = {"k_paid": "融資占股本低", "k_calm": "量價不亢奮", "k_hands": "籌碼集中在法人", "k_egg": "雞蛋階段", "k_vp": "價漲量增", "k_mw": "M 頭 W 底", "k_resilience": "利空不跌", "t_rev5": "短線反轉", "t_rmom240": "扣掉大盤後的動能", "h_conc_res": "大戶集中（扣掉動能、法人、規模）",
+CONCEPT = {"k_paid": "融資占股本低", "k_calm": "量價不亢奮", "k_hands": "籌碼集中在法人", "k_egg": "雞蛋階段", "k_vp": "價漲量增", "k_mw": "M 頭 W 底", "k_resilience": "逆市韌性", "t_rev5": "短線反轉", "t_rmom240": "扣掉大盤後的動能", "h_conc_res": "大戶集中（扣掉動能、法人、規模）",
            "t_max20": "避開單日暴漲", "t_limitup20": "近期漲停次數", "n_smooth": "漲得平順", "f_eps_yoy": "本益比反推的獲利年增（代理）", "f_roe": "淨值比÷本益比（代理）"}
 SAME = {"相對強度": ("t_rs120",), "中期動能": ("t_mom120x20",), "接近一年新高": ("t_high252",), "低特異波動": ("t_lowidio", "t_lowidio_rc11"), "上漲連續性": ("n_smooth",), "隔夜報酬": ("n_overnight",), "日內報酬": ("n_intraday",), "成交衝擊": ("n_illiq",), "成交量變動": ("n_turncv",)}
 GROUP = {f: g for g, fs in SAME.items() for f in fs}

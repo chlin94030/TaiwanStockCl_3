@@ -122,6 +122,16 @@ def _mdd(r: np.ndarray) -> float:
     return float((nav / np.maximum.accumulate(nav) - 1).min()) if len(nav) else np.nan
 
 
+BUY_0050 = 0.001425 * 0.6 + 0.0005                                             # 0050 買進：手續費六折＋滑價
+
+
+def net_pair(nv: dict | None) -> tuple | None:
+    """(模型扣成本, 0050 扣買進成本)。v3.53.0：首屏的句子、成績表、曲線都從這裡拿，兩邊同一種口徑；舊帳本沒有扣成本那一欄就兩邊都用沒扣的。"""
+    if not nv or nv.get("ret") is None:
+        return None
+    return (nv["ret_net"], nv["bench_net"]) if nv.get("ret_net") is not None and nv.get("bench_net") is not None else (nv["ret"], nv.get("bench"))
+
+
 def nav_stats(nv: pd.DataFrame) -> dict:
     if nv is None or nv.empty:
         return {}
@@ -132,7 +142,7 @@ def nav_stats(nv: pd.DataFrame) -> dict:
     if "net" in nv:                                                       # v3.49.9：扣成本後才是照著做會拿到的
         x = nv["net"].to_numpy(float)
         out.update({"ret_net": float(np.prod(1 + x) - 1), "mdd_net": _mdd(x), "ret_equal": float(np.prod(1 + nv["equal"].to_numpy(float)) - 1)})
-        out["bench_net"] = (1 + out["bench"]) * (1 - 0.001425 * 0.6 - 0.0005) - 1                 # v3.51.0 0050 也要買進成本（還抱著，沒有賣出成本），和名單同一種口徑
+        out["bench_net"] = (1 + out["bench"]) * (1 - BUY_0050) - 1                 # v3.51.0 0050 也要買進成本（還抱著，沒有賣出成本），和名單同一種口徑
         out["excess_net"] = out["ret_net"] - out["bench_net"]
     if len(s) >= 10 and np.std(b) > 0:
         out["beta"] = float(np.cov(s, b, ddof=1)[0, 1] / np.var(b, ddof=1))
@@ -212,7 +222,7 @@ def verdict(sm: dict) -> list[str]:
             continue
         zh = HZ_ZH[h]
         net = nv.get("ret_net")
-        s = (f"{zh}：照名單操作 {nv['days']} 個交易日，扣成本後 {net:+.1%}、扣成本前 {nv['ret']:+.1%}（同期持有 0050 {nv['bench']:+.1%}），最大回撤 {nv['mdd_net']:.1%}（0050 {nv['b_mdd']:.1%}）" if net is not None else
+        s = (f"{zh}：照名單操作 {nv['days']} 個交易日，扣成本後 {net:+.1%}、扣成本前 {nv['ret']:+.1%}（同期持有 0050 扣買進成本 {nv.get('bench_net', nv['bench']):+.1%}），最大回撤 {nv['mdd_net']:.1%}（0050 {nv['b_mdd']:.1%}）" if net is not None else
              f"{zh}：照名單操作 {nv['days']} 個交易日 {nv['ret']:+.1%}（0050 {nv['bench']:+.1%}），最大回撤 {nv['mdd']:.1%}（0050 {nv['b_mdd']:.1%}）")
         if np.isfinite(nv.get("beta", np.nan)):
             s += f"；貝他值 {nv['beta']:.2f}"
@@ -235,8 +245,8 @@ def verdict(sm: dict) -> list[str]:
 
 
 # ------------------------------------------------------------------ 因子可參考性（長期 × 近一年 × 近 3 個月）
-CATS = {"core": ("核心・可參考", "#254aa5"), "weak": ("長期有效、近期轉弱", "#8a5a00"), "rev": ("近一年反向・觀察", "#8a5a00"),
-        "rev2": ("連續兩季反向・依規則做影子", "#95306a"), "new": ("沒有權重、近期強・需先研究", "#1f3f8f"), "noise": ("證據不足", "#5c667a")}
+CATS = {"core": ("核心・可參考", "#2552aa"), "weak": ("長期有效、近期轉弱", "#8a5a00"), "rev": ("近一年反向・觀察", "#8a5a00"),
+        "rev2": ("連續兩季反向・依規則做影子", "#9c1854"), "new": ("沒有權重、近期強・需先研究", "#1f3f8f"), "noise": ("證據不足", "#586480")}
 
 
 def window_ic(ic: np.ndarray, sig_dates, start=None, n_rows: int | None = None) -> tuple[np.ndarray, np.ndarray]:

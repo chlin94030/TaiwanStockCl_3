@@ -9,8 +9,8 @@ import itertools
 
 import numpy as np
 
-INK, PAPER = "#101828", "#ffffff"
-RED, GREEN, SAFFRON, SKY, TEAL, LILAC = "#d3262f", "#12804a", "#d9a441", "#8fb1ff", "#254aa5", "#6a86ea"      # v3.49.9 兩色套印
+INK, PAPER = "#0e1a33", "#ffffff"
+RED, GREEN, SAFFRON, SKY, TEAL, LILAC = "#d3262f", "#12804a", "#d9a441", "#8fb1ff", "#2552aa", "#6a86ea"      # v3.49.9 兩色套印
 _ids = itertools.count(1)
 
 
@@ -80,8 +80,8 @@ def weather_icon(code: str, size: int = 44, title: str = "") -> str:
 
 # ---------------------------------------------------------------------------------------------- 封面
 MOOD = {"sunny": ("#d9a441", "#d9a441", 0.28), "partly": ("#d9a441", "#d9a441", 0.34), "cloudy": ("#d3dbff", "#d3dbff", 0.36),
-        "rain": ("#254aa5", "#254aa5", 0.5), "storm": ("#1f3f8f", "#1f3f8f", 0.56), "rainbow": ("#d9a441", "#d9a441", 0.36)}
-MOOD_NIGHT = {k: ("#254aa5" if k in ("sunny", "partly", "rainbow") else "#1f3f8f", "#254aa5" if k in ("sunny", "partly", "rainbow") else "#1f3f8f", v[2]) for k, v in MOOD.items()}
+        "rain": ("#2552aa", "#2552aa", 0.5), "storm": ("#1f3f8f", "#1f3f8f", 0.56), "rainbow": ("#d9a441", "#d9a441", 0.36)}
+MOOD_NIGHT = {k: ("#2552aa" if k in ("sunny", "partly", "rainbow") else "#1f3f8f", "#2552aa" if k in ("sunny", "partly", "rainbow") else "#1f3f8f", v[2]) for k, v in MOOD.items()}
 
 
 def _smooth(y: np.ndarray, k: int = 5) -> np.ndarray:
@@ -91,7 +91,7 @@ def _smooth(y: np.ndarray, k: int = 5) -> np.ndarray:
     return np.convolve(pad, np.ones(k) / k, mode="valid")
 
 
-SKY3 = {"sunny": ("#ffd65c", "#f7b52c"), "partly": ("#ffdf80", "#f9c14a"), "cloudy": ("#d5dfff", "#b4c4fb"), "rain": ("#4a63e6", "#254aa5"), "storm": ("#2a3a9e", "#131d5c"), "rainbow": ("#ffe7a3", "#fbcd62")}
+SKY3 = {"sunny": ("#ffd65c", "#f7b52c"), "partly": ("#ffdf80", "#f9c14a"), "cloudy": ("#d5dfff", "#b4c4fb"), "rain": ("#4a63e6", "#2552aa"), "storm": ("#2a3a9e", "#131d5c"), "rainbow": ("#ffe7a3", "#fbcd62")}
 
 
 def _props(w: float, h: float, mood: str, night: bool) -> list[tuple]:
@@ -201,7 +201,7 @@ def cover(series, mood: str = "partly", w: int = 720, h: int = 300, night: bool 
         tw_ = 22 + 14 * len(label)
         tag = (f"<g transform='translate(16 14)'><rect width='{tw_}' height='34' rx='17' fill='{PAPER}' stroke='{INK}' stroke-width='1.5'/>"
                f"<text x='{tw_ / 2:.0f}' y='22' text-anchor='middle' font-size='14' font-weight='700' fill='{tc}' font-family='Inter,Noto Sans TC,sans-serif'>{esc(label)}</text></g>")
-    land1, land2, land3 = ("#1f3f8f", "#0d1440", "#05081c") if night else ("#8fb1ff" if mood in ("rain", "storm") else "#254aa5", "#101828", "#101828")
+    land1, land2, land3 = ("#1f3f8f", "#0d1440", "#05081c") if night else ("#8fb1ff" if mood in ("rain", "storm") else "#2552aa", "#0e1a33", "#0e1a33")
     return (f"<svg class='kp-cover-svg' viewBox='0 0 {w} {h}' preserveAspectRatio='xMidYMid slice' role='img' aria-label='盤勢封面插圖'>"
             f"<defs><linearGradient id='{gid}' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='{top}'/><stop offset='1' stop-color='{bot}'/></linearGradient>"
             f"<pattern id='{pid}' width='6' height='6' patternUnits='userSpaceOnUse'><circle cx='1.5' cy='1.5' r='0.9' fill='{INK}' opacity='.10'/></pattern></defs>"
@@ -257,7 +257,7 @@ def icon(name: str, size: int = 20, color: str = "currentColor", stroke: float =
 
 def mark(size: int = 40) -> str:
     """開盤報刊頭標誌。立柱、底線、繩、圓圈；和網站圖示、手機圖示同一個圖形。v3.52.0 換成深藍底。"""
-    return (f"<svg class='kp-mark' width='{size}' height='{size}' viewBox='0 0 512 512' aria-hidden='true'><rect width='512' height='512' fill='#101828'/>"
+    return (f"<svg class='kp-mark' width='{size}' height='{size}' viewBox='0 0 512 512' aria-hidden='true'><rect width='512' height='512' fill='#0e1a33'/>"
             "<path d='M150 214Q214 330 300 226' fill='none' stroke='#8fa3c8' stroke-width='13' stroke-linecap='round'/><rect x='128' y='190' width='42' height='180' fill='#fff'/>"
             "<rect x='72' y='352' width='368' height='44' fill='#fff'/><circle cx='352' cy='188' r='62' fill='none' stroke='#6f93f0' stroke-width='42'/></svg>")
 

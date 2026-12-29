@@ -112,7 +112,7 @@ def cover_block(rep: dict, night: bool = False) -> str:
     cap = "加權指數近 60 日" + (f"，{esc(tw.get('date'))} 收 {tw['close']:,.0f}" if _ok(tw.get("close")) else "")
     pic = f"<figure class='kp-fig'>{_line(tw.get('spark'))}<figcaption>{cap}</figcaption></figure>"
     side = (f"<ul class='kp-nums'>{nums}</ul>" if nums else "") + (pic if len([q for q in tw.get("spark") or [] if _ok(q)]) >= 5 else "")       # 沒有資料就不留空框
-    return (f"<section class='kp-cover'><div class='kp-lead'><span class='kp-kick'>今日頭條</span><span class='kp-stamp' style='--c:{esc(stc.get('color', '#254aa5'))}'>{esc(stc.get('zh', '照計畫執行'))}</span>"
+    return (f"<section class='kp-cover'><div class='kp-lead'><span class='kp-kick'>今日頭條</span><span class='kp-stamp' style='--c:{esc(stc.get('color', '#2552aa'))}'>{esc(stc.get('zh', '照計畫執行'))}</span>"
             + (f"<span class='kp-regime'>市況：{esc(regime)}</span>" if regime else "") + f"<h1 class='kp-h1'>{esc(title)}</h1>" + (f"<p class='kp-dek'>{esc(lead)}</p>" if lead else "")
             + f"<p class='kp-why'>{esc(stc.get('why', ''))} {ev(stc.get('ev', 'ref'))}</p></div>"
             + (f"<aside class='kp-side'>{side}</aside>" if side else "") + "</section>")
@@ -311,12 +311,12 @@ def teaser_html(rep: dict, night: bool = False, link: str = "./daily") -> str:
             f"<h2>{esc(an.get('oneliner') or (hd[0] if hd else ''))}</h2><ul class='kt-nums'>{nums}</ul>"
             + (f"<ol class='kt-focus'>{fc}</ol>" if fc else "")
             + "<span class='kt-more'>閱讀全文 →</span></div>"
-            f"<div class='kt-stamp'>{A.stamp(stc.get('zh', '照計畫執行'), stc.get('color', '#254aa5'), size=118)}</div></a></div>")
+            f"<div class='kt-stamp'>{A.stamp(stc.get('zh', '照計畫執行'), stc.get('color', '#2552aa'), size=118)}</div></a></div>")
 
 
 _CSS = """
 .kp { --paper:#fff; --paper2:#f3f4f6; --ink:#101828; --ink2:#2b3548; --mute:#5c667a; --rule:#101828; --line:#dde2eb;
-  --up:#d3262f; --dn:#12804a; --acc:#254aa5; --sky:#8fb1ff; --saffron:#d9a441; --teal:#101828;
+  --up:#d3262f; --dn:#12804a; --acc:#2552aa; --sky:#8fb1ff; --saffron:#d9a441; --teal:#101828;
   background:var(--paper); color:var(--ink); border:0; padding:6px 0 0;
   font-family:var(--sans); line-height:1.7; font-size:15px; }
 .kp.night { --paper:var(--bg,#0f141e); --paper2:#171e2b; --ink:#eef2f9; --ink2:#d6d7da; --mute:#97a1b5; --rule:#eef2f9; --line:#2b3548;
@@ -431,7 +431,7 @@ _CSS = """
 .kt-focus { list-style:none; margin:10px 0 0; padding:0; display:flex; flex-direction:column; gap:3px; font-size:13.5px; }
 .kt-focus b { display:inline-flex; width:20px; height:20px; border-radius:50%; background:currentColor; align-items:center; justify-content:center; margin-right:6px; font-size:12px; }
 .kt-focus b { color:#ffffff; background:#101828; } .kp-teaser.night .kt-focus b { color:#0f141e; background:#eef2f9; }
-.kt-more { display:inline-block; margin-top:10px; font-weight:800; font-size:13.5px; color:#254aa5; }
+.kt-more { display:inline-block; margin-top:10px; font-weight:800; font-size:13.5px; color:#2552aa; }
 @media (max-width: 1100px) {
   .kp-cover { grid-template-columns:1fr; grid-template-areas:"fig" "lead" "side"; }
   .kp-side { border-left:0; padding-left:0; border-top:1px solid var(--line); padding-top:12px; display:grid; grid-template-columns:auto 1fr; align-items:center; }

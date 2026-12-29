@@ -682,4 +682,4 @@ def icon(k: str) -> str:
 
 
 def favicon() -> str:
-    return "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><style>*{--dog:#101828;--b:#254aa5;--paper:#fff;--ink:#101828;--collar:#fff}</style><rect width='64' height='64' fill='#d9a441'/>" + _g(_head(), 17, 44, .82) + "</svg>"
+    return "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><style>*{--dog:#0e1a33;--b:#2552aa;--paper:#fff;--ink:#0e1a33;--collar:#fff}</style><rect width='64' height='64' fill='#d9a441'/>" + _g(_head(), 17, 44, .82) + "</svg>"

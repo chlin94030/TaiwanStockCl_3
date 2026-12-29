@@ -8,7 +8,7 @@ from .evidence_page import _ci, _p
 from .frontpage import H_ZH
 
 e = ui.esc
-STATE_COLOR = {"停用": "#95306a", "退回基準": "#95306a", "人工檢視": "#8a5a00", "延長觀察": "#254aa5", "還沒到檢查點": "#5c667a"}
+STATE_COLOR = {"停用": "#9c1854", "退回基準": "#9c1854", "人工檢視": "#8a5a00", "延長觀察": "#2552aa", "還沒到檢查點": "#5c667a"}
 
 
 def _t(head, rows, left=(0,), ph=None):
@@ -26,8 +26,8 @@ def render(res: dict | None, gap: dict | None = None) -> None:
     st.markdown(ui.section("停用、試行與因子證據", "先看能不能用，再看為什麼；歷史數字只說明原因，不是換模理由"), unsafe_allow_html=True)
     if (res.get("evidence2") or res.get("evidence") or {}).get("synthetic"):
         st.markdown("<div class='kq-warn'>這是示範資料算出來的，只證明流程能跑，數字沒有意義；因子總表的歷史數字除外（真實報告）。</div>", unsafe_allow_html=True)
-    t = st.tabs(["停用與試行", "因子總表", "押在哪裡", "名次斜率", "因子前段", "因子增量", "B1c 差異", "影子封存", "多重試驗", "開盤後", "逐項移除"])
-    for tab, fn in zip(t, (_verdicts, _catalog, _influence, _tilts, _tops, _incr, _b1c, _lines, _multi, lambda r: _open(r, gap), _drop)):
+    t = st.tabs(["停用與試行", "因子總表", "押在哪裡", "名次斜率", "因子前段", "因子增量", "B1c 差異", "影子封存", "多重試驗", "開盤後", "逐項移除", "重估與權重", "選池與籌碼", "應封清單"])
+    for tab, fn in zip(t, (_verdicts, _catalog, _influence, _tilts, _tops, _incr, _b1c, _lines, _multi, lambda r: _open(r, gap), _drop, _clocks, _chips, _due)):
         with tab:
             fn(res)
 
@@ -121,7 +121,7 @@ def _table():
 
     import pandas as pd
     r = Path(__file__).resolve().parents[1] / "docs"
-    p = next((q for q in (r / "v3520" / "factors" / "catalog.csv", r / "v3510" / "factors" / "catalog.csv", r / "v3500" / "factors" / "catalog.csv") if q.is_file()), None)
+    p = next((q for q in (r / "v3530" / "factors" / "catalog.csv", r / "v3520" / "factors" / "catalog.csv", r / "v3510" / "factors" / "catalog.csv", r / "v3500" / "factors" / "catalog.csv") if q.is_file()), None)
     return pd.read_csv(p, encoding="utf-8-sig", dtype=str).fillna("") if p else None
 
 
@@ -224,6 +224,77 @@ def _drop(res: dict) -> None:
         if k.get("text"):
             st.caption(e(k["text"]) + "。")
     st.caption(("這是示範資料算的，數字沒有意義。" if x.get("synthetic") else "") + "看過的歷史只能決定下一個要驗誰：拿掉以後比較好，也要用新代號登錄、從零累積前瞻名單。")
+
+
+def _cells(rows: list[dict], name: str) -> list[list]:
+    return [[e(q[name]), _p(q.get("excess_log_yr")), _p(q.get("dev_excess")), _p(q.get("holdout_excess")), _p(q.get("mdd"), 1, False), _p(q.get("turnover"), 0, False), f"{q.get('swap') or 0:.1f}", _ci(q)] for q in rows]
+
+
+CELLS = ["費後年化對數超額", "開發期年化超額", "歷史留出年化超額", "最大回撤", "換手", "平均換掉幾檔", "和對照差（90% 區間）"]
+
+
+def _clocks(res: dict) -> None:
+    """v3.53.0（RC18 3.4、3.1）回測與實際名單的重估頻率不同，差多少；最後係數由哪一層給。"""
+    from .factors import REGISTRY
+    x, w = res.get("evidence4") or {}, res.get("weight_bridge") or {}
+    if not x and not w:
+        return _wait("重估頻率與權重橋")
+    for k, zh in (("clocks", "中線"), ("clocks_short", "短線"), ("clocks_long", "長線")):
+        r = x.get(k) or {}
+        if not r.get("rows"):
+            continue
+        st.markdown(ui.section(f"{zh}：重估頻率 × 要不要帶原持股", "歷史回測是 B，每天看到的名單是 D；兩條路差多少，回測才能不能拿來講現在的名單"), unsafe_allow_html=True)
+        _t(["路徑", *CELLS], _cells(r["rows"], "path"))
+        st.caption(f"B 和 D 的前八名平均重疊 {r['overlap']:.0%}，同一天全池排序相關 {r['rank_corr']:.3f}，權重平均差 {r['weight_gap']:.1%}；第一次出現不同名單是 {e(r.get('first_split') or '沒有')}。{e(r.get('note', ''))}")
+    st.markdown(ui.section("最後係數是哪一層給的", "四層各寫多少，加起來等於正式權重；對不平會寫出來"), unsafe_allow_html=True)
+    for h, b in w.items():
+        rows = sorted(b.get("rows") or [], key=lambda q: -abs(q["最後係數"]))
+        lay = [k for k in (rows[0] if rows else {}) if k not in ("期間", "因子", "中文", "最後係數", "合計", "差")]
+        f = b.get("focus") or {}
+        st.markdown(f"<div class='kq-muted'><b>{H_ZH.get(h, h)}</b>　" + "、".join(f"{e(k)} {v:.2%}" for k, v in (b.get("shares") or {}).items()) + (f"　前三大占 {f['前三大']:.1%}、等效 {f['等效因子數']:.1f} 個因子" if "前三大" in f and "等效因子數" in f else "") + "</div>", unsafe_allow_html=True)
+        _t(["因子", *lay, "最後係數"], [[e(REGISTRY[q["因子"]].zh if q["因子"] in REGISTRY else q["因子"]), *[f"{q[k]:+.3f}" if abs(q[k]) > 5e-5 else "–" for k in lay], f"{q['最後係數']:+.3f}"] for q in rows if abs(q["最後係數"]) > 5e-5])
+        st.caption("和正式權重對平，差小於百萬分之一。" if not b.get("bad") else "對不平：" + e("；".join(b["bad"])))
+    st.caption(("示範資料，數字沒有意義。" if x.get("synthetic") else "") + "「每天重估」以前寫得不準：每天都會重算，但名單只在換股日換，正式封存以後不會被之後的重算蓋掉。")
+
+
+def _chips(res: dict) -> None:
+    """v3.53.0（RC18 4.1、3.3、5.1）法人在選池和打分各有多少作用；拿掉一族會怎樣；換組合方法會怎樣。"""
+    x = res.get("evidence4") or {}
+    if not x:
+        return _wait("選池與籌碼的四格試驗")
+    r = x.get("poolxchip") or {}
+    if r.get("rows"):
+        st.markdown(ui.section("法人買超：用在選池，還是用在打分", f"母池大小固定，只換兩件事；中線，法人池用 {e(r['pool'])}（正式模型選的是 {e(r.get('chosen') or '–')}）"), unsafe_allow_html=True)
+        _t(["做法", *CELLS], _cells([{**q, "n": f"{q['cell']}　{q['what']}"} for q in r["rows"]], "n"))
+        if r.get("effects"):
+            _t(["拆開來看", "每年差多少", "90% 區間"], [[e(q["效果"]), _p(q["diff_yr"]), f"{_p(q['lo'])}～{_p(q['hi'])}"] for q in r["effects"]])
+        st.caption("籌碼沒有直接加分，不等於沒有影響：法人買超會決定哪些股票能進池。這裡把兩件事分開量。")
+    r = x.get("leave_out") or {}
+    if r.get("rows"):
+        st.markdown(ui.section("拿掉一個因子，或整族拿掉", "其餘依原比例補足；整族拿掉的差，不等於各自拿掉的差相加"), unsafe_allow_html=True)
+        _t(["拿掉什麼", *CELLS], _cells(sorted(r["rows"], key=lambda q: (q["kind"] != "基準", q["kind"] != "整族", -(q.get("weight") or 0))), "item"))
+    r = x.get("build") or {}
+    if r.get("rows"):
+        st.markdown(ui.section("同一份分數，換一種組合方法", "滑價放大 1.5 倍、2 倍以後還剩多少"), unsafe_allow_html=True)
+        _t(["做法", *CELLS, "滑價 1.5 倍", "滑價 2 倍"], [[*c, _p(q.get("slip_1.5x")), _p(q.get("slip_2x"))] for c, q in zip(_cells(r["rows"], "what"), r["rows"])])
+    r = x.get("sector") or {}
+    if r.get("rows"):
+        st.markdown(ui.section("產業分類用的是今天的版本，分錯多少才會翻", f"把一部分公司隨機換到別的產業，各做 {r.get('seeds', 5)} 次"), unsafe_allow_html=True)
+        _t(["分錯的比例", "平均換掉幾檔", "費後超額平均變動", "變動最大的一次"], [[f"{q['分錯比例']:.0%}", f"{q['平均換幾檔']:.1f}", _p(q["費後超額變動"]), _p(q["變動最大"], 1, False)] for q in r["rows"]])
+    st.caption(("這是示範資料算的，數字沒有意義。" if x.get("synthetic") else "") + "看過的歷史只能決定下一個要驗誰；這些都沒有登錄成影子線，也不改正式名單。")
+
+
+def _due(res: dict) -> None:
+    """v3.53.0（RC18 6.1、工單 01）應該封存的每一個交易日，恰好一個結果；外部收件時間由 GitHub 伺服器記。"""
+    from . import receipts as RC
+    m = RC.manifest((res.get("auto") or {}).get("seals"), res.get("receipts"))
+    if not len(m):
+        return _wait("封存紀錄")
+    t = RC.tally(m)
+    st.markdown(ui.section("應封的日子，每天一個結果", f"應封 {t['due']} 天：" + "、".join(f"{k} {n}" for k, n in t["by"].items()) + f"；GitHub 收件時間成立 {t['proved']} 天"), unsafe_allow_html=True)
+    f = lambda v: str(v).replace("T", " ")[5:16] if v else "–"                                             # noqa: E731
+    _t(["資料日", "應封", "結果", "寫入時間", "截止", "GitHub 收件", "外部證明", "原因"], [[r["資料日"], "是" if r["應封"] else "還沒裝", e(r["結果"]), f(r["寫入時間"]), f(r["截止"]), f(r["伺服器收件"]), e(r["外部證明"]) or "–", e(r["原因"]) or "–"] for r in m[::-1].head(60).to_dict("records")], left=(0, 1, 2, 6, 7))
+    st.caption(f"最晚 {RC.LAUNCH_BY} 啟動、08:30 截止（不含 08:30）。封存檔只准新增；同一天第二個執行放不進去，內容不同會寫出來。提交時間可以自己指定，所以不拿來當證明。")
 
 
 def _tilts(res: dict) -> None:

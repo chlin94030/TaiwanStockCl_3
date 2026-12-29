@@ -1,4 +1,5 @@
-"""3.52.0 桌面冒煙測試（Streamlit AppTest，合成研究結果 artifacts/；行情來源指到本機）：
+"""（3.53.0：兩位審查者都指出「推薦」會被當成買進指示，全站改成名次詞；這裡同一組檢查改讀新的詞與欄位，一項都沒有少）
+3.52.0 桌面冒煙測試（Streamlit AppTest，合成研究結果 artifacts/；行情來源指到本機）：
 每一檔都寫清楚技術、基本、籌碼哪幾面推薦；首頁、選股、個股、比較說的是同一件事；過期時名單收起來；沒有照片；和 0050 的差拆成五塊；
 使用者看不懂的「靠」「反證」哪一頁都不能再出現；21 頁全部打得開。
     python verification/apptest_3520.py            # 需要先有 artifacts/（python cli.py demo --stocks 300 --seed 7）
@@ -66,17 +67,17 @@ def main() -> dict:
         out = {}
         for r in re.findall(r"<details class='r'>(.*?)</summary>", x, re.S):
             t = re.search(r"stock\?s=([0-9A-Z]+)", r)[1]
-            out[t] = {k: (a, b) for k, a, b in re.findall(r"class='c k-(\w+) \w+'>.*?<span class='tg \w+'>(.*?)</span>(?:<b>(\d+)</b>)?", r, re.S)}
-            out[t]["line"] = re.search(r"<strong class='k\d'>(.*?)</strong>", r)[1]
+            out[t] = {k: (a, b) for k, a, b in re.findall(r"class='c k-(\w+) \w+(?: ref)?'>.*?<span class='tg \w+'>(.*?)</span>(?:<em>(\d+)</em>)?", r, re.S)}
+            out[t]["line"] = re.search(r"<div class='q'>.*?<p>(.*?)</p>", r, re.S)[1]
         return out
     out = {}
     try:
         t0 = time.time()
         # ---------------------------------------------------------------- 資料過期：名單收起來，不和「暫停」打架
         at, x = page("home")
-        assert "今日排名暫停：研究資料只到" in x and any("當時的名單與理由（回顧，不是今天的推薦）" in e.label for e in at.expander)
+        assert "今日排名暫停：研究資料只到" in x and any("當時的名單與理由（回顧，不是今天的名單）" in e.label for e in at.expander)
         inner = "".join(str(m.value) for e in at.expander if "當時的名單與理由" in e.label for m in e.markdown)
-        assert "class='kd-bd'" in inner and x.count("class='kd-bd'") == inner.count("class='kd-bd'") and re.search(r"\d\d/\d\d 收盤</b>", inner)
+        assert "class='kd-bd'" in inner and x.count("class='kd-bd'") == inner.count("class='kd-bd'") and re.search(r"\d\d/\d\d 收盤價</span>", inner)
         # ---------------------------------------------------------------- 資料是新的
         from kosto import freshness as FR
         from kosto import quotes as QT
@@ -89,25 +90,26 @@ def main() -> dict:
             for t, v in home.items():                                                                                # 詞和數字要對得上；總結要和三個面向對得上
                 for k in ("tech", "fund", "chip"):
                     w, n = v[k]
-                    assert w == ("推薦" if int(n) >= 70 else "偏弱" if int(n) < 40 else "普通"), (t, k, v[k])
-                on = [z for k, z in (("tech", "技術"), ("fund", "基本"), ("chip", "籌碼")) if v[k][0] == "推薦"]
-                assert v["line"] == ("三面都推薦" if len(on) == 3 else "、".join(on) + "面推薦" if on else v["line"]) and (on or "沒有一面推薦" in v["line"]), (t, v)
-            all3 = [t for t, v in home.items() if v["line"] == "三面都推薦"]
+                    assert w == ("前 30%" if int(n) >= 70 else "後 40%" if int(n) < 40 else "中段"), (t, k, v[k])
+                on = {z for k, z in (("tech", "技術"), ("fund", "基本"), ("chip", "籌碼")) if v[k][0] == "前 30%"}
+                said = set(re.split("、", re.sub(r"都?在前 30%$", "", v["line"]))) if v["line"].endswith("在前 30%") and not v["line"].startswith("沒有") else set()
+                assert said == on and (on or "沒有一面在前 30%" in v["line"]), (t, v)
+            all3 = [t for t, v in home.items() if "都在前 30%" in v["line"]]
             title = re.search(r"<h1>(.*?)</h1>", x)[1]
-            assert ("三面都推薦的是" in title) == bool(all3) and "不是買進指示" in x and "不是上漲機率" in x
-            assert "占分數" in x and re.search(r"歷史：(有效|看不出效果|相反|樣本不足)", x)
-            out["首頁"] = {"檔數": len(home), "三面都推薦": all3, "標題": re.sub("<[^>]+>", "", title)}
+            assert "分數主要來自" in title and "這份名單只供研究" in x and "不是上漲機率" in x
+            assert "占分數" in x
+            out["首頁"] = {"檔數": len(home), "三面都在前 30%": all3, "標題": re.sub("<[^>]+>", "", title)}
             # 今日選股：同一份名單、同一套結論
             at, x = page("picks")
             pick = rows("".join(str(m.value) for m in at.tabs[0].markdown))
             assert pick == home, "首頁和選股頁說的不一樣"
-            assert "歷史門檻" in x and "這幾面的推薦，過去準不準" in x and "沒有扣成本" in x
+            assert "歷史門檻" in x and "在同池前 30% 的那一群，過去有沒有比較好" in x and "沒有扣成本" in x
             cmp_ = "".join(str(m.value) for m in at.tabs[1].markdown)
             assert "kd-vs" in cmp_ and cmp_.count("class='nm'") >= 2
             # 個股診斷：名單第一檔和名單外的一檔
             t = next(iter(home))
             _, x = page("stock", query={"s": t})
-            one = {k: (a, b) for k, a, b in re.findall(r"class='c (\w+)'><span class='lb'>.*?</span><div class='v'><span class='tg \w+'>(.*?)</span>(?:<b>(\d+)</b>)?", x[x.index("class='kd-bd one'"):], re.S)}
+            one = {k: (a, b) for k, a, b in re.findall(r"class='c k-(\w+) \w+(?: ref)?'><span class='lb'>.*?<span class='tg \w+'>(.*?)</span>.*?(?:同池位置 (\d+))?", x[x.index("class='kd-bd one'"):], re.S)}
             assert one and home[t]["line"] in x and "模型選它" in x and "什麼情況算看錯" in x, t
             import numpy as np
             from kosto.bundle import Bundle

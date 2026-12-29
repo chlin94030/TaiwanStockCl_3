@@ -199,7 +199,7 @@ def test_the_report_carries_recomputable_ledgers():
     from kosto import proofs as P
     b = world()
     out = P.build(b, {"auto": {"picks_log": [lst(b, 0), lst(b, 6)]}, "data_status": {"final": True}})
-    assert set(out) == {"seal_audit.csv", "seat_windows.csv", "cash_reconcile.csv", "cap_matrix.csv", "formal_counts.csv", "start_shift.csv", "basis_contract.json", "gate_log.jsonl", "issue_log.csv", "effective_weights.csv"}
+    assert set(out) >= {"seal_audit.csv", "seat_windows.csv", "cash_reconcile.csv", "cap_matrix.csv", "formal_counts.csv", "start_shift.csv", "basis_contract.json", "gate_log.jsonl", "issue_log.csv", "effective_weights.csv"}
     assert not any("錯誤" in t for t in out.values() if isinstance(t, pd.DataFrame)) and out["formal_counts.csv"]["可當放行依據"].tolist() == [0]
     import importlib
     for v in P.BASIS.values():                                                                # 契約裡寫的函式真的存在

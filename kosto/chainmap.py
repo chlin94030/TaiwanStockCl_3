@@ -340,7 +340,7 @@ def treemap_figure(df: pd.DataFrame, period: str = "r1", dark: bool = True, heig
         marker=dict(colors=col, colorscale=[[0, "#12804a" if dark else "#57ae82"], [0.5, mid], [1, "#d3262f" if dark else "#ea777c"]], cmin=-lim, cmax=lim, cmid=0,
                     line=dict(width=1, color="#0f141e" if dark else "#ffffff")),
         tiling=dict(pad=2), pathbar=dict(visible=True, thickness=22), maxdepth=4, insidetextfont=dict(size=12),
-        textfont=dict(family="Noto Sans TC, Inter, sans-serif", color="#ffffff" if dark else "#101828")))
+        textfont=dict(family="Noto Sans TC, Inter, sans-serif", color="#ffffff" if dark else "#0e1a33")))
     fig.update_layout(height=height, margin=dict(l=2, r=2, t=26, b=2), paper_bgcolor="rgba(0,0,0,0)",
                       font=dict(family="Noto Sans TC, Inter, sans-serif"))
     return fig

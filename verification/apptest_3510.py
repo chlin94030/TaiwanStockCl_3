@@ -58,15 +58,15 @@ def main() -> dict:
 
     def cells(x):
         """頁首右邊的四個數字：使用狀態、因模型可新增、資料品質、模型信心。"""
-        m = re.search(r"<section class='kd-hd'>.*?<dl>(.*?)</dl>", x, re.S)
+        m = re.search(r"<section class='kd-hd[^']*'>.*?<dl>(.*?)</dl>", x, re.S)
         return "stop" if "class='warn'><dt>使用狀態" in m[1] else "", re.findall(r"<dt>(.*?)</dt><dd>(.*?)</dd>", m[1])
 
     def road(x):
         """六道關卡：文字停在第幾關、實心的有幾格，兩個要一致。"""
         s = x[x.index("<div class='cap'>"):]
-        s = s[:s.index("</ol>")]
-        k = s.count("class='ok'")
-        assert (k == 6 or f"卡在第 {k + 1} 關" in s) and s.count("<li") == 6
+        s = s[:s.index("</p>")]
+        k = s.count("<li class='ok'")
+        assert (k == 6 or f"卡在第 {k + 1} 關" in s) and s.count("<li") == 6 and s.count("<path class='ok'") == k
         return k, s
     out = {}
     try:
@@ -93,7 +93,7 @@ def main() -> dict:
             assert c == "" and q["使用狀態"] == "只供觀察" and q["因模型可新增"] == "0%" and re.search(r"<h1>中線名單 \d+ 檔", x) and k >= 1
             stop = re.search(r"卡在第 \d 關「(.*?)」", s)[1]
             out["新鮮"] = {**q, "關卡": k, "卡在": stop}
-            pos = [x.index(z) for z in ("class='kd-hd'", "class='kd-ts n4'", "class='kd-bd'")]
+            pos = [x.index(z) for z in ("class='kd-hd", "class='kd-ts n4'", "class='kd-bd'")]
             assert pos == sorted(pos) and not u, pos                                                                 # 先看能不能用、停在哪一關，再看名單；沒有照片
             assert x[pos[0]:pos[2]].count("只供觀察") <= 2, x[pos[0]:pos[2]].count("只供觀察")
             # 風控：不能做的原因在金額前面
@@ -105,7 +105,7 @@ def main() -> dict:
             n = brief.count("<details class='r'>")                                                                 # 每一檔（不只前三檔）都有理由、要注意的事、資料日期、權重、成本、最差的一次、什麼情況算看錯
             assert n >= 3 and all(brief.count(z) == n for z in ("class='c k-tech", "class='c k-fund", "class='c k-chip", "class='c k-value", "class='c w'", "什麼情況算看錯", "模型怎麼給分")) and "持有 20 個交易日" in x
             assert brief.count("紙上權重，不是建議部位") == n and brief.count("來回成本") == n and brief.count("最差的一次") == n and "截至" in brief
-            w = [float(z) for z in re.findall(r"class='(?:ad|su)'><span>[^<]*</span><i><u style='width:([\d.]+)%'", brief)]
+            w = [float(z) for z in re.findall(r"class='(?:ad|su) k-\w+'><span>[^<]*</span><i><u style='width:([\d.]+)%'", brief)]
             assert w and max(w) == 100.0                                                                           # 模型給分那幾條共用一把尺：每一檔最長的一條剛好滿格
             cmp_ = "".join(str(m.value) for m in at.tabs[1].markdown)
             assert "kq-cmp" in cmp_ and "同一天、同一筆 100 萬" in cmp_ and "0050" in cmp_ and any(t.key == "cmp_q" for t in at.text_input)

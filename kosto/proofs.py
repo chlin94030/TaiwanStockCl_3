@@ -9,6 +9,7 @@
   basis_contract.json     每一個績效欄位扣了誰的成本、和誰比
   gate_log.jsonl          每一條登錄的線能不能算、能不能升級、為什麼、權重指紋（kosto/gatekeeper.py）
   issue_log.csv           每個交易日應不應該發榜、實際有沒有、沒有的原因
+  （3.53.0 起另有 seal_manifest、nav_bridge、gate_matrix 等 RC18 指定的檔案，見 kosto/dossier.py）
   effective_weights.csv   正式模型每一個不是 0 的係數一列：族、係數、母池裡有值的比例、缺值怎麼處理（kosto/weightbook.py）"""
 from __future__ import annotations
 
@@ -95,4 +96,6 @@ def build(B, res: dict) -> dict:
             out[nm] = fn()
         except Exception as e:  # noqa: BLE001
             out[nm] = pd.DataFrame([{"錯誤": f"{type(e).__name__}：{e}"}])
+    from . import dossier                                                    # v3.53.0 RC18 指定的檔案
+    out |= dossier.files(B, res, gates(res))
     return out

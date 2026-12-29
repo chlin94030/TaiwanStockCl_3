@@ -43,6 +43,15 @@ def size_table() -> dict:
         return {}
 
 
+@lru_cache(maxsize=1)
+def family_table() -> dict:
+    """v3.53.0 三個期間合計誤放 5% 以內的門檻（verification/family_size.py）；讀不到就當沒過合計門檻。"""
+    try:
+        return json.loads((Path(__file__).resolve().parent / "data" / "family_size.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
 def crit(h: str) -> float | None:
     """校準過的門檻（t 值）。讀不到校準結果就不放行，不退回沒校準的數字。"""
     v = (size_table().get("crit") or {}).get(h)
@@ -54,7 +63,7 @@ def evidence(net, h: str, crit_: float | None = None, **kw) -> dict:
     c = kw.get("crit", crit_) or crit(h)
     x = np.asarray([v for v in (net if net is not None else []) if v is not None and v == v], float)
     need, n = NEED[h], len(x)
-    out = {"cap": 0.0, "n": n, "need": need, "used": n // need * need, "crit": c, "mean": None, "low": None, "phi": None, "why": ""}
+    out = {"cap": 0.0, "n": n, "need": need, "used": n // need * need, "crit": c, "mean": None, "low": None, "phi": None, "family": False, "why": ""}
     if n < need:
         return {**out, "why": f"{ZH[h]}不重疊的到期名單 {n}／{need} 份"}
     if c is None:
@@ -71,7 +80,9 @@ def evidence(net, h: str, crit_: float | None = None, **kw) -> dict:
         return {**out, "why": f"相鄰名單太像（自相關約 {phi:.2f}，上限 {PHI_MAX:.2f}），校準涵蓋不到，只觀察"}
     if low <= 0:
         return {**out, "why": f"{k} 份平均 {m:+.2%}，保守下緣 {low:+.2%}，還沒大於 0"}
-    return {**out, "cap": PILOT, "why": f"{k} 份平均 {m:+.2%}，保守下緣 {low:+.2%} 大於 0"}
+    c2 = (family_table().get("crit") or {}).get(h)
+    fam = bool(c2) and m - max(float(c2), c) * s / math.sqrt(k) > 0
+    return {**out, "cap": PILOT, "family": fam, "why": f"{k} 份平均 {m:+.2%}，保守下緣 {low:+.2%} 大於 0" + ("" if fam else "；還沒過三個期間合計的門檻，合計最多 5%")}
 
 
 def signed(signoff: list | None, kind: str, h: str, today: str) -> dict | None:
@@ -113,9 +124,10 @@ def gate(h: str, ev: dict, kill: dict | None, ctx: dict | None = None) -> dict:
     fills, robust, state = c.get("fills") or {}, c.get("robust") or {}, (kill or {}).get("state") or ""
     top, src = float(ev.get("cap") or 0), "證據"
     if wide and top > 0:
-        need = {"真實成交滿 60 筆而且對帳沒有差": int(fills.get("n") or 0) >= FILLS and bool(fills.get("reconciled")), "六項壓力都過": len(robust) >= 6 and all(robust.values()), "至少兩次檢查點": int(ev.get("used") or 0) >= 2 * NEED[h]}
+        need = {"真實成交滿 60 筆而且對帳沒有差": int(fills.get("n") or 0) >= FILLS and bool(fills.get("reconciled")), "六項壓力都過": len(robust) >= 6 and all(robust.values()), "至少兩次檢查點": int(ev.get("used") or 0) >= 2 * NEED[h], "三個期間合計的門檻也過": bool(ev.get("family"))}
         miss = [k for k, v in need.items() if not v]
-        top, src = (min(float(wide["cap"]), LADDER[-1]), "核准擴大") if not miss else (top, f"證據（擴大還缺：{'、'.join(miss)}）")
+        step = max([PILOT, *(x for x in LADDER if x <= float(wide["cap"]) + 1e-12)])                                                 # v3.53.0 只認得 10%、25%、40%；寫 7% 不自己插值，算 5%
+        top, src = (step, "核准擴大") if not miss else (top, f"證據（擴大還缺：{'、'.join(miss)}）")
     if pilot and top < PILOT:
         top, src = min(float(pilot["cap"]), PILOT), "同意的成本試行"
     acc = c.get("account")
@@ -140,12 +152,14 @@ def matrix(gates: dict) -> list[dict]:
     """cap_matrix：短中長各一列，加上帳戶合計。"""
     rows = [{"期間": ZH[h], "證據上限": g["evidence"], "同意的試行": g["consent"], "此刻可新增": g["addable"], "上限來源": g["source"], "停用線": g["kill"] or "沒有判定", "擋住的原因": "；".join(g["blockers"]) or "無", "先卡在": g["stop"] or "無",
              "不重疊名單": g["ev"]["n"], "需要": g["ev"]["need"]} for h, g in gates.items()]
-    tot = min(sum(g["addable"] for g in gates.values()), ACCOUNT_MAX)
-    return [*rows, {"期間": "帳戶合計", "證據上限": "", "同意的試行": "", "此刻可新增": tot, "上限來源": f"三個期間相加，最多 {ACCOUNT_MAX:.0%}", "停用線": "", "擋住的原因": "", "先卡在": "", "不重疊名單": "", "需要": ""}]
+    return [*rows, {"期間": "帳戶合計", "證據上限": "", "同意的試行": "", "此刻可新增": total(gates), "上限來源": f"三個期間相加；有期間還沒過合計門檻時最多 {PILOT:.0%}，都過了最多 {ACCOUNT_MAX:.0%}", "停用線": "", "擋住的原因": "", "先卡在": "", "不重疊名單": "", "需要": ""}]
 
 
 def total(gates: dict) -> float:
-    return min(sum(g["addable"] for g in gates.values()), ACCOUNT_MAX)
+    """三個期間合計。每個期間各自守 5% 誤放，三個一起看最壞約 11%；所以只要有一個放行的期間還沒過合計門檻，合計就停在 5%（v3.53.0，只收緊）。"""
+    on = [g for g in gates.values() if g["addable"] > 0]
+    lim = ACCOUNT_MAX if on and all((g.get("ev") or {}).get("family") for g in on) else PILOT
+    return min(sum(g["addable"] for g in on), lim)
 
 
 def snippet(h: str = "mid", today: str = "2027-01-04", until: str = "2027-06-30") -> str:

@@ -5,7 +5,7 @@ const icons={今日:'M3 11 12 3 21 11V21H15V14H9V21H3Z',排名:'M3 19H21M5 15V11
 const icon=(k,on=false)=>'<svg width="20" height="20" viewBox="0 0 24 24" fill="'+(on?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+icons[k]+'"/></svg>';
 const logo='KOSTO';
 const SHOW={'產業及跨市':'同業動能'},zh=k=>SHOW[k]||k;                      // 3.50.0 只改顯示：這一族實際只有同產業 20 日平均報酬；內部鍵不動，帳本才接得上
-const UI='3.52.0',RULE='3.48.0',NATURE='研究試算，不是正式名單，也不是可新增部位';      // 3.51.0 介面與計分規則的版本一直看得到；匯出檔也帶著
+const UI='3.53.0',RULE='3.48.0',NATURE='研究試算，不是正式名單，也不是可新增部位';      // 3.51.0 介面與計分規則的版本一直看得到；匯出檔也帶著
 const late=()=>!f.demo&&!!R.cal.expected&&R.asof<R.cal.expected;            // 3.50.0 資料過期：只供回顧，不給價位、不寫動作
 const md=d=>String(d||'').slice(5).replace('-','/');
 const line=(a,b)=>'<div class="line"><span>'+esc(a)+'</span><b>'+esc(b)+'</b></div>',kpi=(a,b)=>'<div class="metric panel"><small>'+esc(a)+'</small><b>'+esc(b)+'</b></div>';
@@ -81,7 +81,7 @@ function chart(x,small=false){
  return '<svg role="img" aria-label="最近 '+v.length+' 日還原價走勢" viewBox="0 0 '+W+' '+H+'">'+grid+area+'<path d="'+path+'" stroke="'+color+'" stroke-width="'+(small?1.9:2.8)+'" stroke-linejoin="round" stroke-linecap="round" fill="none"/>'+dot+'</svg>'
 }
 // ---------------------------------------------------------------- 3.48 呈現：趨勢 K 線、個股現行細節、母池風度（只顯示、不進分數）
-const WINDC={'強風':'#254aa5','亂流':'#8a5a00','陣風':'#4a6fd6','無風':'#5c667a'};         // 和桌面同色；紅綠只留給漲跌
+const WINDC={'強風':'#2552aa','亂流':'#8a5a00','陣風':'#4a6fd6','無風':'#586480'};         // 和桌面同色；紅綠只留給漲跌
 const chip=(t,k='')=>'<span class="chip '+k+'">'+esc(t)+'</span>';
 const windChip=(w,pre='')=>w?'<span class="chip solid" style="background:'+(WINDC[w]||'#64748b')+'">'+esc(pre+w)+'</span>':'';
 function trendChart(t){                                 // 灰＝收盤、藍＝5 日線、墨＝40 日線；下方紅柱＝5 日線在 40 日線上方、綠柱＝下方
@@ -133,7 +133,7 @@ function hero(r,active=true){
 }
 // 3.52.0 和桌面同一套面向：這一面的因子在同一組裡的平均名次，換成贏過幾 %。只顯示，不改分數、不改名單
 const FACES=[['技術面',['趨勢','相對趨勢','反轉與型態','產業及跨市']],['基本面',['營收成長','獲利品質','持股品質']],['籌碼面',['籌碼']],['估值',['估值']],['穩定度',['穩定性','下檔風險']],['流動性',['流動性','流動性與價差','追蹤與費用']]];
-const FWORD={估值:['便宜','合理','偏貴'],穩定度:['平穩','普通','波動大'],流動性:['好','普通','差']};
+const FWORD={估值:['便宜','中段','偏貴'],穩定度:['平穩','中段','波動大'],流動性:['好','中段','差']};
 const faceAvg=(r,ks)=>{const v=ks.filter(k=>finite(r.parts?.[k])&&R.w[k]>0),n=v.reduce((a,k)=>a+R.w[k],0);return n?v.reduce((a,k)=>a+r.parts[k]+R.w[k]/2,0)/n:null};
 const faceHas=ks=>ks.some(k=>R.w[k]>0);
 function facePos(r,ks){
@@ -142,7 +142,7 @@ function facePos(r,ks){
  return all.length<3?null:Math.round(100*(all.filter(a=>a<x-1e-9).length+all.filter(a=>Math.abs(a-x)<=1e-9).length/2)/all.length)
 }
 const faceLevel=p=>p===null?'na':p>=70?'hi':p<40?'lo':'md';
-const faceWord=(k,p)=>p===null?'沒有資料':(FWORD[k]||['推薦','普通','偏弱'])[p>=70?0:p<40?2:1];
+const faceWord=(k,p)=>p===null?'沒有資料':(FWORD[k]||['前 30%','中段','後 40%'])[p>=70?0:p<40?2:1];
 function faceSay(r,k){
  const g=(n,i)=>r.signals?.[n]?.[i],d=r.detail,out=[],up=(x,a,b)=>x>=0?a+' '+fmt(100*x,0)+'%':b+' '+fmt(-100*x,0)+'%';
  if(k==='技術面'){if(finite(r.trend20))out.push('20 日'+up(r.trend20,'漲','跌'));if(finite(d?.ma60))out.push(r.p>=d.ma60?'在 60 日線上':'跌破 60 日線');if(finite(d?.hi20))out.push(d.hi20>=-.0005?'創 20 日新高':'離 20 日高點 '+fmt(-100*d.hi20,0)+'%')}
@@ -156,7 +156,7 @@ function faceSay(r,k){
 function faceLine(r){
  const m=FACES.slice(0,3).filter(([,ks])=>faceHas(ks)),on=m.filter(([,ks])=>facePos(r,ks)>=70).map(([k])=>k.replace('面',''));
  if(!m.length||!finite(r.score))return '';
- return on.length===3?'三面都推薦':on.length?on.join('、')+'面推薦':m.length===1?m[0][0]+faceWord(m[0][0],facePos(r,m[0][1])):'沒有一面特別突出'
+ return on.length===3?'三面都在前 30%':on.length?on.join('、')+'在前 30%':m.length===1?m[0][0]+faceWord(m[0][0],facePos(r,m[0][1])):'沒有一面在前 30%'
 }
 function faceTable(r){
  if(!Object.keys(r.parts||{}).length)return '';

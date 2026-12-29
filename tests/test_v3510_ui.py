@@ -185,7 +185,7 @@ def test_compare_uses_only_the_common_window():
 # ------------------------------------------------------------------ 離線版
 def test_offline_app_always_shows_both_versions_and_labels_every_export():
     js = (ROOT / "mobile/src/ui.js").read_text(encoding="utf-8")
-    assert "UI='3.52.0',RULE='3.48.0'" in js and "class=\"vline\"" in js and "新增上限一律當 0%" in js
+    assert "UI='3.53.0',RULE='3.48.0'" in js and "class=\"vline\"" in js and "新增上限一律當 0%" in js
     csv = js[js.index("function exportCSV"):][:900]
     assert "'資料截止','性質','計分規則','介面版本'" in csv and "late()?'':r.cap" in csv                       # 過期就不匯出追價上限
     log = js[js.index("if(k==='log')"):][:300]

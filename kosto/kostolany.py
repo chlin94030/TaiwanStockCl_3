@@ -178,7 +178,7 @@ def _k_hands(c):
     return inst - marg
 
 
-@factor("k_resilience", "K", 1, ("short", "mid", "long"), "利空不跌／利多不漲")
+@factor("k_resilience", "K", 1, ("short", "mid", "long"), "逆市韌性（大盤重挫日的相對表現）")
 def _k_res(c):
     P = c.P
     r = P["ret"].astype(float).where(P["tradable"])

@@ -947,8 +947,8 @@ def picks_of(res: dict | None, h: str = "mid", n: int = 8) -> list[dict]:
     return [{"ticker": p["ticker"], "name": p.get("name", ""), "kept": bool(p.get("kept"))} for p in (lt.get("picks") or [])[:n]]
 
 
-STANCE_ZH = {"watch": ("空手觀望", "#5c667a"), "add": ("分批加碼", "#254aa5"), "trim": ("減碼避險", "#95306a"),
-             "hold_up": ("續抱・不追高", "#254aa5"), "plan": ("照計畫執行", "#254aa5")}
+STANCE_ZH = {"watch": ("空手觀望", "#5c667a"), "add": ("分批加碼", "#2552aa"), "trim": ("減碼避險", "#9c1854"),
+             "hold_up": ("續抱・不追高", "#2552aa"), "plan": ("照計畫執行", "#2552aa")}
 
 
 def stance(rep: dict) -> dict:
@@ -990,7 +990,7 @@ def pause(rep: dict | None, cutoff, lag: int) -> dict | None:
     line = {"text": f"研究資料落後 {lag} 個交易日：不照名單新增部位，等下一次每日研究。", "ev": "ref"}
     adv = {k: [line, *xs] for k, xs in adv.items()} or {"conservative": [line], "aggressive": [line]}
     return {**rep, "headline": [x for x in rep.get("headline") or [] if keep(x)], "analysis": an, "advice": adv, "picks": [], "focus": [x for x in rep.get("focus") or [] if keep(x.get("text")) and keep(x.get("title"))],
-            "stance": {"code": "pause", "zh": "名單暫停", "color": "#95306a", "why": f"研究資料截至 {d:%m/%d}，落後 {lag} 個交易日；依規則不排名、不給價位", "ev": "ref"}}
+            "stance": {"code": "pause", "zh": "名單暫停", "color": "#9c1854", "why": f"研究資料截至 {d:%m/%d}，落後 {lag} 個交易日；依規則不排名、不給價位", "ev": "ref"}}
 
 
 ACT_WORDS = re.compile("照(中線|模型)?名單|照計畫|買進區|新買進|新進股|掛單|進場|全部執行|執行|補足|補名單|只買|只新買|(?<!不)(加碼|承接|分批)|分 ?[0-9]")

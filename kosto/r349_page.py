@@ -1,6 +1,6 @@
 """v3.49「3.49 研究室」頁面（app.py 的 page_r349 呼叫）：R2′ 影子名單、族權重、帳戶壓力預算、落差歸因、制度與檢定。
 
-研究副本：不是正式推薦、不進今日選股；與正式名單衝突時以正式名單為準。所有互動計算只在這次連線內，不寫檔。
+研究副本：不是正式名單、不進今日選股；與正式名單衝突時以正式名單為準。所有互動計算只在這次連線內，不寫檔。
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ def _pp(x, d=2) -> str:
 
 def render(out: dict | None, res_r349: bool, p: dict, ctx: dict | None = None) -> None:
     st.markdown(ui.section("3.49 R2′ 影子模型",
-                           "研究副本：不是正式推薦，不進「今日選股」；規格 r2p-rc11 已凍結（docs/v3.49_protocol.md），"
+                           "研究副本：不是正式名單，不進「今日選股」；規格 r2p-rc11 已凍結（docs/v3.49_protocol.md），"
                            "3.49.1 勘誤 E1 於前瞻開始前修正（docs/v3.49.1_protocol.md）"),
                 unsafe_allow_html=True)
     out = out or {}
@@ -46,7 +46,7 @@ def render(out: dict | None, res_r349: bool, p: dict, ctx: dict | None = None) -
 def _today(out: dict) -> None:
     if out.get("halt"):
         st.warning("今天不發 R2′ 研究名單：" + out["halt"])
-    rows = [[ui.badge("通過", "#254aa5") if c["ok"] else ui.badge("未通過", "#95306a"), ui.esc(c["name"]), ui.esc(c["text"])]
+    rows = [[ui.badge("通過", "#2552aa") if c["ok"] else ui.badge("未通過", "#9c1854"), ui.esc(c["name"]), ui.esc(c["text"])]
             for c in out.get("contract") or []]
     if rows:
         with st.expander("資料契約（失效即停）", expanded=bool(out.get("halt"))):
@@ -134,7 +134,7 @@ def _account(p: dict, ctx: dict | None = None) -> None:
     a = R.account_cap(L, d, mdd, reserve, [(etf, etf_mdd)] if etf > 0 else [], float(p["stress_mult"]))
     stt = R.cap_status(held, a["cap"])
     st.session_state["kq_stress_room"] = max(0.0, a["cap"] - held)          # v3.51.0 給 kosto.capgate：壓力後還能再放多少（只存在這次開啟的頁面）
-    col = {"over": "#95306a", "under": "#8a5a00", "ok": "#254aa5"}[stt["level"]]
+    col = {"over": "#9c1854", "under": "#8a5a00", "ok": "#2552aa"}[stt["level"]]
     st.markdown(ui.cards([("剩餘緩衝 b", _pp(a["buffer"]), f"1 −（1 − {L_opt}）÷（1 − {_pp(d, 1)}）"),
                           ("模型部位上限", _pp(a["cap"]), f"壓力跌幅 {_pp(a['model_stress'], 3)}；準備 {_pp(reserve)}"),
                           ("其他資產壓力", _pp(a["other_stress"]), "0050 以 1.25 × 歷史回撤計"),
@@ -164,7 +164,7 @@ def _forced(L: float, held: float, mdd: float, reserve: float, others: list, p: 
 
 
 def _mix(L: float, d: float, reserve: float, mdd: float, etf_mdd: float, p: dict, ctx: dict) -> None:
-    """R-02：推薦組合（例如 K4＝0050 五成＋中線五成）和 L 是否衝突；衝突時依同一套公式下修，差額放現金。"""
+    """R-02：規則選出的組合（例如 K4＝0050 五成＋中線五成）和 L 是否衝突；衝突時依同一套公式下修，差額放現金。"""
     from .checkup import CANDS, WEIGHTS
     zh = dict(CANDS)
     mdd_map = {"mid": mdd, "short": mdd, "long": mdd, "0050": etf_mdd, "TSMC": etf_mdd}

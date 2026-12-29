@@ -49,7 +49,7 @@ def test_an_expired_day_hides_the_old_list_on_the_front_page():
     """標題說「今日排名暫停」，下面就不能再擺一份有名次、有價格的名單。"""
     s = func("page_home")
     a = s[s.index("if paused():"):s.index("header_tail(")]
-    assert "st.expander(" in a and "回顧，不是今天的推薦" in a and a.count("why_section") == 2 and a.index("st.expander(") < a.index("why_section")
+    assert "st.expander(" in a and "回顧，不是今天的名單" in a and a.count("why_section") == 2 and a.index("st.expander(") < a.index("why_section")
     assert '"day"' in func("list_board") or 'day=f"{data_day(B):%m/%d} "' in func("board_kw")
 
 
@@ -57,7 +57,7 @@ def test_an_expired_day_hides_the_old_list_on_the_front_page():
 def test_every_old_rule_is_rescaled_once():
     raw = "a{border-top:5px solid var(--ink);font-weight:900;font-size:34px} b{border-bottom:3px solid var(--ink)} c{font:900 64px/1 var(--sans)} d{font-size:13px;color:#2743d3}"
     c = skin.refine(raw)
-    assert "top:5px" not in c and "3px solid var(--ink)" not in c and "900" not in c and "font-size:20.5px" in c and "29.2px" in c and "font-size:13px" in c and "#254aa5" in c
+    assert "top:5px" not in c and "3px solid var(--ink)" not in c and "900" not in c and "font-size:20.5px" in c and "29.2px" in c and "font-size:13px" in c and "#2552aa" in c
     assert skin.refine(c) == skin.refine(skin.refine(c)) or skin.px(15) == 15                      # 15px 以下不再縮
     for dark in (True, False):
         css = ui.css(dark)
@@ -103,11 +103,11 @@ def test_head_tiles_and_gates():
     assert h.count("<h1>") == 1 and h.count("<span>") == 2 and "class='warn'" in h
     g = {"addable": 0.0, "steps": [{"k": k, "zh": k, "ok": i < 3, "why": "還差 12 份"} for i, k in enumerate("abcdef")]}
     x = DK.gates(g)
-    assert x.count("<li") == 6 and x.count("class='ok'") == 3 and x.count("class='at'") == 1 and "0%" in x and "還差 12 份" in x
+    assert x.count("<li") == 6 and x.count("<li class='ok'") == x.count("<path class='ok'") == 3 and x.count("<li class='at'") == x.count("<path class='at'") == 1 and "0%" in x and "還差 12 份" in x
     p = DK.perf([("短線", -.188, -.113), ("中線", -.179, -.128)], 39)
     assert "-18.8%" in p and "-11.3%" in p and "樣本還太少" in p and "還沒有上線以後的紀錄" in DK.perf([])
-    q = DK.perf([("短線", -.02, .01)])                                                             # 賠錢往左、賺錢往右：不能只看長短
-    assert "class='m' style='margin-left:0.0%;width:66.7%'" in q and "class='g' style='margin-left:66.7%;width:33.3%'" in q and "--z:66.7%" in q
+    q = DK.perf([("短線", -.13525, -.13075)])                                                      # 差用沒有四捨五入的數字相減：−13.5 和 −13.1 的差是 −0.5，不是 −0.4
+    assert "<td>-13.5%</td><td>-13.1%</td><td>−0.5</td>" in q
     assert DK.spark([1, 2, 3, 4, 5, 6]).startswith("<svg") and DK.spark([1]) == ""
 
 
@@ -141,7 +141,7 @@ console.log(JSON.stringify({same:before===JSON.stringify(R.rows.map(r=>[r.t,r.sc
     for q in x["out"]:
         p = dict(q["pos"])
         assert p["基本面"] is None and p["籌碼面"] is None and "看不到基本面和籌碼面" in q["html"]          # 只有價量的資料要直說，不能假裝有三面
-        assert q["line"] == "技術面" + ("推薦" if p["技術面"] >= 70 else "偏弱" if p["技術面"] < 40 else "普通")
+        assert q["line"] == ("技術在前 30%" if p["技術面"] >= 70 else "技術面後 40%" if p["技術面"] < 40 else "技術面中段")
 
 
 def test_small_moves_and_counts_read_properly():

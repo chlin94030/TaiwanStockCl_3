@@ -64,7 +64,7 @@ def main() -> dict:
         assert "沒有通過" in a and a.count("沒有通過") == 5 and b.count("不支持") == 4
         # 版面：3.49.9 是封面、蛋盒、開版、前兩名的研究短評；3.52.0 使用者要求拿掉插圖，改查一句結論、四格、每一檔的理由（不只前兩名）
         at, x = page("home")
-        assert "class='kd-hd'" in x and "離年線" in x and x.count("<details class='r'>") >= 2 and x.count("什麼情況算看錯") == x.count("<details class='r'>")
+        assert "class='kd-hd" in x and "離年線" in x and x.count("<details class='r'>") >= 2 and x.count("什麼情況算看錯") == x.count("<details class='r'>")
         import json
         from kosto import openers
         for u in ("picks", "market"):

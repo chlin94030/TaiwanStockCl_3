@@ -12,12 +12,12 @@ from .config import STAGES
 
 # 原著的定義（成交量、持股人數）與該做的事
 STAGE_INFO = {
-    "A1": dict(name="修正階段（上漲起點）", book="成交量小、持股人數少", act="買入", color="#254aa5"),
+    "A1": dict(name="修正階段（上漲起點）", book="成交量小、持股人數少", act="買入", color="#2552aa"),
     "A2": dict(name="相隨階段（上漲）", book="成交量和持股人數增加", act="等待、保留股票", color="#8fb1ff"),
     "A3": dict(name="過熱階段（上漲末段）", book="成交量異常活躍、持股人數多；X 點最高", act="賣出", color="#d9a441"),
     "B1": dict(name="修正階段（下跌起點）", book="成交量小、持股人數開始下降", act="賣出", color="#d0602a"),
-    "B2": dict(name="相隨階段（下跌）", book="成交量增加、持股人數繼續降低", act="等待、保留現金", color="#95306a"),
-    "B3": dict(name="過熱階段（下跌末段）", book="成交量很大、持股人數很低；Y 點最低", act="買入", color="#159a90"),
+    "B2": dict(name="相隨階段（下跌）", book="成交量增加、持股人數繼續降低", act="等待、保留現金", color="#9c1854"),
+    "B3": dict(name="過熱階段（下跌末段）", book="成交量很大、持股人數很低；Y 點最低", act="買入", color="#229d91"),
 }
 
 # 原著原則 → 模型做法 → 歷史驗證 → 狀態（v1.1～v3.3 的結論）

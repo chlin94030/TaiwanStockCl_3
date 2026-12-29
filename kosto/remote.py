@@ -12,6 +12,7 @@ from .store import GROUPS
 
 DATA_TAG = "kosto-data"
 RESEARCH_TAG = "kosto-research"
+SEALS_TAG = "kosto-seals"                                                  # v3.53.0 每天一個封存收件檔；和研究結果分開放，只准新增
 API = "https://api.github.com"
 
 
@@ -67,6 +68,39 @@ def upload_asset(repo: str, tag: str, path: str, token: str) -> None:
         h = _headers(token)
         h["Content-Type"] = "application/octet-stream"
         requests.post(up, headers=h, params={"name": name}, data=f, timeout=600).raise_for_status()
+
+
+def list_assets(repo: str, tag: str, token: str | None = None) -> list[dict]:
+    """這個 Release 的全部檔案（名稱、大小、GitHub 記的 created_at、digest）；沒有這個 Release 回空的。"""
+    r = requests.get(f"{API}/repos/{repo}/releases/tags/{tag}", headers=_headers(token), timeout=30)
+    if r.status_code == 404:
+        return []
+    r.raise_for_status()
+    out, p = [], 1
+    while p < 12:
+        q = requests.get(f"{API}/repos/{repo}/releases/{r.json()['id']}/assets", headers=_headers(token), params={"per_page": 100, "page": p}, timeout=30)
+        q.raise_for_status()
+        out += q.json()
+        if len(q.json()) < 100:
+            break
+        p += 1
+    return out
+
+
+def upload_once(repo: str, tag: str, name: str, data: bytes, token: str) -> str:
+    """只在還沒有同名檔時上傳。回傳 "ok"（我放進去了）或 "exists"（已經有了；不刪、不覆蓋）。"""
+    r = requests.get(f"{API}/repos/{repo}/releases/tags/{tag}", headers=_headers(token), timeout=30)
+    if r.status_code == 404:
+        r = requests.post(f"{API}/repos/{repo}/releases", headers=_headers(token), timeout=30,
+                          json={"tag_name": tag, "name": tag, "body": "KOSTO 每日封存收件檔：只新增、不覆蓋；時間以 GitHub 記的 created_at 為準", "make_latest": "false"})
+    r.raise_for_status()
+    h = _headers(token)
+    h["Content-Type"] = "application/json"
+    q = requests.post(r.json()["upload_url"].split("{")[0], headers=h, params={"name": name}, data=data, timeout=60)
+    if q.status_code == 422:                                               # already_exists：另一個執行先放進去了
+        return "exists"
+    q.raise_for_status()
+    return "ok"
 
 
 def dispatch(repo: str, workflow_file: str, token: str, ref: str = "main", inputs: dict | None = None) -> None:

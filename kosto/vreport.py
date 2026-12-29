@@ -25,12 +25,12 @@ import pandas as pd
 HZ = {"short": "短線", "mid": "中線", "long": "長線"}
 LEVEL = {"high": "優先處理", "mid": "留意", "info": "參考"}
 CSS = """body{font-family:-apple-system,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;max-width:1040px;margin:0 auto;padding:18px;color:#2b3447;line-height:1.6}
-h1{font-size:1.5rem;margin:.2rem 0}h2{font-size:1.15rem;border-bottom:2px solid #254aa5;padding-bottom:4px;margin-top:2rem}h3{font-size:1rem;margin-top:1.2rem}
+h1{font-size:1.5rem;margin:.2rem 0}h2{font-size:1.15rem;border-bottom:2px solid #2552aa;padding-bottom:4px;margin-top:2rem}h3{font-size:1rem;margin-top:1.2rem}
 .mut{color:#5c667a;font-size:.88rem}table{border-collapse:collapse;width:100%;font-size:.8rem;margin:.5rem 0;display:block;overflow-x:auto}
 th,td{border:1px solid #dde2eb;padding:4px 6px;text-align:right;white-space:nowrap}th{background:#eef1f6}td.l,th.l{text-align:left;white-space:normal}
 .card{border:1px solid #dde2eb;border:0;border-top:2px solid var(--c,#101828);padding:10px 14px;margin:.6rem 0;background:#f6f8fb}
 .pos{color:#d3262f}.neg{color:#12804a}.tag{display:inline-block;padding:0 8px;border-radius:10px;font-size:.75rem;color:#fff}
-.banner{background:#fbf1d9;color:#7a4f00;border:1px solid #b8860b;padding:10px;margin:10px 0;font-weight:600}
+.banner{background:#fbf1d9;color:#7a4f00;border:1px solid #ba7f14;padding:10px;margin:10px 0;font-weight:600}
 @media print{h2{page-break-before:auto}table{display:table}}"""
 
 
@@ -429,7 +429,7 @@ def readme(inp: dict) -> str:
 * 3.49.2 起「因子健康」的權重是正式模型真正用的權重（含成長假說、V24 假說與營收相對同業疊加）；3.49.1 以前的報告這一張表的權重有誤。
 * 成本口徑：個股來回 0.671%（含單邊滑價 0.1%）；0050 來回約 0.371%（ETF 稅 0.1%、單邊滑價 0.05%）。兩者滑價假設不同，比較時請留意。
 * validation_summary.json：機器可讀的摘要；想請 AI 協助看模型怎麼修正時，可以直接附上這個檔案。
-* csv/：同 Excel 的每一張表。「落後原因」把和 0050 的差拆成五塊；「五個面向歷史」是技術面、基本面、籌碼面、估值、穩定度的推薦過去準不準（v3.52.0）。
+* csv/：同 Excel 的每一張表。「落後原因」把和 0050 的差拆成五塊；「五個面向歷史」是技術面、基本面、籌碼面、估值、穩定度在同池前 30% 的過去準不準（v3.52.0）。
 * evidence/：可以由第三方重算的帳（封存稽核、逐席時鐘、資金對帳、上限矩陣、有效權重、發榜紀錄……），和每日研究 report.zip 裡的同一份。
 
 怎麼用來修正模型（原則）：
@@ -564,9 +564,10 @@ def sheets_of(inp: dict, dx: list[dict]) -> dict:
     lw = inp.get("lagwhy")
     S["落後原因"] = lw.assign(期間=lw["h"].map(lambda q: HZ.get(q, q))).drop(columns=["h"]) if isinstance(lw, pd.DataFrame) and len(lw) else pd.DataFrame()      # v3.52.0
     fp = inp.get("facet_proof") or {}
-    S["五個面向歷史"] = pd.DataFrame([{"期間": HZ.get(h, h), "面向": k, "推薦組比同池多": v["hi"]["mean"], "t值": v["hi"]["t"], "推薦減偏弱": v["gap"]["mean"], "換股日數": v["hi"]["n"], "母池": x.get("pool")}
-                                    for h, x in fp.items() for k, v in (x.get("facets") or {}).items()] + [{"期間": HZ.get(h, h), "面向": f"三面裡 {c['k']} 面推薦", "推薦組比同池多": c["mean"], "t值": c["t"], "換股日數": c["n"], "母池": x.get("pool")}
-                                    for h, x in fp.items() for c in x.get("count") or []])
+    fk = lambda h, k: (fp.get("rows") or {}).get(f"{h}|{k}") or {}                                         # noqa: E731
+    fr_ = lambda h, x, nm, v, c: {"期間": HZ.get(h, h), "這一群": nm, "比同池多": v["mean"], "95%下": c.get("lo"), "95%上": c.get("hi"), "p": c.get("p"), "27項校正後p": c.get("holm"), "校正後成立": c.get("ok"), "換股日數": v["n"], "母池": x.get("pool")}      # noqa: E731
+    S["五個面向歷史"] = pd.DataFrame([fr_(h, x, f"{k} 前 30%", v["hi"], fk(h, k)) for h, x in (fp.get("h") or {}).items() for k, v in (x.get("facets") or {}).items()]
+                                    + [fr_(h, x, f"三面裡 {c['k']} 面在前 30%", c, fk(h, f"n{c['k']}")) for h, x in (fp.get("h") or {}).items() for c in x.get("count") or []])
     S["稽核摘要"] = pd.DataFrame([{"名稱": k, **v} for k, v in (inp.get("audit") or {}).items()])
     rb = inp.get("rebound") or {}
     S["反彈檢驗"] = pd.DataFrame([{"條件": k, "期間": hz, **v} for k, d in rb.items() if isinstance(d, dict) for hz, v in d.items() if isinstance(v, dict)])
@@ -583,7 +584,7 @@ def html_of(inp: dict, dx: list[dict]) -> str:
         p.append("<div class='banner'>示範模式（合成資料）：數字只用來展示報告格式，沒有投資意義。</div>")
     p.append(f"<div class='card' style='--c:{col}'><b>{esc(vs.get('title', ''))}</b><ul>" + "".join(f"<li>{esc(x)}</li>" for x in vs.get("lines") or []) + "</ul></div>")
     p.append("<h2>0. 模型修正參考（依固定規則自動整理，只給線索）</h2>")
-    tagc = {"high": "#d3262f", "mid": "#8a5a00", "info": "#254aa5"}
+    tagc = {"high": "#d3262f", "mid": "#8a5a00", "info": "#2552aa"}
     p.append("".join(f"<div class='card' style='--c:{tagc[d['level']]}'><span class='tag' style='background:{tagc[d['level']]}'>{LEVEL[d['level']]}</span> "
                      f"<b>{esc(d['area'])}</b>：{esc(d['finding'])}<div class='mut'>建議做法：{esc(d['action'])}</div></div>" for d in dx))
     p.append("<div class='mut'>原則：任何改動都要先寫預先宣告的規則、用沒用過的期間檢驗、影子模型前瞻滿 120 個交易日，通過門檻才進主模型。</div>")

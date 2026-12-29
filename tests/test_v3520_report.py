@@ -104,10 +104,10 @@ def test_a_lagging_horizon_says_which_part_lost_the_money():
 
 def test_the_zip_carries_the_recomputable_evidence_and_the_new_sheets():
     z = zipfile.ZipFile(io.BytesIO(VR.build({"version": "3.52.0", "data_last": "2026-12-24", "built_at": "x", "lagwhy": LAG, "evidence": {"seal_audit.csv": pd.DataFrame({"a": [1]}), "basis.json": {"k": 1}, "note.txt": "ok"},
-                                             "facet_proof": {"mid": {"pool": "INST2Y100", "facets": {"技術面": {"hi": {"mean": .01, "t": 2.1, "n": 300}, "gap": {"mean": .02}}}, "count": [{"k": 3, "mean": .01, "t": 1.0, "n": 50}]}}})))
+                                             "facet_proof": {"h": {"mid": {"pool": "INST2Y100", "facets": {"tech": {"hi": {"mean": .01, "t": 2.1, "n": 300}, "gap": {"mean": .02}}}, "count": [{"k": 3, "mean": .01, "t": 1.0, "n": 50}]}}, "rows": {"mid|tech": {"lo": -.01, "hi": .03, "p": .04, "holm": .9, "ok": False}}}})))
     names = set(z.namelist())
     assert {"evidence/seal_audit.csv", "evidence/basis.json", "evidence/note.txt", "csv/落後原因.csv", "csv/五個面向歷史.csv"} <= names
-    assert "三面裡 3 面推薦" in z.read("csv/五個面向歷史.csv").decode("utf-8-sig") and "evidence/" in z.read("README_先看這裡.txt").decode("utf-8")
+    assert "三面裡 3 面在前 30%" in z.read("csv/五個面向歷史.csv").decode("utf-8-sig") and "evidence/" in z.read("README_先看這裡.txt").decode("utf-8")
     assert VR.build({"version": "x"})                                                            # 舊的輸入（沒有這些欄）照樣能匯出
 
 

@@ -1,0 +1,53 @@
+{
+ "rule": "capgate",
+ "schema": 1,
+ "forward_unit": "不重疊、已結清、封存時間能證明早於可成交截止的名單",
+ "statistic": "平均費後超額 ÷（標準差／√n），雙邊都扣成本",
+ "critical_t": {
+  "short": 2.7,
+  "mid": 3.1,
+  "long": 2.85
+ },
+ "strict": "下緣必須大於 0；等於 0 不過",
+ "first_look": {
+  "short": 52,
+  "mid": 12,
+  "long": 12
+ },
+ "max_looks": {
+  "short": 5,
+  "mid": 5,
+  "long": 2
+ },
+ "phi_max": {
+  "value": 0.3,
+  "rule": "估計值等於上限可以過，大於就只觀察；估不出來當作不過"
+ },
+ "cap_after_pass": 0.05,
+ "ladder_after_expand": [
+  0.1,
+  0.25,
+  0.4
+ ],
+ "between": "5% 與 10% 之間沒有定義：核准寫 7% 一律只算 5%",
+ "account_max": 0.4,
+ "family": {
+  "family_alpha": 0.05,
+  "per_horizon": 0.016666666666666666,
+  "crit": {
+   "short": 3.35,
+   "mid": 3.7,
+   "long": 3.4
+  },
+  "worst_sum": {
+   "old": 0.11626666666666666,
+   "new": 0.048466666666666665
+  }
+ },
+ "false_release": {
+  "R": 40000,
+  "note": "gate_power.csv；5% 是每個期間各自的目標，三個期間合計最壞約 11%，所以沒過合計門檻以前合計最多 5% 部位"
+ },
+ "shadow_need": 12,
+ "version_change": "重大改版換新代號，前瞻從零累積；停用的線不能用舊代號回來"
+}

@@ -57,7 +57,7 @@ def main() -> dict:
         t0 = time.time()
         at, x, u = page("home")
         n = x.count("<details class='r'>")                                                                         # 3.52.0 名單總表：一檔一列
-        assert "class='kd-hd'" in x and "class='kd-ts n4'" in x and n >= 3 and not u                               # 一句結論、四格、名單；一張照片都沒有
+        assert "class='kd-hd" in x and "class='kd-ts n4'" in x and n >= 3 and not u                               # 一句結論、四格、名單；一張照片都沒有
         out["home"] = {"檔數": n}
         for h in ("short", "long"):                                                                                # 換持有天數，名單照片跟著換
             next(g for g in at.button_group if g.key == "fq_h").set_value([h])

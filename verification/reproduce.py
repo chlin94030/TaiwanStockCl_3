@@ -30,13 +30,22 @@ def step(name, fn):
 
 
 def sums():
-    bad = n = 0
+    """逐檔核對雜湊。精簡審查包拿掉的檔寫在「審查包說明.md」，只有寫在那裡而且真的不存在的才不算；內容不同、或沒列出來卻不見，都算不符。"""
+    note = ROOT / "審查包說明.md"
+    gone = {x[2:].strip() for x in note.read_text(encoding="utf-8").split("拿掉的檔", 1)[-1].splitlines() if x.startswith("- ")} if note.is_file() else set()
+    same, bad, cut = 0, [], 0
     for line in (ROOT / "SHA256SUMS.txt").read_text(encoding="utf-8").splitlines():
         h, p = line.split("  ", 1)
-        n += 1
         f = ROOT / p
-        bad += not f.is_file() or hashlib.sha256(f.read_bytes()).hexdigest() != h
-    return bad == 0, f"{n} 個檔案，{bad} 個不符"
+        if f.is_file():
+            ok = hashlib.sha256(f.read_bytes()).hexdigest() == h
+            same += ok
+            bad += [] if ok else [p]
+        elif p in gone:
+            cut += 1
+        else:
+            bad.append(p)
+    return not bad and same > 0, f"{same} 個檔案相符，{len(bad)} 個不符" + (f"：{bad[:3]}" if bad else "") + (f"；{cut} 個舊截圖與 PDF 不在精簡包（清單在 審查包說明.md）" if cut else "")
 
 
 def py(*a, tail=1, timeout=1800):
@@ -97,7 +106,7 @@ def real_lists():
 
 def catalog():
     import csv
-    with open(ROOT / "docs" / "v3520" / "factors" / "catalog.csv", encoding="utf-8-sig") as f:
+    with open(ROOT / "docs" / "v3530" / "factors" / "catalog.csv", encoding="utf-8-sig") as f:
         t = list(csv.DictReader(f))
     ids = {r["id"] for r in t}
     sys.path.insert(0, str(ROOT))
@@ -141,6 +150,12 @@ if __name__ == "__main__":
     a = ap.parse_args()
     print(f"Python {sys.version.split()[0]}｜{ROOT}")
     step("檔案雜湊 SHA256SUMS", sums)
+    if not (ROOT / "artifacts" / "bundle.npz").is_file():
+        step("產生示範資料並跑完一次每日研究（約 5～8 分鐘，只有第一次）", lambda: py("cli.py", "demo", "--stocks", "300", "--seed", "7"))
+    step("RC18：席數、日曆、三個 0050、11/23、摩擦、權重橋、影子線（真實 12/24）", lambda: py("verification/real_rc18.py"))
+    step("RC18：T01～T12 反例與 3.53.0 新測試", lambda: tests("tests/test_v3530_*.py"))
+    step("RC18 指定的檔案（合成，驗格式與對帳）", lambda: py("verification/rc18_pack.py"))
+    step("三個期間合計的誤放率（60,000 組）", lambda: py("verification/family_size.py"))
     step("兩份審查的 20 個反例，答案和審查者要的一樣", lambda: py("verification/rc17_cases.py"))
     step("RC17 第 4 節的 20 個數字，用真實名單重算", lambda: py("verification/real_lists.py"))
     step("使用者 12/24 報告的 49 份到期名單，不讀 App 的程式重算", lambda: py("verification/real_1224.py"))

@@ -143,6 +143,7 @@ def make_seal(res: dict, meta: dict, cfg: dict, version: str, now=None, commit: 
             "config_hash": config_hash(cfg or {}), "commit": (commit if commit is not None else os.getenv("GITHUB_SHA", ""))[:12],
             "ts": {"period": asof, "effective": next_trading(asof), "sources": dict(meta.get("data_dates") or {}),
                    "fetched": meta.get("built"), "sealed": now.isoformat(timespec="seconds")},
+            **({"run": {"id": os.getenv("GITHUB_RUN_ID", ""), "started": os.getenv("KOSTO_RUN_STARTED", "")}} if os.getenv("GITHUB_RUN_ID") else {}),                      # v3.53.0 對得回 GitHub 的那一次執行、幾點開始跑
             "signal_date": signal,
             "contract": {"ok": bool(ds.get("final", ds.get("complete", False))) and not ds.get("signal_regress"),
                          "text": str(ds.get("text", ""))[:200], "late": dict(ds.get("late") or {}), "r349_failed": bad,

@@ -15,7 +15,7 @@ from .svg import bar_chart, heat_table, line_chart, stage_strip
 from .universe import RULE_ZH
 
 CSS = """
-:root{--bg:#ffffff;--fg:#2b3447;--mut:#5c667a;--line:#dde2eb;--card:#f6f8fb;--acc:#254aa5;--up:#d3262f;--dn:#12804a}
+:root{--bg:#ffffff;--fg:#2b3447;--mut:#586480;--line:#dde2eb;--card:#f6f8fb;--acc:#2552aa;--up:#d3262f;--dn:#12804a}
 @media (prefers-color-scheme: dark){:root{--bg:#101828;--fg:#dde2eb;--mut:#8791a5;--line:#2b3548;--card:#2b3447;--acc:#8fb1ff;--up:#ff7070;--dn:#3fcf8e}}
 body{background:var(--bg);color:var(--fg);font-family:-apple-system,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;
 max-width:1000px;margin:0 auto;padding:16px;line-height:1.55}
@@ -75,7 +75,7 @@ KOSTO_MAP = [
     ("M 頭 / W 底", "k_mw 因子 + M 頭禁止買進", ["k_mw", "dtop"]),
     ("戒1 不跟著建議跑、媒體過度樂觀", "k_calm 避開爆量急漲與融資暴增", ["k_calm"]),
     ("律3 耐心、戒6 不對風吹草動反應", "遲滯續抱（名次仍在前 K×遲滯倍數 就不換股）", ["hyst"]),
-    ("戒3 不要想把賠掉的再賺回來", "持有期停損（v1.1 預設關閉，改為推薦表『警戒價』提醒）", ["stop"]),
+    ("戒3 不要想把賠掉的再賺回來", "持有期停損（v1.1 預設關閉，改為名單上的『警戒價』提醒）", ["stop"]),
     ("整體：科斯托蘭尼因子族群", "精簡模型中 K 因子與其他因子公平競爭；加強版保留最強 2 個 K 因子 30%；階層式用最低權重 λ", ["K"]),
     ("律2 足夠資金免受壓力、律9 考慮所有風險", "不融資、8 檔名次加權（v1.7 8 檔；v3.0 三個期間都 1.5→0.5）、流動性容量限制（買進金額≤20日均量0.5%）", []),
     ("戒8 不要只想獲利就賣掉", "不設停利；只要分數仍佳就續抱", []),
@@ -135,7 +135,7 @@ def hints(H: dict) -> list[str]:
     if "short" in H and "mid" in H:
         ov = _pick_overlap(H["short"], H["mid"])
         if np.isfinite(ov) and ov >= 0.5:
-            out.append(f"短線與中線同一天的推薦平均重疊 {ov:.0%}（v1.5 短線＝中線的慢α分數、每 5 日檢視）→ "
+            out.append(f"短線與中線同一天的名單平均重疊 {ov:.0%}（v1.5 短線＝中線的慢α分數、每 5 日檢視）→ "
                        "兩者擇一操作即可：能每週檢查用短線、每月檢查用中線；同時操作等於重複持有同一批股票。")
     return out or ["本次未偵測到需要優先調整的項目。"]
 
@@ -233,7 +233,7 @@ def build_html(res: dict, cfg: dict, comparison: tuple | None = None) -> str:
     # ---------------- today's picks
     first = next(iter(H.values()))
     lt0 = first["latest"]
-    p.append(f"<h2>2. 今日推薦（{lt0['date']} 收盤後）</h2>")
+    p.append(f"<h2>2. 今日名單（{lt0['date']} 收盤後）</h2>")
     p.append(f"<div class='card'>市場雞蛋階段：<b>{STAGE_ZH.get(lt0['market_stage'], lt0['market_stage'])}</b></div>")
     for h, r in H.items():
         lt = r["latest"]
@@ -326,7 +326,7 @@ def build_html(res: dict, cfg: dict, comparison: tuple | None = None) -> str:
         s = comparison[1]
         p.append(table(s, {c: "pct" for c in s.columns if "報酬" in c or "平均" in c or "新減舊" in c} |
                        {c: "pct0" for c in s.columns if "勝" in c or "涵蓋" in c} | {"差異t值": "{:.2f}"}))
-        p.append("<p class='mut'>新模型取「舊模型訊號日之前最近一次」的推薦，以相同進場日計算；t 值 > 2 才算顯著差異。</p>")
+        p.append("<p class='mut'>新模型取「舊模型訊號日之前最近一次」的名單，以相同進場日計算；t 值 > 2 才算顯著差異。</p>")
     # ---------------- Kostolany map
     p.append("<h2>6. 《一個投機者的告白》觀念 → 程式規則 → 實測貢獻</h2>")
     rows = []
@@ -435,7 +435,7 @@ def build_excel(res: dict, comparison=None) -> bytes:
             tag = {"short": "短", "mid": "中", "long": "長"}[h]
             lt = r["latest"]
             pd.DataFrame([dict(x, reasons="；".join(x["reasons"]), risk="；".join(x["risk"])) for x in lt["picks"]]).to_excel(
-                xw, sheet_name=_xls_name(f"{tag}_今日推薦"), index=False)
+                xw, sheet_name=_xls_name(f"{tag}_今日名單"), index=False)
             pd.DataFrame([dict(x, reasons="；".join(x["reasons"]), risk="；".join(x["risk"])) for x in lt["alternates"]]).to_excel(
                 xw, sheet_name=_xls_name(f"{tag}_備選"), index=False)
             r["pool_table"].to_excel(xw, sheet_name=_xls_name(f"{tag}_母池測試"), index=False)
@@ -451,7 +451,7 @@ def build_excel(res: dict, comparison=None) -> bytes:
                 r["validation"]["folds"].to_excel(xw, sheet_name=_xls_name(f"{tag}_時序區塊"), index=False)
             tr = r["tranches"].copy()
             tr["picks"] = tr["picks"].map(lambda x: "|".join(x))
-            tr.to_excel(xw, sheet_name=_xls_name(f"{tag}_每期推薦紀錄"), index=False)
+            tr.to_excel(xw, sheet_name=_xls_name(f"{tag}_每期名單紀錄"), index=False)
             r["nav"].to_excel(xw, sheet_name=_xls_name(f"{tag}_淨值"))
         mk = res["market"].copy()
         mk.to_excel(xw, sheet_name="市場階段")
@@ -522,6 +522,14 @@ def build_zip(res: dict, cfg: dict, comparison=None) -> bytes:
             from .evidence3 import tables as t3
             for nm, t in t3(res["evidence3"]).items():
                 z.writestr(f"evidence/{nm}.csv", t.to_csv(index=False).encode("utf-8-sig"))
+        if res.get("evidence4"):                                                    # v3.53.0 第四組：重估頻率、逐項與整族移除、選池 × 籌碼、組合方法、產業分錯
+            from .evidence4 import tables as t4
+            for nm, t in t4(res["evidence4"]).items():
+                z.writestr(f"evidence/{nm}.csv", t.to_csv(index=False).encode("utf-8-sig"))
+        if res.get("weight_bridge"):
+            z.writestr("evidence/weight_bridge.csv", pd.DataFrame([{**x, **b["meta"]} for b in res["weight_bridge"].values() for x in b["rows"]]).to_csv(index=False).encode("utf-8-sig"))
+        if res.get("facet_proof"):
+            z.writestr("evidence/facet_proof.json", js(res["facet_proof"]))
         if (res.get("lines") or {}).get("rows"):
             z.writestr("evidence/sealed_lines.json", js(res["lines"]))
         if (res.get("openday") or {}).get("rows"):
@@ -533,8 +541,8 @@ def build_zip(res: dict, cfg: dict, comparison=None) -> bytes:
         z.writestr("README.txt", (
             "Kosto Lab 測試報告\n"
             "report.html          完整報告（手機/電腦瀏覽器開啟）\n"
-            "report.xlsx          所有表格（母池測試、模型比較、因子IC、權重歷程、每期推薦…）\n"
+            "report.xlsx          所有表格（母池測試、模型比較、因子IC、權重歷程、每期名單…）\n"
             "config_used.yaml     本次設定；修改後貼回 config/default.yaml 即可重跑\n"
-            "picks_history_*.csv  每期推薦清單（可匯入其他系統或 Kosto Lab 的「新舊比較」）\n"
+            "picks_history_*.csv  每期名單（可匯入其他系統或 Kosto Lab 的「新舊比較」）\n"
             "nav_*.csv            每日淨值；market_stage.csv 市場雞蛋階段\n").encode("utf-8-sig"))
     return buf.getvalue()

@@ -55,7 +55,7 @@ def spark(p):
             f'<polyline points="{" ".join(pts)}" fill="none" stroke="{color}" stroke-width="1.8" vector-effect="non-scaling-stroke"/></svg>')
 
 UP,DOWN="#d3262f","#12804a"
-WIND={"強風":"#254aa5","亂流":"#8a5a00","陣風":"#1f3f8f","無風":"#5c667a"}
+WIND={"強風":"#2552aa","亂流":"#8a5a00","陣風":"#1f3f8f","無風":"#586480"}
 def updown(x):return "var(--muted)" if x is None or not math.isfinite(x) or x==0 else UP if x>0 else DOWN
 
 def css(standalone=True):
@@ -315,7 +315,7 @@ def accountbox(m,demo):
     return ac
 
 def wind_chip(w,prefix=""):
-    return f'<span class="chip solid" style="background:{WIND.get(w,"#5c667a")}">{esc(prefix+w)}</span>' if w else ""
+    return f'<span class="chip solid" style="background:{WIND.get(w,"#586480")}">{esc(prefix+w)}</span>' if w else ""
 
 def detail_bits(r):
     """3.48 個股現行細節（details-v1，只顯示、不進分數）：標籤、三格數字、價位線。"""

@@ -70,10 +70,10 @@ def test_facets_only_explain_and_never_touch_the_model(B):
 
 def test_verdicts_are_fixed_and_share_adds_to_one():
     assert (FA.HI, FA.LO) == (70, 40)
-    assert [FA.verdict("tech", v) for v in (70, 69.9, 40, 39.9, None, float("nan"))] == ["推薦", "普通", "普通", "偏弱", "資料不足", "資料不足"]
-    assert [FA.verdict("value", v) for v in (80, 50, 10)] == ["便宜", "合理", "偏貴"] and [FA.risk_word(v) for v in (80, 50, 10, None)] == ["低", "中", "高", "不明"]
-    assert FA.verdict_line({"tech": 90, "fund": 71, "chip": 70}) == "三面都推薦" and FA.verdict_line({"tech": 90, "fund": 30, "chip": None}) == "技術面推薦"
-    assert FA.verdict_line({"tech": 50, "fund": 10, "chip": 39}) == "沒有一面推薦，基本、籌碼面偏弱"
+    assert [FA.verdict("tech", v) for v in (70, 69.9, 40, 39.9, None, float("nan"))] == ["前 30%", "中段", "中段", "後 40%", "資料不足", "資料不足"]
+    assert [FA.verdict("value", v) for v in (80, 50, 10)] == ["便宜", "中段", "偏貴"] and [FA.risk_word(v) for v in (80, 50, 10, None)] == ["低", "中", "高", "不明"]
+    assert FA.verdict_line({"tech": 90, "fund": 71, "chip": 70}) == "技術、基本、籌碼都在前 30%" and FA.verdict_line({"tech": 90, "fund": 30, "chip": None}) == "技術在前 30%"
+    assert FA.verdict_line({"tech": 50, "fund": 10, "chip": 39}) == "沒有一面在前 30%，基本、籌碼在後 40%"
     s = FA.share({"t_rs120": .189, "f_rev_rel": .15, "f_ep": .068, "f_size": -.063, "t_lowidio": .072})
     assert sum(s.values()) == pytest.approx(1) and s["chip"] == 0 and s["size"] == pytest.approx(.063 / .542)
 
@@ -139,9 +139,11 @@ def test_history_matches_a_slow_rewrite_and_discounts_overlap(B):
     assert h["count"][3]["share"] == pytest.approx(np.mean(n3), abs=1e-9)
 
 
-def test_words_about_the_past_need_a_t_of_two():
-    f = lambda t: FA.proof_word({"hi": {"t": t}})[0]                                                     # noqa: E731
-    assert [f(t) for t in (2.0, 1.99, -1.99, -2.0, None)] == ["歷史：有效", "歷史：看不出效果", "歷史：看不出效果", "歷史：相反", "歷史：樣本不足"]
+def test_words_about_the_past_need_to_survive_the_joint_correction():
+    """3.52.0 是 t 值過 ±2 就寫「有效」；3.53.0 改成 27 個比較一起校正，沒過就只列數字。"""
+    f = lambda ok, m=.004: FA.proof_word({"mean": m, "lo": m - .002, "hi": m + .002, "ok": ok})              # noqa: E731
+    assert f(False) == ("過去比同池 +0.40（+0.20～+0.60）", "no") and f(True) == ("過去比同池 +0.40（+0.20～+0.60），校正後仍成立", "ok") and f(True, -.004)[1] == "bad"
+    assert FA.proof_word(None) == ("過去：樣本不足", "na") == FA.proof_word({"mean": None})
 
 
 # ------------------------------------------------------------------ 畫面
@@ -151,7 +153,7 @@ def test_board_shows_every_facet_of_every_pick_and_escapes_names(B):
     assert h.count("<details class='r'>") == len(rs) and "<b>x" not in h and "&lt;b&gt;x" in h
     for k in ("k-tech", "k-fund", "k-chip", "k-value"):
         assert h.count(f"class='c {k} ") == len(rs), k
-    assert h.count("要注意") >= len(rs) and "占分數 50%" in h and "占分數 0%" in h and "反證" not in h and "靠" not in h
+    assert h.count("要注意") >= len(rs) and "占分數 50%" in h and "直接加分 0%" in h and "反證" not in h and "推薦" not in h and "靠" not in h
     assert "不是上漲機率" in DK.legend()
 
 
@@ -160,7 +162,9 @@ def test_headline_states_what_is_recommended_without_promising(B):
     for want in ({"tech": 90, "fund": 90, "chip": 90}, {"tech": 90, "fund": 10, "chip": 10}, {"tech": 10, "fund": 10, "chip": 10}):
         q = [{**r, "pos": {**r["pos"], **want}} for r in rs]
         t = DK.headline(FA.tally(q), q, "中線")
-        assert t and "必買" not in t and "保證" not in t and ("沒有一檔三面都推薦" not in t) == (min(want.values()) >= 70)
+        assert t and not any(w in t for w in ("必買", "保證", "推薦")) and "前 30%" in t
+        q = [{**r, "pts": {**{k: 0.0 for k in FA.BLOCKS}, "tech": 12.0, "fund": 5.0, "calm": -1.0, "total": 16.0}} for r in q]
+        assert "分數主要來自" in DK.headline(FA.tally(q), q, "中線") and "技術面</span>和<span class='nb'>基本面" in DK.headline(FA.tally(q), q, "中線")
 
 
 def test_single_compare_and_proof_blocks_survive_missing_data(B):

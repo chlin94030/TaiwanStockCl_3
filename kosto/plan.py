@@ -93,7 +93,7 @@ def rebase(p: Plan | None, ref: float) -> Plan | None:
 
 
 # ------------------------------------------------------------------ 盤中狀態
-STATUS_STYLE = {"buy": "#254aa5", "dip": "#1f3f8f", "wait": "#8a5a00", "warn": "#95306a", "lock": "#5c667a",
+STATUS_STYLE = {"buy": "#2552aa", "dip": "#1f3f8f", "wait": "#8a5a00", "warn": "#9c1854", "lock": "#5c667a",
                 "hold": "#101828", "none": "#5c667a"}
 
 
@@ -143,8 +143,8 @@ def price_pos(price: float, plan: Plan | None) -> float:
     return 0.85 + 0.15 * seg(p, ch, ch * 1.05)
 
 
-FIT = {"buy": ("適合（買進區內）", "#254aa5"), "dip": ("便宜（拉回買點）", "#254aa5"), "buy_s": ("略高・可小量", "#8a5a00"),
-       "wait": ("偏高・等拉回", "#8a5a00"), "warn": ("跌破警戒", "#95306a"), "lock": ("漲停不追", "#95306a"), "none": ("無報價", "#5c667a")}
+FIT = {"buy": ("適合（買進區內）", "#2552aa"), "dip": ("便宜（拉回買點）", "#2552aa"), "buy_s": ("略高・可小量", "#8a5a00"),
+       "wait": ("偏高・等拉回", "#8a5a00"), "warn": ("跌破警戒", "#9c1854"), "lock": ("漲停不追", "#9c1854"), "none": ("無報價", "#5c667a")}
 
 
 def price_fit(price: float, plan: Plan | None, limit_up: float = np.nan) -> tuple[str, str, str]:
@@ -349,7 +349,7 @@ def lots(amount: float, price: float) -> tuple[int, int]:
 
 
 # ------------------------------------------------------------------ v3.11 個股診斷：空手／持有的處理建議
-HOLD_STYLE = {"add": "#254aa5", "hold": "#101828", "trim": "#8a5a00", "sell": "#95306a", "own": "#5c667a"}
+HOLD_STYLE = {"add": "#2552aa", "hold": "#101828", "trim": "#8a5a00", "sell": "#9c1854", "own": "#5c667a"}
 
 
 def entry_advice(code: str, plan: Plan | None) -> str:
@@ -362,8 +362,8 @@ def entry_advice(code: str, plan: Plan | None) -> str:
             "wait": f"已高於追價上限 {p(plan.chase)}：不追，等拉回 {p(plan.buy_low)}～{p(plan.buy_high)}。",
             "warn": f"跌破警戒價 {p(plan.alert)}：空手先不買，等站回警戒價之上、或止跌訊號出現。",
             "lock": "漲停鎖住：買不到不追，明天再看。",
-            "hold": "模型在續抱門檻內但不是推薦名單：空手不新買，等它進入推薦名單。",
-            "none": "模型沒有推薦：空手不建議新買。"}.get(code, "先觀察。")
+            "hold": "模型在續抱門檻內但沒有進名單：空手不新買，等它進入名單。",
+            "none": "模型沒有選到：空手不建議新買。"}.get(code, "先觀察。")
 
 
 def holding_advice(px: float, cost: float, plan: Plan | None, model: str, entry_code: str = "") -> tuple[str, str, list[str]]:
@@ -379,7 +379,7 @@ def holding_advice(px: float, cost: float, plan: Plan | None, model: str, entry_
         notes.append("模型排名仍在續抱門檻內 → 照模型規則續抱，等下次檢查日再看排名。")
         if model == "pick" and entry_code in ("buy", "dip") and not below:
             code, head = "add", "續抱，可在買進區小量加碼"
-            notes.append(f"模型推薦中、現價在買進區：要加碼就在 {p(plan.buy_low)}～{p(plan.buy_high)} 分批，單檔不要超過資金的 15%。")
+            notes.append(f"還在名單內、現價在參考區：要加碼就在 {p(plan.buy_low)}～{p(plan.buy_high)} 分批，單檔不要超過資金的 15%。")
     elif model == "out":
         code, head = "sell", "下次檢查日換股"
         notes.append("模型排名已跌出續抱門檻（或被風控排除）→ 照模型規則在下次檢查日賣出、換成名單內的股票；不要攤平。")

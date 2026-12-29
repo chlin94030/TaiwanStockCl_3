@@ -1,10 +1,12 @@
-"""v3.52.0 五個面向：技術面、基本面、籌碼面、估值、穩定度。每一檔、每一面都有一個位置、一個結論、一句帶數字的理由。
+"""五個面向：技術面、基本面、籌碼面、估值、穩定度（v3.52.0；v3.53.0 依 RC18 與另一份審查改寫）。
 
-位置＝在模型選股的同一個母池、同一個換股日裡，這一面贏過幾 % 的股票（0～100）。
-結論的門檻事先寫死，沒有照績效調過：70 以上「推薦」，未滿 40「偏弱」，中間「普通」。
-每一面看哪些指標也事先寫死（docs/v3.52.0_protocol.md 第 2 節），照意思挑，不照過去準不準挑；模型有權重的因子一定在它所屬的那一面。
+先看「模型真的加了幾分」，再看「在同池排哪裡」，兩件事分開寫：
+· 貢獻  每個因子（同池百分位 − 50%）× 係數 × 100，照面向相加；六塊（五個面向＋公司規模）合計就是模型分數。這是排名的真正原因。
+· 位置  這一面的幾個指標取平均、再在同一個母池裡排一次，0～100。只描述現況：指標比模型用的多，可能和貢獻方向相反，相反時畫面會寫出來。
+位置的分段事先寫死（docs/v3.52.0_protocol.md 第 2 節，2026-12-28），沒有照績效調過：前 30%、中段、後 40%。3.52.0 叫「推薦／普通／偏弱」，兩位審查者都指出
+會被當成買進指示，3.53.0 改成中性的名次詞。模型係數是 0 的面向只當參考，不列為排名理由。
 面向只負責說明。名單、名次、權重仍然只由模型決定，這個檔案不改任何一個。
-有沒有用另外量：history() 把同一套規則套回每一個換股日，寫出「推薦」的股票後來比同池多或少多少。
+有沒有用另外量：history() 把同一套規則套回每一個換股日；confirm() 對三個期間 27 個比較一起檢定並做 Holm 校正，沒過就只列數字，不下結論。
 """
 from __future__ import annotations
 
@@ -23,7 +25,9 @@ FACETS = {
 MAIN = ("tech", "fund", "chip")                                          # 使用者問的「技術／基本／籌碼」；估值與穩定度另外列
 ZH = {k: v[0] for k, v in FACETS.items()}
 SHORT = {"tech": "技術", "fund": "基本", "chip": "籌碼"}
-WORDS = {"value": ("便宜", "合理", "偏貴"), "calm": ("平穩", "普通", "波動大")}
+WORDS = {"value": ("便宜", "中段", "偏貴"), "calm": ("平穩", "中段", "波動大")}
+SIZE_ZH = "公司規模"
+BLOCKS = (*FACETS, "size")                                               # 分數的六塊；合計＝模型分數
 RISK = ("低", "中", "高")
 NEED = .5                                                                # 至少一半的指標有值才給位置
 OVERLAP = {"short": 1.0, "mid": 4.0, "long": 12.0}                        # 持有天數 ÷ 換股間隔：重疊的名單不是獨立樣本
@@ -112,7 +116,7 @@ def positions(B, rule: str, size: int, i: int = -1, js=None) -> tuple[np.ndarray
 def verdict(key: str, pos: float | None) -> str:
     if pos is None or not np.isfinite(pos):
         return "資料不足"
-    w = WORDS.get(key, ("推薦", "普通", "偏弱"))
+    w = WORDS.get(key, ("前 30%", "中段", "後 40%"))
     return w[0] if pos >= HI else w[2] if pos < LO else w[1]
 
 
@@ -126,15 +130,49 @@ def risk_word(pos: float | None) -> str:
     return "不明" if pos is None or not np.isfinite(pos) else RISK[0] if pos >= HI else RISK[2] if pos < LO else RISK[1]
 
 
-def verdict_line(pos: dict) -> str:
-    """一檔的總結：技術、基本、籌碼哪幾面推薦。"""
-    on = [SHORT[k] for k in MAIN if level(pos.get(k)) == "hi"]
-    if len(on) == 3:
-        return "三面都推薦"
-    if on:
-        return "、".join(on) + "面推薦"
-    lo = [SHORT[k] for k in MAIN if level(pos.get(k)) == "lo"]
-    return "沒有一面推薦" + (f"，{'、'.join(lo)}面偏弱" if lo else "")
+def verdict_line(pos: dict, on=MAIN) -> str:
+    """一檔的位置總結。on＝要看哪幾面（預設技術、基本、籌碼；模型沒有給係數的面向由呼叫端拿掉）。只講名次，不講該不該買。"""
+    on = tuple(on)
+    up = [SHORT[k] for k in on if level(pos.get(k)) == "hi"]
+    if len(up) == len(on) and len(on) > 1:
+        return f"{'、'.join(up)}都在前 30%"
+    if up:
+        return f"{'、'.join(up)}在前 30%"
+    lo = [SHORT[k] for k in on if level(pos.get(k)) == "lo"]
+    return "沒有一面在前 30%" + (f"，{'、'.join(lo)}在後 40%" if lo else "")
+
+
+# ------------------------------------------------------------------------------------------ 模型真的加了幾分
+def points(detail: list[dict] | None) -> dict:
+    """{六塊: 貢獻（分）, total: 合計}。detail＝frontpage.explain() 的逐因子底帳；合計等於模型分數 × 100。"""
+    out = {k: 0.0 for k in BLOCKS}
+    for d in detail or []:
+        k = facet_of(d["factor"])
+        out[k if k in out else "size"] = out.get(k, 0.0) + 100 * float(d["contrib"])
+    out["total"] = sum(out[k] for k in BLOCKS)
+    return out
+
+
+def scored(share_: dict | None) -> list[str]:
+    """模型真的有給係數的面向（依占分數多少排）。其餘只當參考。"""
+    s = share_ or {}
+    return sorted((k for k in FACETS if s.get(k, 0) > 1e-6), key=lambda k: -s[k])
+
+
+def pool_word(rule: str) -> str:
+    """法人資料有沒有參與選池：KOSTO 與法人買超池有用到，市值與成交金額池沒有。"""
+    return {"KOSTO": "選池含法人", "INST2Y": "選池用法人買超", "BLEND": "選池含法人", "MCAP": "市值選池", "ADV": "成交金額選池"}.get(rule, "選池可能用到")
+
+
+def conflict(key: str, pos: float | None, pt: float) -> str:
+    """位置和貢獻方向相反時要講出來（RC18 第 8.1 節）：指標比模型用的多，兩者本來就可能不同。"""
+    if pos is None or not np.isfinite(pos):
+        return ""
+    if pos >= HI and pt < -.05:
+        return "位置在前 30%，但模型看的那幾項反而扣分"
+    if pos < LO and pt > .05:
+        return "位置在後 40%，但模型看的那幾項有加分"
+    return ""
 
 
 # ------------------------------------------------------------------------------------------ 理由（帶數字的句子）
@@ -277,7 +315,7 @@ _NONE = {"tech": "漲跌和 0050 差不多", "fund": "營收和獲利沒有明�
 
 
 def say(key: str, x: dict, pos: float | None = None, p: dict | None = None, n: int = 2) -> str:
-    """這一面的一句話。推薦先講好的，偏弱先講不好的；普通而兩邊都有，就一好一壞各講一件。p＝{因子: 同池位置 0～1}。"""
+    """這一面的一句話。前 30% 先講好的，後 40% 先講不好的；中段而兩邊都有，就一好一壞各講一件。p＝{因子: 同池位置 0～1}。"""
     up, dn = _SAY[key](x, p)
     v = level(pos)
     if v == "lo":
@@ -327,7 +365,7 @@ def _tstat(v: np.ndarray, overlap: float) -> dict:
 
 
 def history(B, h: str, rule: str, size: int) -> dict:
-    """同一套規則套回每一個已到期的換股日：每一面「推薦」的那一群，之後 H 日比同池平均多多少；技術、基本、籌碼三面推薦幾面，後來差多少。
+    """同一套規則套回每一個已到期的換股日：每一面在同池前 30% 的那一群，之後 H 日比同池平均多多少；技術、基本、籌碼有幾面在前 30%，後來差多少。
     開盤買進到開盤賣出，沒有扣成本。這是整段歷史的描述：門檻和指標事先寫死，沒有拿來挑。t 值照持有期重疊打折。"""
     F, cols = list(B.factors), _cols(B.factors)
     fwd = np.asarray(B.a["FWD"][HKEY[h]], float)
@@ -353,6 +391,7 @@ def history(B, h: str, rule: str, size: int) -> dict:
         return out
     H_, L_, C_ = np.array(hi), np.array(lo), np.array(cnt)
     ov = OVERLAP[h]
+    out["raw"] = {**{k: H_[:, n].tolist() for n, k in enumerate(FACETS)}, **{f"n{n}": C_[:, n].tolist() for n in range(4)}}
     for n, k in enumerate(FACETS):
         out["facets"][k] = {"hi": _tstat(H_[:, n], ov), "gap": _tstat(H_[:, n] - L_[:, n], ov)}
     for n in range(4):
@@ -360,16 +399,32 @@ def history(B, h: str, rule: str, size: int) -> dict:
     return out
 
 
+def confirm(hist: dict[str, dict]) -> dict:
+    """三個期間、五個面向＋四種「幾面在前 30%」＝27 個比較，一起檢定（RC18 第 8.1 節、另一份審查第 4 節第 2 點）。
+    每一個先用 stats.mean_test（容許持有期重疊），再對整組做 Holm 校正；校正後 p < 0.05 才算「站得住」，其他一律只列方向與區間。
+    期間不到三個就不校正、也不下結論。"""
+    from .stats import holm, mean_test
+    nm = [(h, k) for h, x in hist.items() if (x or {}).get("raw") for k in (*FACETS, *(f"n{q}" for q in range(4)))]
+    t = [mean_test(hist[h]["raw"][k], OVERLAP[h]) for h, k in nm]
+    full = len({h for h, _ in nm}) == 3
+    adj = holm([x["p"] for x in t]) if full else [None] * len(t)
+    return {"n": len(nm), "full": full, "rows": {k: {**x, "holm": a, "ok": bool(full and a < .05)} for k, x, a in zip(nm, t, adj)}}
+
+
+def pack(hist: dict[str, dict]) -> dict:
+    """存進研究結果的版本（鍵是字串，原始序列不存）。"""
+    c = confirm(hist)
+    return {"n": c["n"], "full": c["full"], "h": {h: {k: v for k, v in (x or {}).items() if k != "raw"} for h, x in hist.items()},
+            "rows": {f"{h}|{k}": v for (h, k), v in c["rows"].items()}}
+
+
 def proof_word(x: dict | None) -> tuple[str, str]:
-    """（短句, 等級）：這一面在歷史上有沒有用。t ≥ 2 才說有效，≤ −2 說相反，其他一律看不出來。"""
-    t = ((x or {}).get("hi") or {}).get("t")
-    if t is None:
-        return "歷史：樣本不足", "na"
-    if t >= 2:
-        return "歷史：有效", "ok"
-    if t <= -2:
-        return "歷史：相反", "bad"
-    return "歷史：看不出效果", "no"
+    """（短句, 等級）：這一面以前在前 30% 的那一群，後來比同池多或少多少。只有通過 27 項一起校正的才加註，其餘只列數字。"""
+    if not x or x.get("mean") is None:
+        return "過去：樣本不足", "na"
+    f = lambda v: f"{100 * v:+.2f}".replace("-", "−")                                                      # noqa: E731
+    s = f"過去比同池 {f(x['mean'])}" + (f"（{f(x['lo'])}～{f(x['hi'])}）" if x.get("lo") is not None else "")
+    return (s + "，校正後仍成立", "ok" if x["mean"] > 0 else "bad") if x.get("ok") else (s, "no")
 
 
 # ------------------------------------------------------------------------------------------ 給畫面的一整列
@@ -400,7 +455,7 @@ def stocks(B, js: list[int], rule: str, size: int, sectors=None, names=None) -> 
 
 
 def tally(rs: list[dict]) -> dict:
-    """名單整體：每一面有幾檔推薦、三面都推薦幾檔、最集中的產業。"""
+    """名單整體：每一面有幾檔在同池前 30%、三面都在的有幾檔、最集中的產業。"""
     n = {k: sum(level(r["pos"].get(k)) == "hi" for r in rs) for k in FACETS}
     sec: dict[str, int] = {}
     for r in rs:

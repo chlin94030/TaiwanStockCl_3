@@ -1,0 +1,40 @@
+PASSED tests/test_v3530_cases.py::test_t01_late_night_runs_go_only_when_the_day_is_not_sealed[2026-12-29 23:17-False-2026-12-29]
+PASSED tests/test_v3530_cases.py::test_t01_late_night_runs_go_only_when_the_day_is_not_sealed[2026-12-30 06:23-False-2026-12-29]
+PASSED tests/test_v3530_cases.py::test_t01_late_night_runs_go_only_when_the_day_is_not_sealed[2026-12-29 23:47-True-]
+PASSED tests/test_v3530_cases.py::test_t01_late_night_runs_go_only_when_the_day_is_not_sealed[2026-12-30 07:49-False-2026-12-29]
+PASSED tests/test_v3530_cases.py::test_t01_late_night_runs_go_only_when_the_day_is_not_sealed[2026-12-30 08:05-False-]
+PASSED tests/test_v3530_cases.py::test_t02_one_second_around_the_deadline[-1-sealed]
+PASSED tests/test_v3530_cases.py::test_t02_one_second_around_the_deadline[0-late]
+PASSED tests/test_v3530_cases.py::test_t02_one_second_around_the_deadline[1-late]
+PASSED tests/test_v3530_cases.py::test_t03_later_revisions_do_not_touch_earlier_weights_and_ranks
+PASSED tests/test_v3530_cases.py::test_t04_delay_costs_only_the_cost_difference_and_locks_the_money
+PASSED tests/test_v3530_cases.py::test_t05_sealed_weights_decide_the_sign[w0-8.0]
+PASSED tests/test_v3530_cases.py::test_t05_sealed_weights_decide_the_sign[w1--8.0]
+PASSED tests/test_v3530_cases.py::test_t06_an_unfilled_seat_stays_cash_and_is_never_swapped[0.3]
+PASSED tests/test_v3530_cases.py::test_t06_an_unfilled_seat_stays_cash_and_is_never_swapped[-0.3]
+PASSED tests/test_v3530_cases.py::test_t06_a_missing_quote_is_unknown_not_unfilled
+PASSED tests/test_v3530_cases.py::test_t08_equal_to_the_threshold_does_not_pass_and_equal_autocorrelation_does
+PASSED tests/test_v3530_cases.py::test_t09_renaming_does_not_bypass_the_limits
+PASSED tests/test_v3530_cases.py::test_t10_the_explanation_layer_cannot_change_the_model
+FAILED tests/test_v3530_cases.py::test_t01_launch_limit_and_write_limit_are_two_different_clocks
+FAILED tests/test_v3530_cases.py::test_t02_the_second_run_cannot_replace_the_receipt
+FAILED tests/test_v3530_cases.py::test_t02_a_late_or_unreadable_receipt_is_not_proof
+FAILED tests/test_v3530_cases.py::test_t02_upload_once_never_deletes_or_overwrites
+FAILED tests/test_v3530_cases.py::test_t02_every_due_day_has_exactly_one_result
+FAILED tests/test_v3530_cases.py::test_t07_final_weights_can_be_read_twice_without_adding_the_overlay_again
+FAILED tests/test_v3530_cases.py::test_t07_anything_ambiguous_is_refused[health-\u7f3a\u5c11\u6b04\u4f4d]
+FAILED tests/test_v3530_cases.py::test_t07_anything_ambiguous_is_refused[old-\u683c\u5f0f\u7248\u672c]
+FAILED tests/test_v3530_cases.py::test_t07_anything_ambiguous_is_refused[stage-\u968e\u6bb5]
+FAILED tests/test_v3530_cases.py::test_t07_anything_ambiguous_is_refused[h-\u6c92\u6709 short]
+FAILED tests/test_v3530_cases.py::test_t07_anything_ambiguous_is_refused[twice-\u51fa\u73fe\u5169\u6b21]
+FAILED tests/test_v3530_cases.py::test_t07_anything_ambiguous_is_refused[sum-\u4e0d\u662f 1]
+FAILED tests/test_v3530_cases.py::test_t08_only_one_of_729_states_opens_the_gate
+FAILED tests/test_v3530_cases.py::test_t08_withdrawn_authorisation_closes_the_gate
+FAILED tests/test_v3530_cases.py::test_t08_three_horizons_together_stay_at_five_percent_until_the_family_threshold
+FAILED tests/test_v3530_cases.py::test_t08_a_seven_percent_approval_is_not_interpolated
+FAILED tests/test_v3530_cases.py::test_t10_contribution_and_position_are_reported_apart
+FAILED tests/test_v3530_cases.py::test_t12_five_parts_and_the_direct_number_agree_to_a_billionth
+FAILED tests/test_v3530_cases.py::test_t12_the_three_benchmarks_are_explained_by_the_window
+FAILED tests/test_v3530_cases.py::test_the_dossier_lists_every_file_the_review_asked_for
+FAILED tests/test_v3530_cases.py::test_gate_power_reports_the_family_rate_not_only_one_horizon
+21 failed, 18 passed in 10.83s

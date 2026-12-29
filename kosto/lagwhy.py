@@ -73,6 +73,42 @@ def table(B, log: list[dict], pools: dict) -> pd.DataFrame:
     return t.reindex([h for h in ("short", "mid", "long") if h in t.index]).reset_index()
 
 
+def heavy(B, log: list[dict], pools: dict) -> pd.DataFrame:
+    """v3.53.0（RC18 2.2）「一般股與 0050」再拆兩塊：台積電一檔、其他成分股。兩塊相加等於原來那一塊。
+    台積電占 0050 的比重＝名單日當時前 50 大市值的占比（和成分股權重很接近，不是官方公布的權重）；資料包沒有 2330 就回空的。"""
+    from .seatbook import score_list, tradable_arrays
+    tix = {str(t): j for j, t in enumerate(B.tickers)}
+    if "2330" not in tix or "MCAP" not in B.a:
+        return pd.DataFrame()
+    A, jt, rows = tradable_arrays(B), tix["2330"], []
+    sd = pd.DatetimeIndex(B.sig_dates)
+    for x in log or []:
+        h = x.get("h")
+        s = score_list(B, x, A, tix) if h in pools and x.get("picks") else None
+        i = int(sd.searchsorted(pd.Timestamp(x["date"]), "right")) - 1
+        if s is None or not s["matured"] or not s["comparable"] or i < 0:
+            continue
+        m = np.nan_to_num(np.asarray(B.a["MCAP"][i], float))
+        top = np.sort(m)[::-1][:50].sum()
+        wt, js = float(m[jt] / top) if top > 0 else 0.0, _pool(B, h, x["date"], pools)
+        a = b = 0.0
+        for q, w in zip(s["seats"], s["weights"]):
+            if q["state"] == "未成交" or q["exit"] is None:
+                continue
+            rt = float(_span(A, np.array([jt]), q["entry"], q["exit"])[0])
+            v = _span(A, js, q["entry"], q["exit"]) if len(js) else np.zeros(0)
+            ew = float(np.nanmean(v)) if np.isfinite(v).any() else q["bench"]
+            ex = (q["bench"] - wt * rt) / (1 - wt) if np.isfinite(rt) and wt < .95 else q["bench"]
+            a, b = a + w * (ex - q["bench"]), b + w * (ew - ex)
+        rows.append({"date": str(x["date"])[:10], "h": h, "台積電占比": wt, "台積電一檔": a, "其他成分股": b, "合計": a + b})
+    t = pd.DataFrame(rows)
+    if t.empty:
+        return t
+    g = t.groupby("h")[["台積電占比", "台積電一檔", "其他成分股", "合計"]].mean()
+    g.insert(0, "份數", t.groupby("h").size())
+    return g.reindex([h for h in ("short", "mid", "long") if h in g.index]).reset_index()
+
+
 def sentence(r) -> str:
     """一句話：合計、最大的一塊、選股這一塊是正是負。"""
     pp = lambda v: f"{100 * v:+.2f}"                                                                      # noqa: E731

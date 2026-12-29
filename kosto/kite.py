@@ -13,7 +13,7 @@ import warnings
 import numpy as np
 import pandas as pd
 
-WIND_COLOR = {"強風": "#254aa5", "亂流": "#d9a441", "陣風": "#8fb1ff", "無風": "#cbd2de"}      # v3.49.9 紅綠只留給漲跌；風度用藍（有風）、黃（亂）、灰（沒風）
+WIND_COLOR = {"強風": "#2552aa", "亂流": "#d9a441", "陣風": "#8fb1ff", "無風": "#cbd2de"}      # v3.49.9 紅綠只留給漲跌；風度用藍（有風）、黃（亂）、灰（沒風）
 WIND_TEXT = {"強風": "#fff", "亂流": "#101828", "陣風": "#101828", "無風": "#101828"}
 
 
@@ -21,7 +21,7 @@ def chip(w: str) -> str:
     return f"<span class='kq-wd' style='background:{WIND_COLOR.get(w, '#ebeef4')};color:{WIND_TEXT.get(w, '#101828')}'>{w or '–'}</span>"
 
 
-CYCLE_COLOR = {"強風循環": "#254aa5", "循環交界": "#8a5a00", "無風循環": "#5c667a"}
+CYCLE_COLOR = {"強風循環": "#2552aa", "循環交界": "#8a5a00", "無風循環": "#586480"}
 STRATS = {"w1": "打工強勢日", "w2": "打工日拉回", "o1": "上班族強勢週", "o2": "上班族週趨勢", "b": "老闆型"}
 BATCHES = {"強風循環": "3～5 批", "循環交界": "5～10 批", "無風循環": "10～15 批"}
 

@@ -1,10 +1,10 @@
 [theme]
-# v3.49.9 雜誌版面：白紙、墨字、群青主色（黃色只用在色塊）。想用深色：base 改 "dark"、刪掉下面四行顏色（版面會自動換成深色色盤）
+# v3.53.0「票面」：淡灰藍的紙、白卡片、墨藍字。想用深色：base 改 "dark"、刪掉下面四行顏色（版面會自動換成深色色盤）
 base = "light"
-primaryColor = "#254aa5"
-backgroundColor = "#ffffff"
-secondaryBackgroundColor = "#f4f5f6"
-textColor = "#24262c"
+primaryColor = "#2552aa"
+backgroundColor = "#f3f5fa"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#2a3550"
 
 [server]
 enableStaticServing = true   # v3.49.9 自備的數字字型放在 static/

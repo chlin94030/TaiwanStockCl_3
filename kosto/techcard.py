@@ -483,18 +483,18 @@ def verdict(row: dict, h: int = 20) -> tuple[str, str]:
     """(短評, 顏色)：依方向判斷有沒有用。偏多訊號要超額 > 0 且 t ≥ 2；偏空訊號要超額 < 0 且 t ≤ −2。"""
     ex, t = row.get(f"ex{h}"), row.get(f"t{h}")
     if ex is None or not np.isfinite(ex) or t is None or not np.isfinite(t):
-        return "樣本不足", "#5c667a"
+        return "樣本不足", "#586480"
     good = (ex > 0 and t >= 2) if row.get("bull") else (ex < 0 and t <= -2)
     wrong = (ex < 0 and t <= -2) if row.get("bull") else (ex > 0 and t >= 2)
     if good:
-        return "有參考價值", "#254aa5"
+        return "有參考價值", "#2552aa"
     if wrong:
-        return "方向相反", "#95306a"
-    return "跟擲硬幣差不多", "#5c667a"
+        return "方向相反", "#9c1854"
+    return "跟擲硬幣差不多", "#586480"
 
 
 # ------------------------------------------------------------------ HTML（看盤 App 風格）
-TONE_COLOR = {"綜合偏多": "#254aa5", "綜合偏空": "#8a5a00", "多空拉鋸": "#5c667a"}      # v3.52.0 紅綠只留給漲跌
+TONE_COLOR = {"綜合偏多": "#2552aa", "綜合偏空": "#8a5a00", "多空拉鋸": "#586480"}      # v3.52.0 紅綠只留給漲跌
 
 
 def _f(x, d=2, sign=False):
@@ -528,7 +528,7 @@ def card_html(s: dict, stats: dict | None = None, name: str = "") -> str:
     from . import ui
     if not s:
         return ""
-    tc = TONE_COLOR.get(s["tone"], "#5c667a")
+    tc = TONE_COLOR.get(s["tone"], "#586480")
     tags = "".join(f"<span class='kq-tt {k}'>{ui.esc(t)}</span>" for t, k in s["tags"])
     if s.get("exdiv") is not None:
         tags += f"<span class='kq-tt warn'>除權息 {pd.Timestamp(s['exdiv']):%m/%d}</span>"
@@ -700,7 +700,7 @@ def watch_card(code: str, name: str, px, chg, closes, s: dict | None, href: str 
     row = ""
     if s:
         pst = POWER_STATE.get(s.get("power_state", ""), ("", ""))
-        tc = TONE_COLOR.get(s["tone"], "#5c667a")
+        tc = TONE_COLOR.get(s["tone"], "#586480")
         pos = s["pos60"]
         row = (f"<div class='row'><span>多空力道<b>{_f(s.get('power'), 1, True)}</b>"
                f"<i>{pst[0]}</i></span><span>KD<b>{_f(s['k'], 0)}/{_f(s['d'], 0)}</b></span>"

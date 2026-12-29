@@ -37,7 +37,7 @@ FAMILIES = {
     "kosto": ("科斯托蘭尼", ()),   # k_*
 }
 FAM_ZH = {k: v[0] for k, v in FAMILIES.items()}
-FAM_COLOR = {"mom": "#254aa5", "tech": "#b8860b", "risk": "#6a86ea", "chip": "#95306a", "rev": "#159a90", "fund": "#d0602a", "link": "#5c667a", "kosto": "#b9bdc6"}      # v3.49.9 與全站圖表同一組色
+FAM_COLOR = {"mom": "#2552aa", "tech": "#ba7f14", "risk": "#6a86ea", "chip": "#9c1854", "rev": "#229d91", "fund": "#d0602a", "link": "#5c667a", "kosto": "#b9bdc6"}      # v3.49.9 與全站圖表同一組色
 
 
 def family_of(name: str) -> str | None:

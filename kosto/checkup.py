@@ -5,9 +5,9 @@
 再檢驗 6 個「組合層級」的調整（不改選股因子：選股因子要改，必須走每日研究的走勢前進檢驗）：
   K2 穩健型（現行預設）、K4 核心衛星（0050 五成＋中線五成）、K5 台積電錨定（台積電四成＋中線六成）、
   K6 0050 六成＋台積電一成＋中線三成、K7 自動調整核心（近半年模型輸 0050 → 0050 七成，否則三成）、K8 0050 七成＋中線三成（v3.15 保守建議）。
-  K1 中線模型、K3 台積電一檔只當參考（單一個股不列入推薦：集中風險）。
+  K1 中線模型、K3 台積電一檔只當參考（單一個股不列入：集中風險）。
 判斷規則（預先寫好，RULE）：全期年化 ≥ 0050、最大回撤不比 0050 深超過 2 個百分點、最近一年報酬不落後 0050 超過 3 個百分點；
-過關的取 Calmar（年化 ÷ |最大回撤|）最高者＝「推薦組合」；都沒過 → 退回 K8（0050 七成＋中線三成）。
+過關的取 Calmar（年化 ÷ |最大回撤|）最高者＝「規則選出的組合」；都沒過 → 退回 K8（0050 七成＋中線三成）。
 全部只用每日研究的回測淨值與研究資料包的日報酬計算；主模型（選股因子、權重）不變。
 """
 from __future__ import annotations
@@ -240,7 +240,7 @@ def evaluate(cands: dict, bench: pd.Series, since=None) -> pd.DataFrame:
 
 
 def choose(ev: pd.DataFrame) -> dict:
-    """推薦組合：過關（且不是單純參考）的候選中 Calmar 最高者；都沒過 → FALLBACK。"""
+    """規則選出的組合：過關（且不是單純參考）的候選中 Calmar 最高者；都沒過 → FALLBACK。"""
     if ev is None or not len(ev):
         return {"key": FALLBACK, "zh": dict(CANDS)[FALLBACK], "passed": False, "why": "還沒有回測淨值，先用保守建議。"}
     ok = ev[(ev["pass"]) & (~ev["ref_only"])]
@@ -257,7 +257,7 @@ WEIGHTS = {"K1": {"mid": 1.0}, "K2": {"0050": 0.2, "mid": 0.4, "long": 0.4}, "K3
 
 
 def weights_of(key: str, model_nav: pd.Series | None = None, bench: pd.Series | None = None) -> dict:
-    """推薦組合現在的比例；K7 依目前「近半年模型 vs 0050」決定。"""
+    """規則選出的組合現在的比例；K7 依目前「近半年模型 vs 0050」決定。"""
     if key == "K7":
         if model_nav is not None and bench is not None:
             df = pd.concat({"m": model_nav, "c": bench}, axis=1).dropna()

@@ -598,7 +598,7 @@ def required_L(mix: dict, mdd: dict, reserve: float = 0.005, mult: float = 1.25)
 
 
 def fit_mix_to_L(mix: dict, L: float, mdd: dict, d: float = 0.0, reserve: float = 0.005, mult: float = 1.25) -> dict:
-    """R-02：推薦組合（例如 K4）與帳戶壓力預算合成一套規則。
+    """R-02：規則選出的組合（例如 K4）與帳戶壓力預算合成一套規則。
     先保留非模型資產（0050、台積電），模型部位依剩餘預算等比例下修；非模型資產本身就超過預算時，全部等比例下修。差額放現金。"""
     mix = {k: float(v) for k, v in (mix or {}).items() if v}
     budget = remaining_buffer(L, d) - float(reserve)

@@ -1,0 +1,11 @@
+﻿編號,RC18 指定,交付的檔案,程式,真實資料,還差什麼
+01,凍結決策與封存時間,seal_manifest.csv、seal_audit.json；GitHub Release kosto-seals 的 seal_YYYYMMDD.json,完成,從更新後第一次正式封存開始,3.53.0 以前的封存沒有外部收件，不補
+02,逐欄資料時間與修訂,pit_lineage.csv；asof_diff 由 tests/test_v3499_pit.py、test_v3530_cases.py::t03 驗證,完成,每日研究自動產生,歷史產業分類只能用今天的回算（15% 權重那一項），隔離並量影響
+03,權重單一來源與估計頻率,weight_bridge.csv（真實 12/24 已附）、schedule_replay.csv,完成,權重橋有；A～D 等第一次每日研究,A～D 的真實結果
+04,名單、交易與帳戶對帳,orders.csv、seat_ledger.csv、nav_bridge.csv、unfilled.csv、benchmark_split.csv；真實：seat_recon.csv、calendar.csv、benchmarks.csv、event_1123.csv,完成,席數、日曆、三個 0050、11/23 已對清,假設買到的情境與台積電拆分要用資料包算
+05,放行與停用,gate_matrix.csv（729）、decision_log.jsonl,完成,每日研究自動產生,—
+06,移除誤導用詞,ui_decision_contract.md；測試掃描全部程式字串與 21 頁,完成,—,非作者 30 題
+07,因子、母池與影子驗效,factor_evidence.csv、shadow_registry.csv（真實 12/24 已附 49 列）、leave_out.csv、pool_chip.csv,完成,影子線有；移除與四格等第一次每日研究,前瞻
+08,確認統計與換模,gate_power.csv、protocol.json、family_size.csv、facet_calibration.csv,完成,模擬（答案已知）,—
+09,手機、平板、行情、備援,device_test.md、device_test_form.csv、restore_log.txt,題目與還原演練完成,0,真機 0、非作者 0、五天報價稽核 0、異地還原 0
+10,擴大市場,美股第五、六輪、事件三段報酬、ETF 分組：docs/v3510/,維持研究,美股有；ETF 追蹤與折溢價沒有歷史,公開來源目前查不到可重播的歷史
