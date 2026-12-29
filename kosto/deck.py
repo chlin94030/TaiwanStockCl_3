@@ -17,6 +17,7 @@ import numpy as np
 
 from . import facets as FA
 from . import mint as MT
+from . import pricetag as PT
 
 esc = lambda x: _h.escape(str(x), quote=True)                                                             # noqa: E731
 COLS = ("tech", "fund", "value", "chip")
@@ -189,7 +190,7 @@ def _risk(r: dict) -> str:
     w = FA.risk_word(r["pos"]["calm"])
     p = (r.get("pts") or {}).get("calm")
     pt = f"<em>穩定度 {sg(p)} 分</em>" if p is not None and abs(p) >= .05 else ""
-    return f"<div class='c w'><span class='lb'>{MT.icon('care')}要注意</span><div class='v'><span class='tg {'hot' if w == '高' else 'md'}'>風險{w}</span>{pt}</div><ul>{''.join(f'<li>{esc(x)}</li>' for x in r['care'])}</ul></div>"
+    return f"<div class='c w'><span class='lb'>{MT.icon('care')}要注意</span><div class='v'><span class='tg {'hot' if w == '高' else 'md'}'>風險{w}</span>{pt}</div><ul>{''.join(f'<li>{esc(x)}</li>' for x in r['care'])}</ul>{f'<p class=rk>{PT.line(r.get("tag"))}</p>' if PT.line(r.get("tag")) else ''}</div>"
 
 
 def _bars(ind: list[tuple]) -> str:
@@ -226,12 +227,13 @@ def _more(r: dict, kw: dict, link: bool = True) -> str:
     sz = (r.get("pts") or {}).get("size")
     fx = [("名次", f"第 {r['rank']} 名" + (f"，{r['mv']}" if r.get("mv") else "")), ("持有", f"{kw['days']} 個交易日" if kw.get("days") else ""), ("公司規模", f"{sg(sz)} 分" if sz is not None and abs(sz) >= .05 else ""),
           ("占名單", f"{r['w']:.0%}（紙上權重，不是建議部位）" if r.get("w") else ""), ("資料", f"{len(det) - miss}／{len(det)} 項有值" + (f"，截至 {kw['asof']}" if kw.get("asof") else "") if det else ""),
-          ("別的名單", f"{kw.get('other_zh', '')}也選到；用的是同一組分數，不是多一個理由" if r.get("other") else ""), ("來回成本", f"約 {kw['cost']:.2%}" if kw.get("cost") else ""), ("前瞻證據", kw.get("evidence", "")), ("最差的一次", kw.get("worst", ""))]
+          ("別的名單", f"{kw.get('other_zh', '')}也選到；用的是同一組分數，不是多一個理由" if r.get("other") else ""), ("來回成本", f"約 {kw['cost']:.2%}" if kw.get("cost") and not (r.get("tag") or {}).get("cost") else ""), ("前瞻證據", kw.get("evidence", "")), ("最差的一次", kw.get("worst", ""))]
     lv = r.get("levels")
+    tg = PT.rows(r.get("tag"))
     pr = [("參考買進區", f"{lv[0]}～{lv[1]}"), ("追價上限", lv[2]), ("警戒價", lv[3])] if lv else []
     dl = lambda xs: "<dl>" + "".join(f"<div><dt>{esc(p)}</dt><dd>{esc(q)}</dd></div>" for p, q in xs if q) + "</dl>"                                            # noqa: E731
     return (f"<div class='x'><div class='x1'>{a}</div><div class='x2'><div class='hs'>模型怎麼給分</div>{_contrib(det)}{dl(fx)}</div>"
-            f"<div class='x3'>{r.get('chart') or ''}{"<div class='hs'>價位參考</div>" + dl(pr) if pr else ''}<div class='hs'>什麼情況算看錯</div><ul class='wr'>{''.join(f'<li>{esc(q)}</li>' for q in r.get('wrong') or [])}</ul>"
+            f"<div class='x3'>{r.get('chart') or ''}{"<div class='hs'>要付多少、可能怎麼晃</div>" + dl(tg) if tg else ''}{"<div class='hs'>價位參考</div>" + dl(pr) if pr else ''}<div class='hs'>什麼情況算看錯</div><ul class='wr'>{''.join(f'<li>{esc(q)}</li>' for q in r.get('wrong') or [])}</ul>"
             + (f"<p class='nt'>{esc(r['next'])}</p>" if r.get("next") else "") + (f"<p class='go'><a href='./stock?s={esc(r['t'])}' target='_self'>看{esc(r['name'] or r['t'])}的完整診斷</a></p>" if link else "") + f"</div>{_ledger(det)}</div>")
 
 

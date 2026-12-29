@@ -15,6 +15,7 @@ from __future__ import annotations
 import re
 from functools import lru_cache
 
+from .arena_view import CSS as ARENA
 from .mintcss import MINT
 
 FONTS = ("@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@600;700&display=swap');\n"
@@ -166,4 +167,4 @@ a.kq-st { background:var(--tagbg); color:var(--tagtx) !important; border-radius:
 .kd-pf + .nt { padding-bottom:12px !important; } .kd-pf { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px 44px; } .kd-tb { width:100%; border-collapse:collapse; font-size:13px; border:0 !important; } .kd-tb th, .kd-tb td { border-width:0 0 1px !important; } .kd-tb th { font-size:12px; font-weight:400; color:var(--muted); text-align:right; vertical-align:bottom; padding:6px 0 6px 12px; border-bottom:1px solid var(--line); line-height:1.45; } .kd-tb td { text-align:right; padding:6px 0 6px 12px; border-bottom:1px solid var(--line2); color:var(--text); } .kd-tb th:first-child, .kd-tb td:first-child { text-align:left; padding-left:0; color:var(--strong); } .kd-tb .l { text-align:left; padding-left:20px; }
 .kq-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; } .kd-lag i { display:block; position:relative; height:5px; background:var(--track); border-radius:2px; margin:0 0 3px; } .kd-lag i::after { content:""; position:absolute; left:50%; top:-2px; width:1px; height:9px; background:var(--faint); } .kd-lag u { position:absolute; top:0; height:5px; } .kd-lag u.p { left:50%; background:var(--accent); } .kd-lag u.m { right:50%; background:var(--amb); } .kd-lag td { min-width:84px; } .kd-lag td small { display:block; font-size:12px !important; color:var(--muted); } .kd-lag .sum { font-weight:600; color:var(--strong); }
 """
-CSS += MINT                                                              # v3.53.0「票面」：頁首、名單總表、卡片層（kosto/mintcss.py）
+CSS += MINT + ARENA                                                              # v3.53.0「票面」：頁首、名單總表、卡片層（kosto/mintcss.py）

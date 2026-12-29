@@ -123,6 +123,11 @@ RULES = (("O1", "費半前晚漲跌 → 0050 開盤買、收盤賣", "順勢或�
          ("O5", "費半大漲夜，高連動股開盤買、收盤賣", "β 前一成、費半 ≥ +1.5%"), ("O6", "台股前 50 大當天漲跌 → 當晚費半（前一晚收盤到今晚收盤）", "台股到美股；用收盤到收盤是最樂觀，實際要等美股開盤或夜盤才買得到"))
 
 
+CAN_DO = ("O1", "O5")                                                # 開盤前就能決定、能掛單的只有這兩個
+WHY_NOT = {**{k: "要先看到開盤價才能決定，卻假設買在同一個開盤價；沒有分鐘行情，不能證明買得到（NO_INTRADAY_TEST）" for k in ("O2", "O3", "O4")},
+           "O6": "費半是從前一晚收盤算起，台股收盤時夜盤早就在動；而且費半指數不能直接買賣，沒有開盤價可以進場"}
+
+
 def _test(x: np.ndarray, cost: float, block: int = 5) -> dict:
     from .evidence import block_ci
     x = x[np.isfinite(x)]
@@ -163,7 +168,7 @@ def study(B, top: int = 200) -> dict:
 
     def add(key, dirn, x, cost):
         r = next(q for q in RULES if q[0] == key)
-        out.append({"key": key, "rule": r[1], "note": r[2], "direction": dirn, "cost": cost, **_test(np.asarray(x, float), cost)})
+        out.append({"key": key, "rule": r[1], "note": r[2], "direction": dirn, "cost": cost, "can_do": key in CAN_DO, "why_not": WHY_NOT.get(key, ""), **_test(np.asarray(x, float), cost)})
     # O1：只做多；訓練期兩個方向選一個
     b1, _ = slope(sox, boc, tr)
     s1 = np.sign(b1) if np.isfinite(b1) and b1 else 1.0
@@ -179,24 +184,42 @@ def study(B, top: int = 200) -> dict:
     G, O = GAP[:, U], OC[:, U]
     beta = np.array([slope(sox, G[:, j], tr)[0] for j in range(len(U))])
     relres = (G - bg[:, None]) - (beta - np.nanmean(beta))[None, :] * sox[:, None]
-    hold = np.full_like(O, np.nan)
-    nxt = GAP[1:, :][:, U]
-    hold[:-1] = (1 + O[:-1]) * (1 + nxt) - 1
-    bhold = np.full(len(days), np.nan)
-    bhold[:-1] = (1 + boc[:-1]) * (1 + bg[1:]) - 1
     from .seatbook import tradable_arrays
-    buy = tradable_arrays(B)["buy"][:, U]
+    TA = tradable_arrays(B)
+    buy, sell = TA["buy"][:, U], np.asarray(TA.get("sell", np.isfinite(GAP)), bool)[:, U]
+    RU, miss = R[:, U], {"O3": 0, "O4": 0, "O5": 0}
+
+    def later(i: int, j: int, lag: int = 20) -> tuple[float, int]:
+        """開盤買、之後第一個賣得掉的開盤賣：回傳（報酬, 哪一天賣）。一直賣不掉就算到最後一個看得到的價格。"""
+        x = 1 + (O[i, j] if np.isfinite(O[i, j]) else 0.0)
+        for d in range(i + 1, min(i + 1 + lag, len(days))):
+            if sell[d, j] and np.isfinite(G[d, j]):
+                return x * (1 + G[d, j]) - 1, d
+            x *= 1 + (RU[d, j] if np.isfinite(RU[d, j]) else 0.0)
+        return x - 1, min(i + lag, len(days) - 1)
+
+    def bench_to(i: int, d: int) -> float:
+        x = 1 + (boc[i] if np.isfinite(boc[i]) else 0.0)
+        for k in range(i + 1, d):
+            x *= (1 + np.nan_to_num(bg[k])) * (1 + np.nan_to_num(boc[k]))
+        return x * (1 + np.nan_to_num(bg[d])) - 1
     o3, o4, o5 = (np.full(len(days), np.nan) for _ in range(3))
     hb = np.argsort(-np.nan_to_num(beta, nan=-9))[: max(5, len(U) // 10)]
-    for i in np.where(te)[0]:
+    for i in np.where(te)[0]:                                          # v3.54.0（RC20 6.1）：先決定買誰，再看結果。收盤價有沒有、隔天有沒有，都不能影響選股
         v = np.where(buy[i], relres[i], np.nan)
-        m = np.isfinite(v) & np.isfinite(O[i])
-        if m.sum() >= 50:
-            p = np.where(m)[0][np.argsort(v[m])[: max(5, int(m.sum()) // 10)]]
-            o3[i] = O[i, p].mean() - boc[i]
-            o4[i] = np.nanmean(hold[i, p]) - bhold[i] if np.isfinite(hold[i, p]).any() else np.nan
-        if sox[i] >= .015 and np.isfinite(O[i, hb]).any():
-            o5[i] = np.nanmean(np.where(buy[i, hb], O[i, hb], np.nan)) - boc[i] if (buy[i, hb] & np.isfinite(O[i, hb])).any() else np.nan
+        m = np.isfinite(v)
+        if m.sum() >= 50 and np.isfinite(boc[i]):
+            p = np.where(m)[0][np.argsort(v[m], kind="stable")[: max(5, int(m.sum()) // 10)]]
+            miss["O3"] += int((~np.isfinite(O[i, p])).sum())
+            o3[i] = np.nan_to_num(O[i, p]).mean() - boc[i]             # 沒有收盤價＝那一席當天沒有估值變動，錢仍然占著
+            if i + 1 < len(days):
+                seats = [later(i, j) for j in p]
+                miss["O4"] += sum(d != i + 1 for _, d in seats)
+                o4[i] = float(np.mean([x - bench_to(i, d) for x, d in seats]))
+        if sox[i] >= .015 and np.isfinite(boc[i]):
+            ok = buy[i, hb]
+            miss["O5"] += int((~ok).sum())
+            o5[i] = np.where(ok, np.nan_to_num(O[i, hb]), 0.0).mean() - boc[i]        # 每一席的錢事先分好；買不到的那幾席留現金，不把錢改分給買到的
     add("O3", "買落後", o3, COST_STOCK)
     add("O4", "買落後", o4, COST_STOCK)
     add("O5", "買高連動", o5, COST_STOCK)
@@ -212,7 +235,8 @@ def study(B, top: int = 200) -> dict:
     if good:
         for r, ok in zip(good, fdr(np.array([r["p"] for r in good]), .10)):
             r["fdr_ok"] = bool(ok)
-    use = [r["key"] for r in good if r.get("fdr_ok") and r["lo"] > 0]
+    use = [r["key"] for r in good if r.get("fdr_ok") and r["lo"] > 0 and r["can_do"]]
+    only = [r["key"] for r in good if r.get("fdr_ok") and r["lo"] > 0 and not r["can_do"]]
     n0 = int((np.abs(np.nan_to_num(sox[te])) > 0).sum())
-    return {"train_end": TRAIN_END, "test_from": TEST_FROM, "test_days": int(te.sum()), "sox_days": n0, "rows": out, "usable": use,
+    return {"train_end": TRAIN_END, "test_from": TEST_FROM, "test_days": int(te.sum()), "sox_days": n0, "rows": out, "usable": use, "paper_only": only, "missing": miss,
             "text": ("扣掉成本後，沒有任何一條通過：開盤前的預估只能用來決定「要不要照開盤價買」，不能當作開盤後追價的理由" if not use else "通過多重比較與成本：" + "、".join(use) + "；仍是歷史結果，要另外前瞻確認")}

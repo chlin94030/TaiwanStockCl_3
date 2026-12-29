@@ -192,7 +192,7 @@ def test_every_page_belongs_to_exactly_one_of_five_zones():
     z, tab = const("ZONES"), const("TABBAR")
     urls = re.findall(r'url_path="(\w+)"', APP)
     flat = [k for v in z.values() for k in v]
-    assert len(z) == 5 and sorted(flat) == sorted(set(urls)) and len(flat) == len(set(flat)) == 21
+    assert len(z) == 5 and sorted(flat) == sorted(set(urls)) and len(flat) == len(set(flat)) == 22                    # v3.54.0 多一頁「重新競爭」
     assert [t for _, t in tab] == list(z) and all(k in z[t] for k, t in tab)
     hub = const("HUB")
     assert [n for n, _ in hub] == list(z)                                                                  # 首頁最下面的目錄和選單同一套

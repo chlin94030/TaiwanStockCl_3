@@ -10,17 +10,17 @@ from __future__ import annotations
 
 ORDER = ("動能", "營收", "估值獲利", "籌碼", "規模與波動")
 _T = {
-    "動能": "t_mom20 t_mom60 t_mom120x20 t_rs120 t_rev5 t_ma_align t_above_ma60 t_high20 t_high60 t_high252 t_kd t_macd t_rsi_health t_vol_surge t_ind_mom t_bbw t_mom_secrel t_rmom240 g_seg_mom20 g_seg_lag5 g_seg_breadth5 n_smooth n_overnight n_intraday",
-    "營收": "f_rev_yoy f_rev_yoy3 f_rev_accel f_rev_streak f_rev_high f_rev_surprise f_rev_rel n_accel_ind n_surp_calm",
-    "估值獲利": "f_ep f_bp f_dy f_roe f_eps_yoy f_pe_self f_dy_rel f_margin_chg f_eps_rev f_garp f_bp_rc11 v_ep_ind v_bp_ind v_dy_ind q_gm_yoy q_om_yoy q_core",
-    "籌碼": "c_foreign5 c_foreign20 c_trust5 c_trust20 c_dealer5 c_inst60 c_inst_streak c_margin_chg20 c_short_ratio c_foreign_hold c_inst2y c_trust60 c_fr_high c_foreign20s c_trust20s k_egg k_vp k_hands k_resilience k_mw k_paid k_calm h_conc h_conc_res h_big1000_4w h_big400_4w h_retail_4w h_holders_4w x_crowd",
-    "規模與波動": "t_lowvol t_lowidio t_lowidio_rc11 t_lowbeta_rc11 t_max20 t_limitup20 t_skew60 f_size n_illiq n_turncv",
+    "動能": "t_mom20 t_mom60 t_mom120x20 t_rs120 t_rev5 t_ma_align t_above_ma60 t_high20 t_high60 t_high252 t_kd t_macd t_rsi_health t_vol_surge t_ind_mom t_bbw t_mom_secrel t_rmom240 g_seg_mom20 g_seg_lag5 g_seg_breadth5 n_smooth n_overnight n_intraday s_resid5 s_resid10 s_absorb s_gapgo s_squeeze s_liqup m_sharpe60 m_indrs u_catch u_resid X_postopen x_high_calm",
+    "營收": "f_rev_yoy f_rev_yoy3 f_rev_accel f_rev_streak f_rev_high f_rev_surprise f_rev_rel n_accel_ind n_surp_calm e_revreact sc_rev sc_quiet g_steady g_slope x_accel_firm x_grow_cheap",
+    "估值獲利": "f_ep f_bp f_dy f_roe f_eps_yoy f_pe_self f_dy_rel f_margin_chg f_eps_rev f_garp f_bp_rc11 v_ep_ind v_bp_ind v_dy_ind q_gm_yoy q_om_yoy q_core q_gmstable q_accr q_roic v_fcf q_delever e_epsyoy N_earnings",
+    "籌碼": "c_foreign5 c_foreign20 c_trust5 c_trust20 c_dealer5 c_inst60 c_inst_streak c_margin_chg20 c_short_ratio c_foreign_hold c_inst2y c_trust60 c_fr_high c_foreign20s c_trust20s k_egg k_vp k_hands k_resilience k_mw k_paid k_calm h_conc h_conc_res h_big1000_4w h_big400_4w h_retail_4w h_holders_4w x_crowd c_smart20 c_both20 c_both_streak c_quiet c_margcool x_inst_paid x_conc_quiet k_usbad sc_flow",
+    "規模與波動": "t_lowvol t_lowidio t_lowidio_rc11 t_lowbeta_rc11 t_max20 t_limitup20 t_skew60 f_size n_illiq n_turncv s_volfade l_downbeta",
     "連動": "g_us_beta g_us_lead g_asia_lead g_fx_flow",                                             # 停用中，沒有任何一條線給權重
 }
 FAMILY = {f: k for k, v in _T.items() for f in v.split()}
 CONCEPT = {"k_paid": "融資占股本低", "k_calm": "量價不亢奮", "k_hands": "籌碼集中在法人", "k_egg": "雞蛋階段", "k_vp": "價漲量增", "k_mw": "M 頭 W 底", "k_resilience": "逆市韌性", "t_rev5": "短線反轉", "t_rmom240": "扣掉大盤後的動能", "h_conc_res": "大戶集中（扣掉動能、法人、規模）",
            "t_max20": "避開單日暴漲", "t_limitup20": "近期漲停次數", "n_smooth": "漲得平順", "f_eps_yoy": "本益比反推的獲利年增（代理）", "f_roe": "淨值比÷本益比（代理）"}
-SAME = {"相對強度": ("t_rs120",), "中期動能": ("t_mom120x20",), "接近一年新高": ("t_high252",), "低特異波動": ("t_lowidio", "t_lowidio_rc11"), "上漲連續性": ("n_smooth",), "隔夜報酬": ("n_overnight",), "日內報酬": ("n_intraday",), "成交衝擊": ("n_illiq",), "成交量變動": ("n_turncv",)}
+SAME = {"相對強度": ("t_rs120", "u_resid", "m_indrs"), "中期動能": ("t_mom120x20", "m_sharpe60"), "接近一年新高": ("t_high252", "x_high_calm"), "低特異波動": ("t_lowidio", "t_lowidio_rc11"), "上漲連續性": ("n_smooth",), "隔夜報酬": ("n_overnight",), "日內報酬": ("n_intraday",), "成交衝擊": ("n_illiq", "s_liqup"), "成交量變動": ("n_turncv",)}
 GROUP = {f: g for g, fs in SAME.items() for f in fs}
 
 

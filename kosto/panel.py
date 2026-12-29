@@ -38,6 +38,8 @@ class Panel:
     fin: pd.DataFrame = None                         # v2.1 每季綜合損益（累計至該季）：ticker yq revenue gross op net eps
     corp: pd.DataFrame = None                        # v3.49.6 公司行動（除權息類別、現金、配股率）；只供交易帳重播，不進因子
     src_days: dict = field(default_factory=dict)     # v3.49.7 各來源「有檔案」的日子；分得出沒有資料與真的 0（只給 B1b 用）
+    bs: pd.DataFrame = None                          # v3.54.0 每季資產負債表與現金流量表
+    holders_ver: pd.DataFrame = None                 # v3.54.0 集保每一版與第一次收到的時間（kosto/firstseen.py）
     holders_raw: pd.DataFrame = None                 # v3.49.8 集保股權分散（每週原始列，date＝資料日，不是公布日）
     src_rows: dict = field(default_factory=dict)     # v3.49.8 各來源每天每檔有沒有原始列（DataFrame bool）
     src_files: dict = field(default_factory=dict)    # v3.49.8 各來源的 date、ticker（算每個市場每天的檔案狀態）
@@ -182,6 +184,12 @@ def build_panel(store: Store, start=None, end=None, min_names_per_day: int = 50)
     # TDCC weekly big holders (optional; forward-filled up to 3 weeks)
     ho = store.read("holders", start, end)
     P.holders_raw = ho if not ho.empty else None                 # v3.49.8 每週原始列（資料日）；研究因子依公布時間另外對齊
+    try:                                                         # v3.54.0 每週資料的每一版（附第一次收到的時間）；修訂只能從收到那天起生效
+        from .firstseen import FirstSeen
+        hv = FirstSeen(store.raw).read("holders")
+        P.holders_ver = hv if len(hv) else None
+    except Exception:  # noqa: BLE001
+        P.holders_ver = None
     for c in ("big400", "big1000", "retail50", "holders"):
         P.m[c] = _pivot(ho, c, dates, tickers).reindex(dates)
         if not ho.empty:
@@ -237,6 +245,11 @@ def build_panel(store: Store, start=None, end=None, min_names_per_day: int = 50)
             P.fin = fi
     except Exception:  # noqa: BLE001
         pass
+    try:
+        bs = store.read("bs")                                    # v3.54.0 資產負債與現金流量；還沒蒐集到就沒有
+        P.bs = bs.assign(ticker=bs["ticker"].astype(str)) if not bs.empty else None
+    except Exception:  # noqa: BLE001
+        P.bs = None
     try:
         mo = store.read("mkt", None, end)
         if not mo.empty:

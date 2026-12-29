@@ -526,6 +526,16 @@ def build_zip(res: dict, cfg: dict, comparison=None) -> bytes:
             from .evidence4 import tables as t4
             for nm, t in t4(res["evidence4"]).items():
                 z.writestr(f"evidence/{nm}.csv", t.to_csv(index=False).encode("utf-8-sig"))
+        if (res.get("rc20") or {}).get("h"):                                          # v3.54.0 重新競爭：全部參賽者、內外層、貢獻、消融、壓力；逐日淨值與逐單
+            from pathlib import Path as _Q
+            for f in sorted((_Q("artifacts") / "evidence" / "rc20").glob("*")):
+                if f.is_file() and f.stat().st_size < 12e6:
+                    z.write(f, f"evidence/rc20/{f.name}")
+            from .rc20_out import tables as t20                                       # 沒有整套重跑的日子：檔案不在，表格從存下來的結果還原（逐日淨值與逐單在 rc20_evidence.zip）
+            have = {n.rsplit("/", 1)[-1] for n in z.namelist() if n.startswith("evidence/rc20/")}
+            for nm, t in t20(res["rc20"]).items():
+                if f"{nm}.csv" not in have:
+                    z.writestr(f"evidence/rc20/{nm}.csv", t.to_csv(index=False).encode("utf-8-sig"))
         if res.get("weight_bridge"):
             z.writestr("evidence/weight_bridge.csv", pd.DataFrame([{**x, **b["meta"]} for b in res["weight_bridge"].values() for x in b["rows"]]).to_csv(index=False).encode("utf-8-sig"))
         if res.get("facet_proof"):

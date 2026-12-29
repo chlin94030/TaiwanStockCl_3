@@ -9,7 +9,7 @@ import time
 
 from playwright.sync_api import sync_playwright
 URL = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8599"
-P = sys.argv[2].split(",") if len(sys.argv) > 2 else ["home", "daily", "picks", "stock", "score", "etf", "validate", "alloc", "rebound", "live", "market", "chain", "world", "us", "insight", "screens", "flash", "lab", "health", "guide", "sync"]
+P = sys.argv[2].split(",") if len(sys.argv) > 2 else ["home", "daily", "picks", "stock", "score", "etf", "validate", "arena", "alloc", "rebound", "live", "market", "chain", "world", "us", "insight", "screens", "flash", "lab", "health", "guide", "sync"]
 JS="""()=>{const W=document.documentElement.clientWidth;const main=document.querySelector('[data-testid=stMain]')||document.body;
 const over=main.scrollWidth-main.clientWidth;const bad=[];
 document.querySelectorAll('[data-testid=stMain] *').forEach(e=>{const r=e.getBoundingClientRect();if(r.width>0&&r.right>W+2&&r.left<W){let p=e.parentElement,sc=false;while(p&&p!==main){const s=getComputedStyle(p).overflowX;if(s==='auto'||s==='scroll'||s==='hidden'){sc=true;break}p=p.parentElement}if(!sc)bad.push((e.className||e.tagName).toString().slice(0,50)+':'+Math.round(r.right-W))}});

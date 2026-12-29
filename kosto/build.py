@@ -63,6 +63,8 @@ class Builder:
                 report[ds] = self.mkt()
             elif ds == "fin":
                 report[ds] = self.fin()
+            elif ds == "bs":
+                report[ds] = self.fin("bs")
             elif ds == "etf_div":
                 report[ds] = self.etf_div()
             elif ds == "etf":
@@ -346,10 +348,10 @@ class Builder:
         return stats
 
     # ------------------------------------------------------------------ v2.1 每季財報（MOPS 綜合損益表彙總）
-    def fin(self) -> dict:
-        """近 3 年每季；申報期限（Q1 5/15、Q2 8/14、Q3 11/14、Q4 隔年 3/31）過後 20 天就不再重抓。"""
+    def fin(self, ds: str = "fin") -> dict:
+        """ds＝fin 綜合損益、bs 資產負債與現金流量（v3.54.0；排在最後，失敗不影響別的資料）。近 3 年每季；申報期限（Q1 5/15、Q2 8/14、Q3 11/14、Q4 隔年 3/31）過後 20 天就不再重抓。"""
         stats = {"quarters": 0, "rows": 0}
-        done = self.store.done_set("fin")
+        done = self.store.done_set(ds)
         end = pd.Timestamp(self.end)
         quarters = []
         for y in range(end.year - 3, end.year + 1):
@@ -364,18 +366,18 @@ class Builder:
             if self.out_of_time():
                 break
             try:
-                f = self.off.income(y, q)
+                f = self.off.income(y, q) if ds == "fin" else self.off.balance(y, q)
             except Exception as e:                                # 財報只用於顯示 → 任何錯誤都不可中斷其他資料
-                self.log(f"  fin {y}Q{q} 失敗（不影響研究，只少了財報比較）: {str(e)[:120]}")
+                self.log(f"  {ds} {y}Q{q} 失敗（不影響研究，只少了財報比較）: {str(e)[:120]}")
                 break
             if f.empty:
-                self.log(f"  fin {y}Q{q}：公開資訊觀測站沒有回傳資料（可能尚未公布或網頁格式改變）")
+                self.log(f"  {ds} {y}Q{q}：公開資訊觀測站沒有回傳資料（可能尚未公布或網頁格式改變）")
             else:
-                self.store.append("fin", f)
+                self.store.append(ds, f)
                 stats["rows"] += len(f)
             stats["quarters"] += 1
             if end > dl + pd.Timedelta(days=20) and not f.empty:
-                self.store.mark_done("fin", [f"{y}Q{q}"])
+                self.store.mark_done(ds, [f"{y}Q{q}"])
                 self.store.save_state()
         return stats
 

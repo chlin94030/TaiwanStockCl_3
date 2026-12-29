@@ -74,6 +74,13 @@ def cmd_bundle(a, cfg):
         except Exception as e:  # noqa: BLE001
             log(f"盤中連動略過：{str(e)[:80]}")
     ART.mkdir(exist_ok=True)
+    try:                                                  # v3.54.0 資料覆蓋與缺口（RC20 6.2）
+        from kosto import rc20_snapshot
+        cov = rc20_snapshot.write(P, st, ART)
+        B.meta["coverage20"] = cov.astype(object).where(cov.notna(), None).to_dict("records")
+        log("資料覆蓋：" + "、".join(f"{r['來源']} {r['狀態']}" for r in B.meta["coverage20"] if not str(r["狀態"]).startswith("可用")))
+    except Exception as e:  # noqa: BLE001
+        log(f"資料覆蓋表略過：{e}")
     B.save(ART / "bundle.npz")
     if a.compare_panel:
         from kosto.compare import Daily
@@ -84,7 +91,7 @@ def cmd_bundle(a, cfg):
     log(f"bundle 已存：{ART/'bundle.npz'} ({(ART/'bundle.npz').stat().st_size/1e6:.1f} MB)")
 
 
-EXTRA_KEYS = ("phases", "consensus", "beat0050", "morning_model", "openday", "shock", "watch", "influence", "crowd", "buffett", "plateau", "entry", "techsig", "live", "evidence", "evidence2", "evidence3", "evidence4", "facet_proof", "weight_bridge", "screens")
+EXTRA_KEYS = ("phases", "consensus", "beat0050", "morning_model", "openday", "shock", "watch", "influence", "crowd", "buffett", "plateau", "entry", "techsig", "live", "evidence", "evidence2", "evidence3", "evidence4", "facet_proof", "weight_bridge", "rc20", "screens")
 
 
 def load_prev() -> dict:
@@ -209,6 +216,21 @@ def publish_receipt(res: dict) -> None:
     if len(m):
         t = RC.tally(m)
         log("應封清單：" + (f"{t['due']} 個交易日，" + "、".join(f"{k} {n}" for k, n in t["by"].items()) + f"；外部收件時間成立 {t['proved']}" if t["due"] else "封存功能裝好以後，還沒有應封的交易日"))
+
+
+def publish_file(p: Path) -> bool:
+    """把一個大檔另外放到研究 release（只在 GitHub 流程裡做；失敗只提醒）。"""
+    from kosto.remote import RESEARCH_TAG, token_from_env, upload_asset
+    repo, tok = os.getenv("GITHUB_REPOSITORY"), token_from_env()
+    if not repo or not tok or not p.is_file():
+        return False
+    try:
+        upload_asset(repo, RESEARCH_TAG, str(p), tok)
+        log(f"{p.name} 已上傳（{p.stat().st_size / 1e6:.0f} MB）")
+        return True
+    except Exception as e:  # noqa: BLE001
+        log(f"⚠ {p.name} 上傳失敗：{str(e)[:160]}")
+        return False
 
 
 def publish(cmd: str | None) -> bool:
@@ -456,7 +478,7 @@ def extras(a, cfg, cfg_eff, B, R, res, room) -> None:
     """選用研究：換股日敏感度＋冠軍／挑戰者（自動晉級、明天起生效）、贏 0050、盤前日報模型、消息衝擊、觀察名單、擁擠、巴菲特、參數高原。"""
     from kosto import tournament as T
     prev = res["auto"]
-    beat_rows = []
+    beat_rows, phase20 = [], []
     if (not a.quick and cfg["research"].get("phase_check", True) and not B.meta.get("synthetic")
             and (Path(cfg["data"]["dir"]) / "raw" / "price").is_dir() and room(35, "換股日敏感度＋冠軍／挑戰者")):
         from kosto.phases import phase_check
@@ -477,6 +499,12 @@ def extras(a, cfg, cfg_eff, B, R, res, room) -> None:
                     beat_rows.append(beat0050.phase_row(Rk, res, k))
                 except Exception as e:  # noqa: BLE001
                     log(f"贏 0050 候選（平移 {k} 天）略過：{e}")
+            try:                                                             # v3.54.0 重新競爭的固定權重線：換股日平移（只在要整套重跑的那一天做）
+                from kosto import rc20, rc20_daily
+                if rc20_daily.due(res.get("rc20"), B) and room(20, f"重新競爭換股日平移 {k} 天"):
+                    phase20.extend(rc20.phase_rows(Rk.B, cfg_eff, res, k))
+            except Exception as e:  # noqa: BLE001
+                log(f"重新競爭換股日平移 {k} 天略過：{e}")
         res["phases"] = phase_check(cfg_eff, res, log=log, on_bundle=on_bundle, books=books)
         try:                                                                     # v3.20 五種換股日共識組合
             from kosto.phases import consensus
@@ -624,6 +652,18 @@ def extras(a, cfg, cfg_eff, B, R, res, room) -> None:
         log("研究證據第四組完成；權重橋" + ("對不平：" + "；".join(bad_) if bad_ else "對平") + ("｜失敗：" + "、".join(res["evidence4"]["errors"]) if res["evidence4"]["errors"] else ""))
     except Exception as e:  # noqa: BLE001
         log(f"研究證據第四組略過：{e}")
+    try:                                                              # v3.54.0 全部因子重新競爭（RC20）：每天算九條登錄線的名單；每 20 個交易日整套重跑，不影響 B0
+        from kosto import rc20_daily
+        old = {"rc20": res.get("rc20"), "auto": prev}
+        full = bool(rc20_daily.due(old["rc20"], B))
+        if not room(12 if full else 3, "重新競爭（RC20）" + ("整套重跑" if full else "每日名單")):
+            raise RuntimeError("時間預算不足")
+        res["rc20"] = rc20_daily.run(B, cfg_eff, res, old, log=log, budget_min=30.0 if full else 5.0, art=ART, phases=phase20)
+        if res["rc20"].get("pack") and (res["rc20"].get("ran") or {}).get("asof") == str(B.sig_dates[-1].date()):
+            publish_file(ART / "rc20_pack.npz")                        # 兩個檔要成對：只有整套重跑的那一天才有逐日淨值，隔天的報告裡沒有
+            publish_file(ART / "rc20_evidence.zip")
+    except Exception as e:  # noqa: BLE001
+        log(f"重新競爭略過：{e}")                                        # 上一次的結果還在 res["rc20"]，畫面會寫是哪一天算的
     try:                                                              # v3.24 籌碼擁擠（主動式 ETF／投信重倉股在大跌日）
         if not room(3, "擁擠研究"):
             raise RuntimeError("時間預算不足")

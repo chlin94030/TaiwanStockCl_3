@@ -155,6 +155,23 @@ def _dev_ic(R, rule, size, hz):
     return moments(R.ic(rule, size, hz)[dev])[0]
 
 
+MIN_KNOWN = 26                                                       # 不到半年的已結清換股日，不決定籌碼的方向
+
+
+def _known_ic(R, rule, size, hz) -> list:
+    """v3.54.0（RC20 6.1）：每個換股日各自的平均 IC，只用那一天以前已經結清的期別。
+    歷史留出期（含上線以後）沿用登錄時的開發期平均，所以前瞻紀錄一筆都不變；以前的寫法把整段開發期的結果拿去決定開發期第一天的方向。樣本不足 → None。"""
+    ic, fixed, out = R.ic(rule, size, hz), _dev_ic(R, rule, size, hz), []
+    for i in range(R.S):
+        if i >= R.holdout:
+            out.append(fixed)
+            continue
+        rows = np.asarray(R.train_rows(i, hz), int)
+        rows = rows[rows < i]
+        out.append(moments(ic[rows])[0] if len(rows) >= MIN_KNOWN else None)
+    return out
+
+
 def variant(R, key: str, h: str, rule: str, size: int, v, W: list, spec):
     """回傳 (權重序列, 回測設定)；資料包缺少需要的因子時回傳 None。"""
     F = list(R.B.factors)
@@ -192,13 +209,16 @@ def variant(R, key: str, h: str, rule: str, size: int, v, W: list, spec):
         fam = np.array(R.B.meta["families"])
         hz_of = R.B.meta["horizons"]
         inact = set(R.cfg["research"].get("inactive_factors") or [])
-        mic = _dev_ic(R, rule, size, v.label_h or h)
-        cs = [j for j, f in enumerate(F) if fam[j] == "C" and f not in inact and h in hz_of[j] and np.isfinite(mic[j])]
-        top3 = sorted(cs, key=lambda j: -abs(mic[j]))[:3]
-        if not top3:
+        def chips_at(mic):
+            if mic is None:
+                return None
+            cs = [j for j, f in enumerate(F) if fam[j] == "C" and f not in inact and h in hz_of[j] and np.isfinite(mic[j])]
+            top3 = sorted(cs, key=lambda j: -abs(mic[j]))[:3]
+            return sum((_unit(n, j, np.sign(mic[j]) / len(top3)) for j in top3), np.zeros(n, np.float32)) if top3 else None
+        E = [chips_at(m) for m in _known_ic(R, rule, size, v.label_h or h)]
+        if all(e is None for e in E):
             return None
-        chips = sum((_unit(n, j, np.sign(mic[j]) / len(top3)) for j in top3), np.zeros(n, np.float32))
-        return [None if w is None else (0.85 * _norm(w) + 0.15 * chips).astype(np.float32) for w in W], spec
+        return [w if w is None or e is None else (0.85 * _norm(w) + 0.15 * e).astype(np.float32) for w, e in zip(W, E)], spec
     if key == "W3":
         return W, dataclasses.replace(spec, max_per_sector=3)
     if key == "W6":
@@ -369,13 +389,12 @@ def variant(R, key: str, h: str, rule: str, size: int, v, W: list, spec):
         if "c_short_ratio" not in F:
             return None
         js = F.index("c_short_ratio")
-        mic = _dev_ic(R, rule, size, v.label_h or h)
-        if not np.isfinite(mic[js]) or mic[js]==0:
+        mic = [m[js] if m is not None else np.nan for m in _known_ic(R, rule, size, v.label_h or h)]
+        if not any(np.isfinite(x) and x != 0 for x in mic):
             return None
-        e = _unit(n, js, float(np.sign(mic[js])))
         panic = R.panic_signals(PANIC)
-        return [None if w is None else ((0.85 * _norm(w) + 0.15 * e).astype(np.float32) if panic[i] else w)
-                for i, w in enumerate(W)], spec
+        return [w if w is None or not panic[i] or not np.isfinite(mic[i]) or mic[i] == 0 else
+                (0.85 * _norm(w) + 0.15 * _unit(n, js, float(np.sign(mic[i])))).astype(np.float32) for i, w in enumerate(W)], spec
     raise KeyError(key)
 
 

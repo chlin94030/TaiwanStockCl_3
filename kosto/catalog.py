@@ -253,6 +253,24 @@ def _display_rows() -> list:
     return out
 
 
+def _rc20_rows() -> list:
+    """3.54.0 重新競爭：新訊號、大盤層級指標、缺資料的項目、九條登錄線，全部從程式的清單展開。"""
+    from . import rc20_daily, signals20 as S
+    src = {"三大法人": INST, "融資融券": MARGIN, "月營收": REV, "季財報": "法定申報期限後的下一個交易日", "資產負債表": "法定申報期限後的下一個交易日", "現金流量表": "法定申報期限後的下一個交易日", "集保週報": "集保公布後再延 3 天", "費半": US}
+    out = []
+    for k, (th, zh, how, data) in S.SPEC.items():
+        act = "和舊因子一起重新競爭；權重可以是 0。現在只有歷史重播，前瞻從 2026-12-30 起累積" + ("。產業分類是今天的，回算歷史有前視，分開標示" if k in S.HINDSIGHT else "")
+        when = "、".join(dict.fromkeys(src[d] for d in data.split("、") if d in src)) or CLOSE
+        out.append((k, "研究候選（3.54.0）", zh, how, when, "研究", f"重新競爭・{S.THEME_ZH[th]}", act, "3.54.0、RC20、多週期規格書"))
+    out += [(f"macro_{k}", "市場狀態與擇時", f"大盤層級・{S.THEME_ZH[t]}", zh, MARGIN if t in ("chip", "kosto") else US if t in ("us", "news") else REV if t == "growth" else CLOSE, "研究", "重新競爭：只決定投入多少，不改個股排名", "九個主題各一個，分開檢驗進出與大盤風險兩種用途", "3.54.0") for t, (k, zh) in S.MACRO.items()]
+    have = {r[0] for r in M}
+    out += [(b["id"], "提過但缺資料或沒有做", b["what"], b["lack"], "—", "資料不足", "—", f"{b['why']}；接下來：{b['collect']}；夠用的條件：{b['need']}", "3.54.0、RC20 第 4 節") for b in S.BLOCKED if b["id"] not in have]
+    out += [(k, "影子線（3.54.0）", zh, d, "當日資料齊備後，23:00 封存", "影子", f"{'、'.join({'short': '短線', 'mid': '中線', 'long': '長線'}[h] for h in hs)}；每日封存、不影響正式名單", "升級要先過歷史檢驗、前瞻份數與三個期間合計門檻，還要使用者同意", "3.54.0") for k, zh, d, hs in rc20_daily.catalog_rows()]
+    out += [("breaker3", "資金與風控", "三級失效預警", "淨 IC 落到不要的水準＝黃燈減半；連兩次或成本吃掉一半＝橙燈鎖在下限；整條線的淨資訊比率為負＝紅燈", "只用已經到期的標籤", "風控", "只作用在「多週期規格＋熔斷」；現行模型只提醒", "門檻照規格書寫死，沒有調過", "3.54.0、多週期規格書"),
+            ("cost_swing", "資金與風控", "每一檔的成本與晃動", "買賣一次的估計成本（手續費有低消、稅、半個價差兩次、衝擊兩次）；最近兩年任意抱 N 天，二十次裡最差的一次", CLOSE, "顯示", "首頁、今日選股", "和逐單帳本同一個公式；過去的事實，不是預測", "3.54.0")]
+    return out
+
+
 # v3.49.9 歷次登錄過的每一個版本 → 總表代號。新版本沒有對應就會讓測試失敗，不會再漏列
 _HIST = {
     "v1.5": {"S4": "rev_drift", "*": "label_design"},
@@ -306,7 +324,7 @@ def rows(weights: dict | None = None) -> list[dict]:
         st = "正式" if k in fixed or k in over or any(abs(w.get(k) or 0) > 1e-9 for w in (weights or {}).values()) else "候選池" if "精簡模型候選" in used else "部件" if k in r2 else "未採用"
         note = "；".join(x for x in (ACT.get(k), FIXED.get(k)) if x) or ("照常計算，每次重估由資料決定要不要用" if st == "候選池" else "測過沒有通過，照常計算供觀察" if st == "未採用" else "保留")
         out.append({"id": k, "分類": "選股因子・" + ("國際連動" if k.startswith("g_us") or k.startswith("g_asia") or k.startswith("g_fx") else "族群" if k.startswith("g_seg") or k == "t_ind_mom" else fam[f.family]), "名稱": f.zh, "定義": d, "可用時間": when, "狀態": st, "用在哪裡": "、".join(used) or "—", "處理與理由": note, "出處": "factors.py"})
-    for r in list(M) + _display_rows():
+    for r in list(M) + _display_rows() + _rc20_rows():
         out.append(dict(zip(("id", "分類", "名稱", "定義", "可用時間", "狀態", "用在哪裡", "處理與理由", "出處"), r)))
     return out
 

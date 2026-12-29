@@ -1,0 +1,938 @@
+{
+ "舊版結果": [
+  {
+   "page": "home",
+   "ok": true,
+   "why": [],
+   "chars": 437213,
+   "sec": 8.2
+  },
+  {
+   "page": "daily",
+   "ok": true,
+   "why": [],
+   "chars": 272083,
+   "sec": 4.3
+  },
+  {
+   "page": "picks",
+   "ok": true,
+   "why": [],
+   "chars": 667562,
+   "sec": 5.7
+  },
+  {
+   "page": "stock",
+   "ok": true,
+   "why": [],
+   "chars": 259873,
+   "sec": 1.4
+  },
+  {
+   "page": "score",
+   "ok": true,
+   "why": [],
+   "chars": 434313,
+   "sec": 1.5
+  },
+  {
+   "page": "etf",
+   "ok": true,
+   "why": [],
+   "chars": 303120,
+   "sec": 2.0
+  },
+  {
+   "page": "validate",
+   "ok": true,
+   "why": [],
+   "chars": 613382,
+   "sec": 8.4
+  },
+  {
+   "page": "arena",
+   "ok": true,
+   "why": [],
+   "chars": 271949,
+   "sec": 1.5
+  },
+  {
+   "page": "alloc",
+   "ok": true,
+   "why": [],
+   "chars": 273471,
+   "sec": 1.8
+  },
+  {
+   "page": "rebound",
+   "ok": true,
+   "why": [],
+   "chars": 263172,
+   "sec": 1.4
+  },
+  {
+   "page": "live",
+   "ok": true,
+   "why": [],
+   "chars": 319524,
+   "sec": 2.5
+  },
+  {
+   "page": "market",
+   "ok": true,
+   "why": [],
+   "chars": 261164,
+   "sec": 2.2
+  },
+  {
+   "page": "chain",
+   "ok": true,
+   "why": [],
+   "chars": 344519,
+   "sec": 1.7
+  },
+  {
+   "page": "world",
+   "ok": true,
+   "why": [],
+   "chars": 331154,
+   "sec": 6.5
+  },
+  {
+   "page": "us",
+   "ok": true,
+   "why": [],
+   "chars": 258703,
+   "sec": 20.8
+  },
+  {
+   "page": "insight",
+   "ok": true,
+   "why": [],
+   "chars": 529270,
+   "sec": 5.2
+  },
+  {
+   "page": "screens",
+   "ok": true,
+   "why": [],
+   "chars": 319087,
+   "sec": 1.7
+  },
+  {
+   "page": "flash",
+   "ok": true,
+   "why": [],
+   "chars": 267188,
+   "sec": 2.3
+  },
+  {
+   "page": "lab",
+   "ok": true,
+   "why": [],
+   "chars": 277419,
+   "sec": 1.7
+  },
+  {
+   "page": "health",
+   "ok": true,
+   "why": [],
+   "chars": 270808,
+   "sec": 1.5
+  },
+  {
+   "page": "guide",
+   "ok": true,
+   "why": [],
+   "chars": 262977,
+   "sec": 1.5
+  },
+  {
+   "page": "sync",
+   "ok": true,
+   "why": [],
+   "chars": 261111,
+   "sec": 14.3
+  }
+ ],
+ "缺新欄位": [
+  {
+   "page": "home",
+   "ok": true,
+   "why": [],
+   "chars": 437120,
+   "sec": 9.1
+  },
+  {
+   "page": "daily",
+   "ok": true,
+   "why": [],
+   "chars": 271994,
+   "sec": 4.3
+  },
+  {
+   "page": "picks",
+   "ok": true,
+   "why": [],
+   "chars": 667375,
+   "sec": 7.1
+  },
+  {
+   "page": "stock",
+   "ok": true,
+   "why": [],
+   "chars": 259784,
+   "sec": 1.5
+  },
+  {
+   "page": "score",
+   "ok": true,
+   "why": [],
+   "chars": 433375,
+   "sec": 1.7
+  },
+  {
+   "page": "etf",
+   "ok": true,
+   "why": [],
+   "chars": 303031,
+   "sec": 2.2
+  },
+  {
+   "page": "validate",
+   "ok": true,
+   "why": [],
+   "chars": 502688,
+   "sec": 9.6
+  },
+  {
+   "page": "arena",
+   "ok": true,
+   "why": [],
+   "chars": 630426,
+   "sec": 1.6
+  },
+  {
+   "page": "alloc",
+   "ok": true,
+   "why": [],
+   "chars": 273376,
+   "sec": 2.1
+  },
+  {
+   "page": "rebound",
+   "ok": true,
+   "why": [],
+   "chars": 263083,
+   "sec": 1.5
+  },
+  {
+   "page": "live",
+   "ok": true,
+   "why": [],
+   "chars": 319435,
+   "sec": 2.5
+  },
+  {
+   "page": "market",
+   "ok": true,
+   "why": [],
+   "chars": 261075,
+   "sec": 2.3
+  },
+  {
+   "page": "chain",
+   "ok": true,
+   "why": [],
+   "chars": 344430,
+   "sec": 1.7
+  },
+  {
+   "page": "world",
+   "ok": true,
+   "why": [],
+   "chars": 331065,
+   "sec": 6.6
+  },
+  {
+   "page": "us",
+   "ok": true,
+   "why": [],
+   "chars": 258614,
+   "sec": 20.9
+  },
+  {
+   "page": "insight",
+   "ok": true,
+   "why": [],
+   "chars": 517953,
+   "sec": 5.4
+  },
+  {
+   "page": "screens",
+   "ok": true,
+   "why": [],
+   "chars": 318998,
+   "sec": 1.9
+  },
+  {
+   "page": "flash",
+   "ok": true,
+   "why": [],
+   "chars": 267099,
+   "sec": 2.4
+  },
+  {
+   "page": "lab",
+   "ok": true,
+   "why": [],
+   "chars": 275589,
+   "sec": 2.0
+  },
+  {
+   "page": "health",
+   "ok": true,
+   "why": [],
+   "chars": 269395,
+   "sec": 1.6
+  },
+  {
+   "page": "guide",
+   "ok": true,
+   "why": [],
+   "chars": 262888,
+   "sec": 1.5
+  },
+  {
+   "page": "sync",
+   "ok": true,
+   "why": [],
+   "chars": 261022,
+   "sec": 14.3
+  }
+ ],
+ "資料包沒有新陣列": [
+  {
+   "page": "home",
+   "ok": true,
+   "why": [],
+   "chars": 437347,
+   "sec": 8.5
+  },
+  {
+   "page": "daily",
+   "ok": true,
+   "why": [],
+   "chars": 272214,
+   "sec": 4.5
+  },
+  {
+   "page": "picks",
+   "ok": true,
+   "why": [],
+   "chars": 667722,
+   "sec": 5.4
+  },
+  {
+   "page": "stock",
+   "ok": true,
+   "why": [],
+   "chars": 260004,
+   "sec": 1.5
+  },
+  {
+   "page": "score",
+   "ok": true,
+   "why": [],
+   "chars": 434444,
+   "sec": 1.7
+  },
+  {
+   "page": "etf",
+   "ok": true,
+   "why": [],
+   "chars": 303251,
+   "sec": 2.1
+  },
+  {
+   "page": "validate",
+   "ok": true,
+   "why": [],
+   "chars": 613687,
+   "sec": 8.8
+  },
+  {
+   "page": "arena",
+   "ok": true,
+   "why": [],
+   "chars": 631527,
+   "sec": 1.6
+  },
+  {
+   "page": "alloc",
+   "ok": true,
+   "why": [],
+   "chars": 273602,
+   "sec": 1.9
+  },
+  {
+   "page": "rebound",
+   "ok": true,
+   "why": [],
+   "chars": 263303,
+   "sec": 1.5
+  },
+  {
+   "page": "live",
+   "ok": true,
+   "why": [],
+   "chars": 319655,
+   "sec": 2.6
+  },
+  {
+   "page": "market",
+   "ok": true,
+   "why": [],
+   "chars": 261295,
+   "sec": 2.3
+  },
+  {
+   "page": "chain",
+   "ok": true,
+   "why": [],
+   "chars": 344650,
+   "sec": 1.8
+  },
+  {
+   "page": "world",
+   "ok": true,
+   "why": [],
+   "chars": 331285,
+   "sec": 6.7
+  },
+  {
+   "page": "us",
+   "ok": true,
+   "why": [],
+   "chars": 258834,
+   "sec": 20.9
+  },
+  {
+   "page": "insight",
+   "ok": true,
+   "why": [],
+   "chars": 529401,
+   "sec": 4.8
+  },
+  {
+   "page": "screens",
+   "ok": true,
+   "why": [],
+   "chars": 319218,
+   "sec": 1.8
+  },
+  {
+   "page": "flash",
+   "ok": true,
+   "why": [],
+   "chars": 267319,
+   "sec": 2.3
+  },
+  {
+   "page": "lab",
+   "ok": true,
+   "why": [],
+   "chars": 277548,
+   "sec": 1.9
+  },
+  {
+   "page": "health",
+   "ok": true,
+   "why": [],
+   "chars": 270949,
+   "sec": 1.7
+  },
+  {
+   "page": "guide",
+   "ok": true,
+   "why": [],
+   "chars": 263108,
+   "sec": 1.6
+  },
+  {
+   "page": "sync",
+   "ok": true,
+   "why": [],
+   "chars": 261242,
+   "sec": 14.7
+  }
+ ],
+ "沒有結果": [
+  {
+   "page": "home",
+   "ok": true,
+   "why": [],
+   "chars": 436218,
+   "sec": 30.1
+  },
+  {
+   "page": "daily",
+   "ok": true,
+   "why": [],
+   "chars": 269912,
+   "sec": 4.6
+  },
+  {
+   "page": "picks",
+   "ok": true,
+   "why": [],
+   "chars": 658382,
+   "sec": 17.2
+  },
+  {
+   "page": "stock",
+   "ok": true,
+   "why": [],
+   "chars": 259784,
+   "sec": 1.7
+  },
+  {
+   "page": "score",
+   "ok": true,
+   "why": [],
+   "chars": 433962,
+   "sec": 5.2
+  },
+  {
+   "page": "etf",
+   "ok": true,
+   "why": [],
+   "chars": 301381,
+   "sec": 2.2
+  },
+  {
+   "page": "validate",
+   "ok": true,
+   "why": [],
+   "chars": 444379,
+   "sec": 10.7
+  },
+  {
+   "page": "arena",
+   "ok": true,
+   "why": [],
+   "chars": 271860,
+   "sec": 1.6
+  },
+  {
+   "page": "alloc",
+   "ok": true,
+   "why": [],
+   "chars": 268205,
+   "sec": 1.6
+  },
+  {
+   "page": "rebound",
+   "ok": true,
+   "why": [],
+   "chars": 263083,
+   "sec": 1.6
+  },
+  {
+   "page": "live",
+   "ok": true,
+   "why": [],
+   "chars": 327314,
+   "sec": 2.9
+  },
+  {
+   "page": "market",
+   "ok": true,
+   "why": [],
+   "chars": 261075,
+   "sec": 2.5
+  },
+  {
+   "page": "chain",
+   "ok": true,
+   "why": [],
+   "chars": 344975,
+   "sec": 1.8
+  },
+  {
+   "page": "world",
+   "ok": true,
+   "why": [],
+   "chars": 326570,
+   "sec": 6.6
+  },
+  {
+   "page": "us",
+   "ok": true,
+   "why": [],
+   "chars": 258614,
+   "sec": 20.9
+  },
+  {
+   "page": "insight",
+   "ok": true,
+   "why": [],
+   "chars": 505827,
+   "sec": 5.1
+  },
+  {
+   "page": "screens",
+   "ok": true,
+   "why": [],
+   "chars": 299808,
+   "sec": 2.4
+  },
+  {
+   "page": "flash",
+   "ok": true,
+   "why": [],
+   "chars": 267099,
+   "sec": 2.5
+  },
+  {
+   "page": "lab",
+   "ok": true,
+   "why": [],
+   "chars": 261716,
+   "sec": 1.9
+  },
+  {
+   "page": "health",
+   "ok": true,
+   "why": [],
+   "chars": 269382,
+   "sec": 2.0
+  },
+  {
+   "page": "guide",
+   "ok": true,
+   "why": [],
+   "chars": 262888,
+   "sec": 1.6
+  },
+  {
+   "page": "sync",
+   "ok": true,
+   "why": [],
+   "chars": 261022,
+   "sec": 14.5
+  }
+ ],
+ "結果檔壞掉": [
+  {
+   "page": "home",
+   "ok": true,
+   "why": [],
+   "chars": 436328,
+   "sec": 30.0
+  },
+  {
+   "page": "daily",
+   "ok": true,
+   "why": [],
+   "chars": 270022,
+   "sec": 4.4
+  },
+  {
+   "page": "picks",
+   "ok": true,
+   "why": [],
+   "chars": 658492,
+   "sec": 16.9
+  },
+  {
+   "page": "stock",
+   "ok": true,
+   "why": [],
+   "chars": 259894,
+   "sec": 1.5
+  },
+  {
+   "page": "score",
+   "ok": true,
+   "why": [],
+   "chars": 434072,
+   "sec": 5.1
+  },
+  {
+   "page": "etf",
+   "ok": true,
+   "why": [],
+   "chars": 301491,
+   "sec": 2.2
+  },
+  {
+   "page": "validate",
+   "ok": true,
+   "why": [],
+   "chars": 444489,
+   "sec": 11.0
+  },
+  {
+   "page": "arena",
+   "ok": true,
+   "why": [],
+   "chars": 271970,
+   "sec": 1.6
+  },
+  {
+   "page": "alloc",
+   "ok": true,
+   "why": [],
+   "chars": 268315,
+   "sec": 1.6
+  },
+  {
+   "page": "rebound",
+   "ok": true,
+   "why": [],
+   "chars": 263193,
+   "sec": 1.6
+  },
+  {
+   "page": "live",
+   "ok": true,
+   "why": [],
+   "chars": 327424,
+   "sec": 2.6
+  },
+  {
+   "page": "market",
+   "ok": true,
+   "why": [],
+   "chars": 261185,
+   "sec": 2.4
+  },
+  {
+   "page": "chain",
+   "ok": true,
+   "why": [],
+   "chars": 345085,
+   "sec": 1.8
+  },
+  {
+   "page": "world",
+   "ok": true,
+   "why": [],
+   "chars": 326680,
+   "sec": 6.7
+  },
+  {
+   "page": "us",
+   "ok": true,
+   "why": [],
+   "chars": 258724,
+   "sec": 21.0
+  },
+  {
+   "page": "insight",
+   "ok": true,
+   "why": [],
+   "chars": 505937,
+   "sec": 5.3
+  },
+  {
+   "page": "screens",
+   "ok": true,
+   "why": [],
+   "chars": 299918,
+   "sec": 2.6
+  },
+  {
+   "page": "flash",
+   "ok": true,
+   "why": [],
+   "chars": 267209,
+   "sec": 2.3
+  },
+  {
+   "page": "lab",
+   "ok": true,
+   "why": [],
+   "chars": 261826,
+   "sec": 1.8
+  },
+  {
+   "page": "health",
+   "ok": true,
+   "why": [],
+   "chars": 269489,
+   "sec": 1.8
+  },
+  {
+   "page": "guide",
+   "ok": true,
+   "why": [],
+   "chars": 262998,
+   "sec": 1.5
+  },
+  {
+   "page": "sync",
+   "ok": true,
+   "why": [],
+   "chars": 261132,
+   "sec": 14.4
+  }
+ ],
+ "資料包壞掉": [
+  {
+   "page": "home",
+   "ok": true,
+   "why": [],
+   "chars": 255409,
+   "sec": 2.2
+  },
+  {
+   "page": "daily",
+   "ok": true,
+   "why": [],
+   "chars": 255409,
+   "sec": 1.4
+  },
+  {
+   "page": "picks",
+   "ok": true,
+   "why": [],
+   "chars": 255409,
+   "sec": 1.4
+  },
+  {
+   "page": "stock",
+   "ok": true,
+   "why": [],
+   "chars": 255409,
+   "sec": 1.5
+  },
+  {
+   "page": "score",
+   "ok": true,
+   "why": [],
+   "chars": 255409,
+   "sec": 1.4
+  },
+  {
+   "page": "etf",
+   "ok": true,
+   "why": [],
+   "chars": 255409,
+   "sec": 1.6
+  },
+  {
+   "page": "validate",
+   "ok": true,
+   "why": [],
+   "chars": 255409,
+   "sec": 1.4
+  },
+  {
+   "page": "arena",
+   "ok": true,
+   "why": [],
+   "chars": 255409,
+   "sec": 1.5
+  },
+  {
+   "page": "alloc",
+   "ok": true,
+   "why": [],
+   "chars": 255409,
+   "sec": 1.5
+  },
+  {
+   "page": "rebound",
+   "ok": true,
+   "why": [],
+   "chars": 255409,
+   "sec": 1.5
+  },
+  {
+   "page": "live",
+   "ok": true,
+   "why": [],
+   "chars": 255409,
+   "sec": 1.5
+  },
+  {
+   "page": "market",
+   "ok": true,
+   "why": [],
+   "chars": 255409,
+   "sec": 1.5
+  },
+  {
+   "page": "chain",
+   "ok": true,
+   "why": [],
+   "chars": 255409,
+   "sec": 1.6
+  },
+  {
+   "page": "world",
+   "ok": true,
+   "why": [],
+   "chars": 255409,
+   "sec": 1.5
+  },
+  {
+   "page": "us",
+   "ok": true,
+   "why": [],
+   "chars": 255409,
+   "sec": 1.5
+  },
+  {
+   "page": "insight",
+   "ok": true,
+   "why": [],
+   "chars": 255409,
+   "sec": 1.6
+  },
+  {
+   "page": "screens",
+   "ok": true,
+   "why": [],
+   "chars": 255409,
+   "sec": 1.9
+  },
+  {
+   "page": "flash",
+   "ok": true,
+   "why": [],
+   "chars": 255409,
+   "sec": 1.5
+  },
+  {
+   "page": "lab",
+   "ok": true,
+   "why": [],
+   "chars": 255409,
+   "sec": 1.5
+  },
+  {
+   "page": "health",
+   "ok": true,
+   "why": [],
+   "chars": 255409,
+   "sec": 1.5
+  },
+  {
+   "page": "guide",
+   "ok": true,
+   "why": [],
+   "chars": 255409,
+   "sec": 1.5
+  },
+  {
+   "page": "sync",
+   "ok": true,
+   "why": [],
+   "chars": 255409,
+   "sec": 1.7
+  }
+ ]
+}

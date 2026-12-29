@@ -121,7 +121,7 @@ def _table():
 
     import pandas as pd
     r = Path(__file__).resolve().parents[1] / "docs"
-    p = next((q for q in (r / "v3530" / "factors" / "catalog.csv", r / "v3520" / "factors" / "catalog.csv", r / "v3510" / "factors" / "catalog.csv", r / "v3500" / "factors" / "catalog.csv") if q.is_file()), None)
+    p = next((q for q in (r / "v3540" / "factors" / "catalog.csv", r / "v3530" / "factors" / "catalog.csv", r / "v3520" / "factors" / "catalog.csv", r / "v3510" / "factors" / "catalog.csv", r / "v3500" / "factors" / "catalog.csv") if q.is_file()), None)
     return pd.read_csv(p, encoding="utf-8-sig", dtype=str).fillna("") if p else None
 
 
@@ -434,8 +434,8 @@ def _windows(res: dict) -> None:
 def _open(res: dict, gap: dict | None) -> None:
     x = res.get("openday") or {}
     if x.get("rows"):
-        _t(["規則", "方向", "次數", "扣成本前", "扣成本後", "90% 區間", "多重比較後"], [[e(r["rule"]), e(r["direction"]), str(r["n"]), _p(r.get("gross"), 2), _p(r.get("net"), 2), f"{_p(r.get('lo'), 2)}～{_p(r.get('hi'), 2)}", "通過" if r.get("fdr_ok") and (r.get("lo") or 0) > 0 else "沒過"] for r in x["rows"]], left=(0, 1))
-        st.caption(e(x["text"]) + f"。方向與係數只看 {x['train_end']} 以前，成績從 {x['test_from']} 起；用開盤價成交是最樂觀的假設。")
+        _t(["規則", "方向", "次數", "扣成本前", "扣成本後", "90% 區間", "多重比較後", "做得到嗎"], [[e(r["rule"]), e(r["direction"]), str(r["n"]), _p(r.get("gross"), 2), _p(r.get("net"), 2), f"{_p(r.get('lo'), 2)}～{_p(r.get('hi'), 2)}", "過" if r.get("fdr_ok") and (r.get("lo") or 0) > 0 else "沒過", "開盤前就能決定" if r.get("can_do") else "不能：" + e(r.get("why_not") or "舊版結果，沒有標示")] for r in x["rows"]], left=(0, 1, 7))
+        st.caption(e(x["text"]) + f"。方向與係數只看 {x['train_end']} 以前，成績從 {x['test_from']} 起；用開盤價成交是最樂觀的假設；要看到開盤價才能決定的規則，統計過了也不列入可用。")
     else:
         _wait("開盤後檢驗")
     _windows(res)

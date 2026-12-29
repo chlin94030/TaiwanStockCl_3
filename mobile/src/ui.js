@@ -5,7 +5,7 @@ const icons={今日:'M3 11 12 3 21 11V21H15V14H9V21H3Z',排名:'M3 19H21M5 15V11
 const icon=(k,on=false)=>'<svg width="20" height="20" viewBox="0 0 24 24" fill="'+(on?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+icons[k]+'"/></svg>';
 const logo='KOSTO';
 const SHOW={'產業及跨市':'同業動能'},zh=k=>SHOW[k]||k;                      // 3.50.0 只改顯示：這一族實際只有同產業 20 日平均報酬；內部鍵不動，帳本才接得上
-const UI='3.53.0',RULE='3.48.0',NATURE='研究試算，不是正式名單，也不是可新增部位';      // 3.51.0 介面與計分規則的版本一直看得到；匯出檔也帶著
+const UI='3.54.0',RULE='3.48.0',NATURE='研究試算，不是正式名單，也不是可新增部位';      // 3.51.0 介面與計分規則的版本一直看得到；匯出檔也帶著
 const late=()=>!f.demo&&!!R.cal.expected&&R.asof<R.cal.expected;            // 3.50.0 資料過期：只供回顧，不給價位、不寫動作
 const md=d=>String(d||'').slice(5).replace('-','/');
 const line=(a,b)=>'<div class="line"><span>'+esc(a)+'</span><b>'+esc(b)+'</b></div>',kpi=(a,b)=>'<div class="metric panel"><small>'+esc(a)+'</small><b>'+esc(b)+'</b></div>';

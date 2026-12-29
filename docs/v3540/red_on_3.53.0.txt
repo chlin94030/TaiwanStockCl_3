@@ -1,0 +1,16 @@
+3.54.0 的缺陷反例（tests/test_v3540_p0.py）放回 3.53.0 跑的結果。全部失敗＝問題真的存在；同一批在 3.54.0 全部通過。
+
+
+tests/test_v3540_p0.py:147: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_v3540_p0.py::test_changing_later_results_never_changes_an_earlier_list[W2]
+FAILED tests/test_v3540_p0.py::test_changing_later_results_never_changes_an_earlier_list[W4]
+FAILED tests/test_v3540_p0.py::test_the_original_probe_no_longer_moves - asse...
+FAILED tests/test_v3540_p0.py::test_forward_period_still_uses_the_registered_signs
+FAILED tests/test_v3540_p0.py::test_a_missing_close_never_changes_who_was_bought
+FAILED tests/test_v3540_p0.py::test_unfilled_seats_keep_their_cash_and_blocked_sales_wait
+FAILED tests/test_v3540_p0.py::test_rules_that_need_the_open_price_cannot_be_called_usable
+FAILED tests/test_v3540_p0.py::test_streak_stops_at_zero_and_does_not_guess_a_missing_day
+FAILED tests/test_v3540_p0.py::test_a_later_revision_never_rewrites_an_old_snapshot
+FAILED tests/test_v3540_p0.py::test_a_revised_old_week_only_moves_the_change_from_the_day_it_arrived
+10 failed in 0.78s

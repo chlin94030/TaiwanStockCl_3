@@ -1,4 +1,27 @@
-﻿KOSTO Lab 3.53.0　｜　2026 年 12 月 29 日（逐條回覆兩份同儕審查；整站重新設計；先寫模型真的加了幾分，再寫排在哪裡）
+﻿KOSTO Lab 3.54.0　｜　2026 年 12 月 29 日（全部因子重新競爭；修正四處偷看未來；每一檔寫出成本與最差情況）
+
+更新有兩種做法，選一種就好：
+
+做法一（建議，平板也可以）：只傳一個檔
+1. 如果還沒裝過：GitHub 專案頁 → Add file → Create new file，檔名打 .github/workflows/install.yml，把 install_workflow_COPY.txt 的內容全部貼進去 → Commit changes。只做一次。
+2. Add file → Upload files，選 kosto_update_v3.54.0_all.zip（不要解開）→ Commit changes。
+3. 到 Actions 看「Kosto 安裝更新包」變綠勾，它會自己放好檔案、刪掉 zip，並開始每日研究。最後到 Streamlit 按一次 Reboot。
+
+做法二：自己解開上傳（已經是 3.53.0 的人）
+解開 kosto_update_v3.54.0_from_v3.53.0.zip，把 kosto-lab 裡面的東西全部上傳，不到 100 個檔。
+
+這次流程檔沒有改。3.52.0 的 pipeline_workflow_COPY.txt 還沒貼過的人，照下面 3.52.0 說明貼一次。
+
+更新後先做三件事：
+1. 12/30（三）是換股日，也是九條新線的第一天，那天晚上以前更新好。第一次每日研究會比平常久 5～10 分鐘。
+2. 跑完後看「驗效 → 重新競爭」。第一行是結論；「12/24 真實推估」那一頁現在就有內容。
+3. 想讓我或其他 AI 用真實資料重算：GitHub 的 Releases → kosto-research 下載 rc20_pack.npz 和 rc20_evidence.zip，兩個一起給。
+
+現在因模型新增的部位上限是 0%。仍待實證。
+
+（以下為 3.53.0 說明，仍適用；更新改用上面兩種做法）
+
+KOSTO Lab 3.53.0　｜　2026 年 12 月 29 日（逐條回覆兩份同儕審查；整站重新設計；先寫模型真的加了幾分，再寫排在哪裡）
 
 更新有兩種做法，選一種就好：
 

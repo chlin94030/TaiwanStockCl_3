@@ -613,6 +613,29 @@ def parse_mops_income(html: str, year: int, season: int) -> pd.DataFrame:
     return f.drop_duplicates(["ticker", "yq"], keep="first") if len(f) else f
 
 
+BS_COLS = {"ca": ("流動資產",), "assets": ("資產總額", "資產總計"), "cl": ("流動負債",), "ncl": ("非流動負債",), "liab": ("負債總額", "負債總計"), "equity": ("權益總額", "權益總計")}
+CF_COLS = {"cfo": ("營業活動之淨現金流入（流出）", "營業活動之淨現金流入(流出)"), "cfi": ("投資活動之淨現金流入（流出）", "投資活動之淨現金流入(流出)"), "cff": ("籌資活動之淨現金流入（流出）", "籌資活動之淨現金流入(流出)")}
+
+
+def parse_mops_table(html: str, year: int, season: int, cols: dict) -> pd.DataFrame:
+    """v3.54.0 公開資訊觀測站彙總表（t163sb05 資產負債表＝季底餘額；t163sb20 現金流量表＝今年累計；單位仟元）→ ticker, yq, 各欄（元）。找不到的欄位就不給，不猜。"""
+    rows = []
+    for tb in _TABLE.findall(html):
+        head = None
+        for tr in _TR.findall(tb):
+            tds = [clean(x) for x in _TD.findall(tr)]
+            if not tds:
+                continue
+            if tds[0] == "公司代號":
+                head = {k: next(tds.index(c) for c in cs if c in tds) for k, cs in cols.items() if any(c in tds for c in cs)}
+                continue
+            if not head or not STOCK_RE.match(tds[0]):
+                continue
+            rows.append({"ticker": tds[0], "yq": year * 10 + season, **{k: num(tds[i]) * 1000.0 if i < len(tds) else np.nan for k, i in head.items()}})
+    f = pd.DataFrame(rows)
+    return f.drop_duplicates(["ticker", "yq"], keep="first") if len(f) else f
+
+
 def parse_tdcc_holders(text: str) -> pd.DataFrame:
     """集保戶股權分散表（每週）→ 每檔一列：大戶(≥400張)、千張大戶、散戶(<50張) 持股比例與股東人數。
 
@@ -772,6 +795,21 @@ class Official:
             parts.append(parse_mops_income(html, year, season))
         f = pd.concat([p for p in parts if len(p)], ignore_index=True) if any(len(p) for p in parts) else pd.DataFrame()
         return f.drop_duplicates(["ticker", "yq"], keep="first") if len(f) else f
+
+    # v3.54.0 資產負債表與現金流量表彙總（每季；上市＋上櫃）：ROIC、應計項目、自由現金流、負債變化用
+    def balance(self, year: int, season: int) -> pd.DataFrame:
+        out = []
+        for page, cols in (("t163sb05", BS_COLS), ("t163sb20", CF_COLS)):
+            parts = []
+            for market in ("sii", "otc"):
+                html = self.http.post(f"{MOPS}/mops/web/ajax_{page}", {"encodeURIComponent": "1", "step": "1", "firstin": "1", "off": "1", "isQuery": "Y", "TYPEK": market, "year": str(year - 1911), "season": f"{season:02d}"})
+                parts.append(parse_mops_table(html, year, season, cols))
+            parts = [p for p in parts if len(p)]
+            if parts:
+                out.append(pd.concat(parts, ignore_index=True).drop_duplicates(["ticker", "yq"], keep="first"))
+        if not out:
+            return pd.DataFrame()
+        return out[0].merge(out[1], on=["ticker", "yq"], how="outer") if len(out) == 2 else out[0]
 
     # MOPS
     def revenue(self, year: int, month: int) -> pd.DataFrame:

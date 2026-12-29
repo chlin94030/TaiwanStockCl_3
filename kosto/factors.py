@@ -222,6 +222,8 @@ def _c_i60(c): return c.rsum("total", 60) / c.shares
 
 @factor("c_inst_streak", "C", 1, ("short", "mid"), "外資/投信連續買超天數")
 def _c_streak(c):
+    """B0 凍結用的舊算法：真的 0 與缺檔都沿用前一天的連續數（RC20 6.1 指出的瑕疵）。B0 要逐位元不變，所以不改；
+    修正版在 states.streak（B1c、B0R、競賽、畫面都用那一個），「兩者同一天都買」另有自己的代號 c_both_streak（kosto/signals20.py）。"""
     x = (c.P["foreign"].astype(float) + c.P["trust"].astype(float)).to_numpy()
     out = np.zeros_like(x)
     run = np.zeros(x.shape[1])

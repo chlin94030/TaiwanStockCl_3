@@ -106,7 +106,7 @@ def real_lists():
 
 def catalog():
     import csv
-    with open(ROOT / "docs" / "v3530" / "factors" / "catalog.csv", encoding="utf-8-sig") as f:
+    with open(ROOT / "docs" / "v3540" / "factors" / "catalog.csv", encoding="utf-8-sig") as f:
         t = list(csv.DictReader(f))
     ids = {r["id"] for r in t}
     sys.path.insert(0, str(ROOT))
@@ -136,6 +136,28 @@ def influence():
     return ok and not j["errors"] and j["lines"] == 27 and j["worst"] < 2e-3, s
 
 
+def real_rc20():
+    d, k = ROOT / "docs" / "v3540" / "real", ROOT / "kosto" / "data"
+    fs = [*sorted(d.glob("rc20_*.csv")), *sorted(k.glob("rc20_real_*.csv"))]
+    old = {f: f.read_bytes() for f in fs}
+    ok, _ = py("verification/real_rc20.py")
+    bad = [f.name for f in fs if f.read_bytes() != old[f]]
+    return ok and len(fs) >= 9 and not bad, f"{len(fs)} 個檔重算相同" if not bad else f"不同：{bad}"
+
+
+def rc20_pack():
+    d = ROOT / "docs" / "v3540" / "pack"
+    if not (d / "rc20_pack.npz").is_file():
+        return True, "隨附資料包只放在《審查包》，這裡沒有；改看下一步"
+    return py("-I", "verification/rc20_recompute.py", str(d / "rc20_pack.npz"), str(d), "--all")
+
+
+def rc20_here():
+    if not (ROOT / "artifacts" / "rc20_pack.npz").is_file():
+        return False, "示範流程沒有產生 rc20_pack.npz"
+    return py("-I", "verification/rc20_recompute.py")
+
+
 def pack():
     """交付檔案索引裡寫的每一個檔都真的在。"""
     d = ROOT / "docs" / "v3510"
@@ -152,6 +174,10 @@ if __name__ == "__main__":
     step("檔案雜湊 SHA256SUMS", sums)
     if not (ROOT / "artifacts" / "bundle.npz").is_file():
         step("產生示範資料並跑完一次每日研究（約 5～8 分鐘，只有第一次）", lambda: py("cli.py", "demo", "--stocks", "300", "--seed", "7"))
+    step("真實因子表推估各組權重（12/24 報告），重算與隨附檔相同", real_rc20)
+    step("3.54.0 新測試（缺陷反例、帳本、權重、檢定、未來不變性、每日流程）", lambda: tests("tests/test_v3540_*.py"))
+    step("不匯入本專案重做選股、成交、費用、淨值（隨附的合成資料包，30 組設計全部）", rc20_pack)
+    step("同一支重算程式，這台電腦剛產生的示範結果", rc20_here)
     step("RC18：席數、日曆、三個 0050、11/23、摩擦、權重橋、影子線（真實 12/24）", lambda: py("verification/real_rc18.py"))
     step("RC18：T01～T12 反例與 3.53.0 新測試", lambda: tests("tests/test_v3530_*.py"))
     step("RC18 指定的檔案（合成，驗格式與對帳）", lambda: py("verification/rc18_pack.py"))

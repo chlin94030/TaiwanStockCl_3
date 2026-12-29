@@ -419,6 +419,21 @@ def validate():
         cyl(r * .42, .1, mat("metal", BRASS, rough=.2), (1.35 - i * .05 + i * .32, -.85 - i * .15, h + .06), bevel=.03)
 
 
+@scene("blush")
+def arena():
+    """頒獎台上的三顆蛋：同一把尺、同一個台子；最高的那顆多一圈金環。"""
+    g = group((.55, .5, 0), (0, 0, -13), 1.14)
+    p, w = mat("gloss", ULTRA, rough=.2), mat("paper", "#fbf7ee")
+    for x, h, r, c, k in ((0, 1.36, .4, None, 1), (-1.13, .94, .335, mat("clay", "#f1dcc0", rough=.42), 2), (1.13, .62, .31, mat("clay", "#d9b48c", rough=.42), 3)):
+        box(1.08, 1.12, h, p, (x, 0, h / 2), bevel=.05, parent=g)
+        cyl(.2, .03, w, (x, -.565, h - .32), (90, 0, 0), parent=g, bevel=.004)
+        for i in range(k):
+            box(.036, .012, .17, mat("matte", INK), (x + (i - (k - 1) / 2) * .072, -.586, h - .32), bevel=.003, parent=g)
+        cyl(.17, .05, mat("metal", BRASS, rough=.2), (x, 0, h + .025), parent=g, bevel=.02)
+        egg(x, 0, h + .05 + r * 1.24, r, c, (0, (0, -5, 7)[k - 1], 0), g)
+    torus(.405, .035, mat("metal", BRASS, rough=.18), (0, 0, 1.36 + .05 + .4 * 1.24), parent=g)
+
+
 @scene("mist")
 def health():
     k, m = mat("rubber", ULTRA), mat("chrome", "#dfe3ec")

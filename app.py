@@ -35,6 +35,7 @@ from kosto import deck as DK
 from kosto import facets as FA
 from kosto import openers as OPN
 from kosto import plates as PL
+from kosto import pricetag as PT
 from kosto import road as RO
 from kosto import intraday as IDY
 from kosto import gauges as GA
@@ -1083,7 +1084,7 @@ def _note_card(j: int, r: dict, bv: float, k: int, hold: int, h: str = "mid", re
     w = NT.write({**x, "bvol": bv}, r, k, hold, NT.next_events(B, data_day(B), r["ticker"]))
     (close, ch), pl = last_close(j), None if review else plan_of(j, h)
     return {"px": ui.price(close), "chg": ui.chg(ch, px=close), "spark": x["spark"][-60:], "detail": r["detail"], "missing": r["n_missing"], "state": r["state"], "thesis": w["thesis"], "wrong": w["wrong"], "next": w["next"],
-            "chart": PL.note_mini(x), "levels": tuple(ui.price(v) for v in (pl.buy_low, pl.buy_high, pl.chase, pl.alert)) if pl is not None else None}
+            "tag": safe_value(PT.of, B, j, H_DAYS[h], float(CFG0["research"]["capital"])), "chart": PL.note_mini(x), "levels": tuple(ui.price(v) for v in (pl.buy_low, pl.buy_high, pl.chase, pl.alert)) if pl is not None else None}
 
 
 def stock_note(t: str, h: str = "mid"):
@@ -1886,6 +1887,9 @@ def page_number(k: str) -> tuple[str, str, str] | None:
         return (f"{v['addable']:.0%}", "", "此刻可以因為模型而新增的部位") if v else None
     if k == "validate":
         return (f"{v['ev']['n']}/{v['ev']['need']}", "", "中線不重疊的到期名單；滿了才判斷") if v else None
+    if k == "arena":
+        z = ((RES or {}).get("rc20") or {}).get("h") or {}
+        return (f"{sum(x['tried'] for x in z.values()):,}", "種", "三個期間一共試過；全部留下紀錄，包括沒過的") if z else None
     if k == "health":
         n = len(_lag_days(d))
         return str(n), "個交易日", "研究資料落後" if n else "研究資料是最新的"
@@ -2042,11 +2046,11 @@ def phone_answer() -> str:
 
 QNAV = [("home", "總覽"), ("daily", "開盤報"), ("picks", "今日選股"), ("score", "評分"), ("screens", "線型"), ("rebound", "反彈"), ("stock", "個股"), ("us", "美股"),
         ("sync", "台美同步"), ("flash", "快訊"), ("live", "盤中"), ("insight", "盤勢"), ("market", "大盤"), ("world", "國際"), ("chain", "產業鏈"),
-        ("etf", "ETF"), ("alloc", "配置"), ("validate", "驗證"), ("health", "系統"), ("lab", "研究室"), ("guide", "指南")]      # v3.49.9 純文字，不用表情符號
+        ("etf", "ETF"), ("alloc", "配置"), ("validate", "驗證"), ("arena", "競爭"), ("health", "系統"), ("lab", "研究室"), ("guide", "指南")]      # v3.49.9 純文字，不用表情符號
 
 
 TABBAR = [("home", "總覽"), ("picks", "找標的"), ("alloc", "持有"), ("validate", "驗效"), ("market", "資料")]      # v3.50.0 手機底部＝五區（RC16 T14）
-ZONES = {"總覽": ("home", "daily"), "找標的": ("picks", "stock", "score", "screens", "rebound", "us", "chain"), "持有": ("alloc", "etf", "live"), "驗效": ("validate", "lab"),
+ZONES = {"總覽": ("home", "daily"), "找標的": ("picks", "stock", "score", "screens", "rebound", "us", "chain"), "持有": ("alloc", "etf", "live"), "驗效": ("validate", "arena", "lab"),
          "資料": ("market", "insight", "world", "sync", "flash", "health", "guide")}
 
 
@@ -9322,6 +9326,15 @@ CHAPTERS = (("現況", "先看部署之後的真實名單：累積了幾份、�
             ("歷史體檢", "和 0050、台積電一檔、只買 ETF 放在一起比；拆開看風險、成本和集中度。"), ("歷年檢驗", "3.15 到 3.26 每一次先寫規則再跑的檢驗，通過的和沒通過的都留著。"))      # v3.50.0 整頁兩萬八千像素 → 分四章
 
 
+def page_arena():
+    """v3.54.0（RC20）全部因子重新競爭：結論、成績、權重、四種用途的貢獻、外層年度、成本、每天封存、缺口。"""
+    header()
+    from kosto import arena_page as AP
+    from kosto.signals20 import SPEC as S20
+    zh = {**dict(zip(B.meta["factors"], B.meta.get("factor_zh") or B.meta["factors"])), **((B.meta.get("x1") or {}).get("names") or {}), **{k: v[1] for k, v in S20.items()}, "X_postopen": "美股衝擊（盤前）"}
+    safe_block("重新競爭", AP.render, (RES or {}).get("rc20"), dict(zip(B.tickers, B.meta["names"])), zh, ((RES or {}).get("lines") or {}).get("rows"), ((RES or {}).get("auto") or {}).get("rc20_proposals"))
+
+
 def page_validate():
     header()
     safe_block("模型驗證現況", lambda: st.markdown(vstatus_card(False), unsafe_allow_html=True))    # v3.35 驗證還有沒有在持續
@@ -10643,6 +10656,7 @@ HUB = [("總覽", [("daily", "開盤報", "開盤前十分鐘讀完：美股收�
                  ("etf?tab=holdings", "ETF 成分股", "持股與比重、組合穿透：實際買到哪些股票、重疊多少"),
                  ("live", "盤中監控", "只看成交時間夠新的價格；過期會自己消失")]),
        ("驗效", [("validate", "模型驗證・全面體檢", "前瞻紀錄、停用與試行、因子證據、模型與 0050、台積電一檔的比較"),
+                 ("arena", "重新競爭", "全部因子歸零重來：扣成本後的成績、權重、四種用途的貢獻、每天封存的九條線"),
                  ("lab", "研究室", "回測、母池、完整報告、成交對帳與實績閉環")]),
        ("資料", [("market", "大盤", "加權指數、成交金額、三大法人、融資與漲跌家數"),
                  ("insight", "盤勢儀表板", "燈號、消息衝擊、急跌應變"),
@@ -13250,6 +13264,7 @@ pages = {"": [st.Page(guarded(page_home), title="總覽", url_path="home", defau
          "ETF・配置": [st.Page(guarded(page_etf), title="ETF：最佳組合・配息・成分股", url_path="etf"),
                         st.Page(guarded(page_alloc), title="資金配置", url_path="alloc")],
          "研究與說明": [st.Page(guarded(page_validate), title="模型驗證", url_path="validate"),
+                       st.Page(guarded(page_arena), title="重新競爭", url_path="arena"),                 # v3.54.0
                        st.Page(guarded(page_health), title="系統狀態", url_path="health"),             # v3.35
                        st.Page(guarded(page_lab), title="研究室", url_path="lab"),
                        st.Page(guarded(page_guide), title="操作指南", url_path="guide")]}

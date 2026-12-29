@@ -14,6 +14,7 @@ Arrays (S = signal dates, D = trading days from first signal, N = tickers ever i
   BENCH  float32[D]      0050 daily return ; MKT float32[S,7] market stage scores + code
   WORLD  float32[D,K]    v1.7 國際市場收盤（美股/匯率＝美國日期 ≤ T−1，日韓＝T 日；meta.world_keys）
   X_BUY／X_SELL bool [D,N]  v3.49.8 開盤能不能買／賣（真正的漲跌停價）；B1C_*：修正基準 B1c 的輸入（kosto/b1c.py）；B0 都不用
+  N20_U  uint16[S,N,K]   v3.54.0 重新競爭的新訊號（kosto/signals20.py）；N20_MACRO float32[S,9] 大盤層級指標。B0 都不用
   VOL60  float32[S,N]    60 日報酬波動（波動倒數加權用） ; meta.groups = 產業鏈族群
 """
 from __future__ import annotations
@@ -366,6 +367,15 @@ def build_bundle(P: Panel, cfg: dict, log=print) -> Bundle:
     except Exception as e:  # noqa: BLE001  研究候選失敗不影響正式名單，但要留下原因
         meta["x1"], meta["x1_factors"] = {"error": f"{type(e).__name__}: {e}"}, []
         log(f"研究候選因子失敗（不影響選股）：{e}")
+    from . import signals20 as N20                           # v3.54.0 重新競爭用的新訊號（RC20）；正式模型選不到
+    try:
+        nf, nm, meta["n20"] = N20.panel_arrays(P, ctx, cx["factors"], locals().get("xf") or {}, pos, elig, vals)
+        meta["n20_factors"], meta["n20_macro"] = list(nf), list(nm)
+        a["N20_U"] = np.stack([_universe_rank(nf[f], elig)[:, cols] for f in nf], axis=2)
+        a["N20_MACRO"] = np.stack([nm[k] for k in nm], axis=1).astype(np.float32)
+    except Exception as e:  # noqa: BLE001
+        meta["n20"], meta["n20_factors"], meta["n20_macro"] = {"error": f"{type(e).__name__}: {e}"}, [], []
+        log(f"重新競爭的新訊號失敗（不影響選股）：{e}")
     # ---- v1.7 國際市場（已對齊到台股 T 日收盤後可知）、60 日波動、產業鏈族群
     W = P.world if P.world is not None else pd.DataFrame(index=P.dates)
     meta["world_keys"] = [str(k) for k in W.columns]

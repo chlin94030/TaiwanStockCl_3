@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""v3.50.0（RC16 T07、T08）因子資料字典、別名表、公式差異、研究工單 → docs/v3530/factors/。
+"""v3.50.0（RC16 T07、T08）因子資料字典、別名表、公式差異、研究工單 → docs/v3540/factors/。
     python verification/factor_dictionary.py
 同名不同式分開列、同式異名留別名；工單先分「已有／同義／公式不同／缺資料／新提案」，不把議題直接變成自動加權項。"""
 from __future__ import annotations
@@ -18,7 +18,7 @@ from kosto.factors import REGISTRY  # noqa: E402
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import factor_refs as RF  # noqa: E402
 
-OUT = ROOT / "docs" / "v3530" / "factors"
+OUT = ROOT / "docs" / "v3540" / "factors"
 # v3.51.0（RC17 8.2 之三）：code_ref 逐項對到模組、函式與行號（以前 427 列有 334 列寫「見總表」）；另加函式、權重來源、公式指紋、多重角色（一個因子可以同時是正式排序與解釋；「未採用」不等於從來沒出現在研究線）
 MORE = ("module", "function", "weight_source", "formula_fingerprint", "used_for_ranking", "used_for_research", "used_for_risk", "used_for_explain")
 COLS = ("factor_id", "formula_version", "source_id", "role", "market", "horizon", "direction", "lag_policy", "denominator", "missing_policy", "parent_ids", "code_ref", "owner", "effective_from", "effective_to")

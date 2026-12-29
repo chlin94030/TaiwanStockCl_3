@@ -16,7 +16,7 @@ import pandas as pd
 from . import sessions as SS
 
 TZ = "Asia/Taipei"
-TRACK = {"revenue": ("revenue",), "fin": ("revenue", "gross", "op", "net", "eps"), "holders": ("big400", "big1000", "retail50", "holders"), "info": ("sector", "name")}
+TRACK = {"revenue": ("revenue",), "fin": ("revenue", "gross", "op", "net", "eps"), "holders": ("big400", "big1000", "retail50", "holders"), "info": ("sector", "name"), "bs": ("assets", "liab", "equity", "cfo", "cfi")}
 SEAL_HOUR = 23
 
 

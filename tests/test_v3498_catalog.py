@@ -87,7 +87,7 @@ def test_ev8_members_follow_the_rule():
 
 
 def test_published_table_matches_code():
-    t = _csv("docs/v3530/factors/catalog.csv")
+    t = _csv("docs/v3540/factors/catalog.csv")
     assert {r["id"] for r in t} == {x["id"] for x in C.rows()}
-    md = (ROOT / "docs/v3530/factors/FACTORS.md").read_text(encoding="utf-8")
+    md = (ROOT / "docs/v3540/factors/FACTORS.md").read_text(encoding="utf-8")
     assert all(f"`{r['id']}`" in md for r in t)

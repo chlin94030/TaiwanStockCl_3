@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PAGES = ["home", "daily", "picks", "stock", "score", "etf", "validate", "alloc", "rebound", "live", "market", "chain", "world", "us", "insight", "screens", "flash", "lab", "health", "guide", "sync"]
+PAGES = ["home", "daily", "picks", "stock", "score", "etf", "validate", "arena", "alloc", "rebound", "live", "market", "chain", "world", "us", "insight", "screens", "flash", "lab", "health", "guide", "sync"]
 NEW_KEYS = ("influence", "evidence", "evidence2", "verdicts", "lines", "b1b", "b1c", "books", "openday", "forward", "horizon_eval", "loop", "watch", "auto", "crowd", "live_eval")
 BAD = ("這一頁有一部分暫時無法顯示", "」暫時無法顯示")
 

@@ -29,26 +29,54 @@ def pct_rows(x: np.ndarray, m: np.ndarray) -> np.ndarray:
 
 
 def weekly(P) -> dict:
-    """集保週資料 → 每個交易日「當時已公布」的本週值與四週前的值。沒有資料＝全部缺值。"""
+    """集保週資料 → 每個交易日「當時已公布」的本週值與四週前的值。沒有資料＝全部缺值。
+    v3.54.0（RC20 6.1）：同一週同一檔有兩版時，過去看到的是第一版；後來的修訂只從「收到的下一個交易日」起生效，不回頭改掉以前的快照。
+    庫裡沒有收到時間的舊資料照資料日加 LAG_DAYS；同一鍵重複而且沒有時間 → 用最早那一筆（最後一筆是哪天來的沒有證據）。"""
     f = getattr(P, "holders_raw", None)
     D, N = len(P.dates), len(P.tickers)
     cols = ("big1000", "big400", "retail50", "holders")
     out = {c: (np.full((D, N), np.nan), np.full((D, N), np.nan)) for c in cols}
-    weeks = pd.DatetimeIndex([])
+    weeks, n_rev = pd.DatetimeIndex([]), 0
     if f is not None and len(f):
-        for c in cols:
-            w = f.drop_duplicates(["date", "ticker"], keep="last").pivot(index="date", columns="ticker", values=c).reindex(columns=[str(t) for t in P.tickers]).sort_index()
-            weeks = w.index
+        dates, tix = pd.DatetimeIndex(P.dates), {str(t): j for j, t in enumerate(P.tickers)}
+        base = f.drop_duplicates(["date", "ticker"], keep="first").copy()
+        ver = getattr(P, "holders_ver", None)
+        first, revs = None, []
+        if ver is not None and len(ver):
+            ver = ver.assign(date=pd.to_datetime(ver["date"]), ticker=ver["ticker"].astype(str)).sort_values("version", kind="stable")
+            two = ver[ver.duplicated(["date", "ticker"], keep=False)]                                          # 只有真的被改過的那幾筆才需要還原初版
+            first = two.drop_duplicates(["date", "ticker"], keep="first").set_index(["date", "ticker"])
+            base = base.assign(date=pd.to_datetime(base["date"]), ticker=base["ticker"].astype(str)).set_index(["date", "ticker"])
+            both = base.index.intersection(first.index)
+            for c in cols:                                                                                  # 庫裡那一份可能已經被改成新版：初版照第一次收到的內容
+                if c in first and c in base:
+                    base.loc[both, c] = first.loc[both, c].to_numpy(float)
+            base = base.reset_index()
+            again = ver[ver.duplicated(["date", "ticker"], keep="first") & (ver["first_seen"].astype(str) != "")]
+            seen = pd.to_datetime(again["first_seen"], utc=True, errors="coerce").dt.tz_convert("Asia/Taipei").dt.tz_localize(None).dt.normalize()
+            revs = [(d, t, s, r) for d, t, s, r in zip(again["date"], again["ticker"], seen, again.to_dict("records")) if pd.notna(s) and t in tix]
+        w0 = {c: base.pivot(index="date", columns="ticker", values=c).reindex(columns=[str(t) for t in P.tickers]).sort_index() for c in cols if c in base}
+        weeks = pd.DatetimeIndex(next(iter(w0.values())).index)
+        use = np.searchsorted(weeks + pd.Timedelta(days=LAG_DAYS), dates, side="right") - 1                  # 當時已公布的最近一週
+        k = np.clip(use, 0, None)
+        ok = (use >= 0) & (np.where(use >= 0, (dates - weeks[k]).days, 10**6) <= STALE)
+        old = np.searchsorted(weeks, weeks[k] - pd.Timedelta(days=7 * WEEKS - 3), side="right") - 1
+        g = ok & (old >= 0) & ((weeks[k] - weeks[np.clip(old, 0, None)]).days <= 7 * WEEKS + 10)
+        for c, w in w0.items():
             v = w.to_numpy(float)
-            use = np.searchsorted(weeks + pd.Timedelta(days=LAG_DAYS), P.dates, side="right") - 1        # 當時已公布的最近一週
-            age = np.where(use >= 0, (P.dates - weeks[np.clip(use, 0, None)]).days, 10**6)
-            old = np.searchsorted(weeks, weeks[np.clip(use, 0, None)] - pd.Timedelta(days=7 * WEEKS - 3), side="right") - 1
-            ok = (use >= 0) & (age <= STALE)
-            a, b = out[c]
-            a[ok] = v[use[ok]]
-            g = ok & (old >= 0) & ((weeks[np.clip(use, 0, None)] - weeks[np.clip(old, 0, None)]).days <= 7 * WEEKS + 10)
-            b[g] = v[old[g]]
-    return {"v": out, "weeks": weeks}
+            out[c][0][ok], out[c][1][g] = v[use[ok]], v[old[g]]
+        wk = {d: i for i, d in enumerate(weeks)}
+        for d, t, s, r in revs:                                                                             # 依版次由舊到新；每一版只蓋掉「收到之後」的交易日
+            i, a0 = wk.get(pd.Timestamp(d)), int(np.searchsorted(dates, s, side="right"))
+            if i is None or a0 >= D:
+                continue
+            n_rev += 1
+            for c in cols:
+                if c in r and pd.notna(r[c]):
+                    for slot, idx, m in ((0, use, ok), (1, old, g)):
+                        z = np.where(m[a0:] & (idx[a0:] == i))[0] + a0
+                        out[c][slot][z, tix[t]] = float(r[c])
+    return {"v": out, "weeks": weeks, "revisions": n_rev}
 
 
 def residual(y: np.ndarray, X: list, m: np.ndarray) -> np.ndarray:

@@ -13,7 +13,7 @@ MENU=["今日","找標的","市場","組合","驗效"]
 ROOT=Path(__file__).resolve().parents[1]
 ROUTES={"home":0,"daily":0,"picks":1,"score":1,"screens":1,"stock":1,"rebound":1,"us":1,"etf":1,
         "live":2,"flash":2,"sync":2,"insight":2,"market":2,"world":2,"chain":2,"alloc":3,
-        "validate":4,"health":4,"lab":4,"guide":4}
+        "validate":4,"arena":4,"health":4,"lab":4,"guide":4}
 def esc(v):return html.escape(str(v),quote=True)
 SHOW={"產業及跨市":"同業動能"}                              # v3.50.0 只改顯示：這一族實際只有同產業 20 日平均報酬。內部鍵不動，前瞻紀錄與手機版的識別碼才接得上
 def zh(v):
