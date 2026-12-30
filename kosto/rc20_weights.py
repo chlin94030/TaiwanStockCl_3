@@ -29,12 +29,16 @@ ZERO = "C0K0X0N0"
 PRIMARY = ("mid", "C1K1X0N0")                                         # RC20 第 2 節指定的唯一主要問題
 
 
-def designs(h: str, enabled: str = "CKXN"):
+# v3.55.0（RC21 5.1）沒有市場共識時的獨立替代線：季節性 EPS 意外＋月營收跳升。份量和 N 一樣，代號用 S，成績不能掛在那 126 組真共識名下
+SUB = {"e_season": .5, "n_rev": .5}
+
+
+def designs(h: str, enabled: str = "CKXN", sub: bool = False):
     """{代號: {core, mix, coeff}}；和附件的 rc20.py 逐位元相同（tests/test_v3540_weights.py 核對）。"""
     if h not in CORE or set(enabled) - set("CKXN"):
         raise ValueError("期間或模組不對")
     caps = CAP[h]
-    packs = [C[h], K[h], {"X_postopen": 1.0}, {"N_earnings": 1.0}]
+    packs = [C[h], K[h], {"X_postopen": 1.0}, SUB if sub else {"N_earnings": 1.0}]
     for t in itertools.product(*[(0, 1, 2) if m in enabled and v else (0,) for m, v in zip("CKXN", caps)]):
         add = [i * v / 200 for i, v in zip(t, caps)]
         b = 1 - sum(add)
@@ -47,7 +51,7 @@ def designs(h: str, enabled: str = "CKXN"):
                     w[k] = frac * v
         if abs(sum(map(abs, w.values())) - 1) > 1e-10 or b < .799999:
             raise ValueError("絕對預算不對")
-        yield "".join(m + str(i) for m, i in zip("CKXN", t)), {"core": b, "mix": dict(zip("CKXN", add)), "coeff": w}
+        yield "".join(m + str(i) for m, i in zip("CKXS" if sub else "CKXN", t)), {"core": b, "mix": dict(zip("CKXN", add)), "coeff": w}
 
 
 # ------------------------------------------------------------------ 二、固定比例
@@ -164,7 +168,8 @@ def _cap(w: np.ndarray, cap: float) -> np.ndarray:
 
 
 def league(m, t, corr, theme, prior, max_theme=.35, max_one=.12, per_theme=3, tmin=1.0) -> np.ndarray:
-    """prior：＋1／−1＝登錄方向，0＝由訓練期決定。回傳全零＝沒有任何因子值得給權重。"""
+    """prior：＋1／−1＝登錄方向，0＝由訓練期決定。回傳全零＝沒有任何因子值得給權重。
+    v3.55.0（RC21）：過門檻的主題不到三個時，上限照樣有效，合計會小於 1；差額是現金（見 cash_share），不集中到單一主題。以前會跳過上限。"""
     s = np.where(prior == 0, np.sign(m), prior)
     a = np.maximum(0.0, t * s - tmin)
     w = np.zeros(len(m))
@@ -177,6 +182,12 @@ def league(m, t, corr, theme, prior, max_theme=.35, max_one=.12, per_theme=3, tm
     if w.sum() <= 0:
         return w
     w = w / w.sum()
+    few = len(np.unique(theme[w > 0]))
+    if few * max_theme < 1:
+        for g in np.unique(theme[w > 0]):
+            q = theme == g
+            w[q] = _cap(w[q], max_one / max_theme) * max_theme if (w[q] > 0).sum() * max_one >= max_theme else np.where(w[q] > 0, max_one, 0.0)
+        return w * s
     for _ in range(30):                                               # 主題上限：超過的縮回去，分給其他主題
         tot = np.array([w[theme == g].sum() for g in theme])
         over = tot > max_theme + 1e-9
@@ -186,6 +197,12 @@ def league(m, t, corr, theme, prior, max_theme=.35, max_one=.12, per_theme=3, tm
         if w[~over].sum() > 0:
             w[~over] *= (1 - w[over].sum()) / w[~over].sum()
     return _cap(w, max_one) * s
+
+
+def cash_share(w) -> float:
+    """權重合計不到 1 的部分：證據只來自一兩個主題時，不把整筆錢押上去。"""
+    t = float(np.abs(np.asarray(w, float)).sum())
+    return max(0.0, 1 - t) if t > 0 else 0.0
 
 
 def free(m, t, corr, lam=.5, top=25, max_one=.10) -> np.ndarray:

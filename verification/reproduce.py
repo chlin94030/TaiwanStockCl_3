@@ -106,7 +106,7 @@ def real_lists():
 
 def catalog():
     import csv
-    with open(ROOT / "docs" / "v3540" / "factors" / "catalog.csv", encoding="utf-8-sig") as f:
+    with open(ROOT / "docs" / "v3550" / "factors" / "catalog.csv", encoding="utf-8-sig") as f:
         t = list(csv.DictReader(f))
     ids = {r["id"] for r in t}
     sys.path.insert(0, str(ROOT))
@@ -146,7 +146,7 @@ def real_rc20():
 
 
 def rc20_pack():
-    d = ROOT / "docs" / "v3540" / "pack"
+    d = ROOT / "docs" / "v3550" / "pack"
     if not (d / "rc20_pack.npz").is_file():
         return True, "隨附資料包只放在《審查包》，這裡沒有；改看下一步"
     return py("-I", "verification/rc20_recompute.py", str(d / "rc20_pack.npz"), str(d), "--all")
@@ -175,8 +175,10 @@ if __name__ == "__main__":
     if not (ROOT / "artifacts" / "bundle.npz").is_file():
         step("產生示範資料並跑完一次每日研究（約 5～8 分鐘，只有第一次）", lambda: py("cli.py", "demo", "--stocks", "300", "--seed", "7"))
     step("真實因子表推估各組權重（12/24 報告），重算與隨附檔相同", real_rc20)
+    step("3.55.0 新測試（六項缺陷、逐日盲走、自動驗效）", lambda: tests("tests/test_v3550_*.py"))
+    step("真實歷史報告：不匯入本專案重算", lambda: py("-I", "verification/rc21_real.py"))
     step("3.54.0 新測試（缺陷反例、帳本、權重、檢定、未來不變性、每日流程）", lambda: tests("tests/test_v3540_*.py"))
-    step("不匯入本專案重做選股、成交、費用、淨值（隨附的合成資料包，30 組設計全部）", rc20_pack)
+    step("不匯入本專案重做選股、成交、費用、淨值（隨附的合成資料包，全部 192 組設計）", rc20_pack)
     step("同一支重算程式，這台電腦剛產生的示範結果", rc20_here)
     step("RC18：席數、日曆、三個 0050、11/23、摩擦、權重橋、影子線（真實 12/24）", lambda: py("verification/real_rc18.py"))
     step("RC18：T01～T12 反例與 3.53.0 新測試", lambda: tests("tests/test_v3530_*.py"))

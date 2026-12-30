@@ -863,7 +863,26 @@ def seal_of(lt: dict) -> tuple[str, bool]:
 
 def cockpit() -> str:
     """第一屏的四格：能不能加買、大盤、上線以來的成績、接下來。"""
-    return DK.tiles([x for x in (safe_value(f) for f in (tile_gate, tile_market, tile_live, tile_next)) if x])
+    return DK.tiles([x for x in (safe_value(f) for f in (tile_gate, tile_market, tile_live, tile_auto)) if x]) + (safe_value(tile_next) or "")
+
+
+def tile_auto() -> str:
+    from kosto import autopilot_page as AO
+    return DK.tile("自動驗效", AO.tile(remote_json("autopilot.json"), now_tpe()), "細節", "./autopilot")
+
+
+def tile_history() -> str:
+    """還沒有上線以後的成績時，先放真的跑過的歷史：最近一年，一天一條線。"""
+    from kosto import history_page as HP
+    from kosto import proof_view as PV
+    r = HP.real()
+    if not r:
+        return ""
+    z = r["h"]["mid"]
+    v = [x for x in z["ticks"]["v"] if x is not None][-243:]
+    b0 = next((x for x in (r.get("b0") or {}).get("rows") or [] if "中線" in x["name"]), None)
+    t = f"<p>現行模型近三年 {100 * b0['3y_ret']:+.0f}%，0050 {100 * b0['3y_b']:+.0f}%（到 {r['b0']['asof'][5:].replace('-', '/')}）</p>" if b0 else ""
+    return DK.tile("過去一年，每天照著買", f"<div class='pv-hs'><b>{100 * sum(x > 0 for x in v) / len(v):.0f}%<small>的日子贏 0050（歷史模型 {HP.VER}）</small></b>{PV.tick_strip(v)}{t}</div>", "歷史驗效", "./history")
 
 
 def tile_gate() -> str:
@@ -894,18 +913,18 @@ def tile_live() -> str:
     days = max((int(nv[h].get("days") or 0) for h in nv if isinstance(nv.get(h), dict)), default=0)
     t = ((live_data(BID) or {}).get("_navs") or {}).get("mid")
     crv = DK.race(np.cumprod(1 + t["net"].to_numpy(float)) - 1, (1 - LC.BUY_0050) * np.cumprod(1 + t["b"].to_numpy(float)) - 1) if t is not None and len(t) >= 10 else ""
-    return DK.tile("上線以來的成績（扣成本）", DK.perf(rows, days, crv, "中線"), "驗證", "./validate")
+    return DK.tile("上線以來的成績（扣成本）", DK.perf(rows, days, crv, "中線"), "驗證", "./validate") if rows else tile_history()      # v3.55.0 還沒有成績就放真實歷史，不留白
 
 
-def tile_next(n: int = 3) -> str:
-    """接下來三週的大事：美國數據與休市、營收公布期限。"""
+def tile_next(n: int = 4) -> str:
+    """接下來三週的大事，一行：美國數據與休市、營收公布期限。"""
     now = pd.Timestamp(now_tpe())
     xs = [(pd.Timestamp(e["t"]).tz_convert("Asia/Taipei"), e["name"] + (f" {pd.Timestamp(e['t']).tz_convert('Asia/Taipei'):%H:%M}" if e["kind"] in ("fomc", "cpi", "nfp") else "")) for e in EVT.upcoming(now, 28, 1)]
     from kosto import note as NT
     ev = NT.next_events(B, now.tz_localize(None).normalize(), "")
     xs.append((pd.Timestamp(ev["rev_due"]).tz_localize("Asia/Taipei"), f"{ev['rev_ym'] % 100} 月營收公布截止"))
     d0 = now.normalize()
-    return DK.tile("接下來", DK.events([(f"{t.month}/{t.day}", x, (t.normalize() - d0).days) for t, x in sorted(xs, key=lambda q: q[0])[:n]]), "開盤報", "./daily")
+    return DK.strip([(f"{t.month}/{t.day}", x, (t.normalize() - d0).days) for t, x in sorted(xs, key=lambda q: q[0])[:n]])
 
 
 def _lag_days(day) -> list[str]:
@@ -1890,6 +1909,15 @@ def page_number(k: str) -> tuple[str, str, str] | None:
     if k == "arena":
         z = ((RES or {}).get("rc20") or {}).get("h") or {}
         return (f"{sum(x['tried'] for x in z.values()):,}", "種", "三個期間一共試過；全部留下紀錄，包括沒過的") if z else None
+    if k == "history":
+        from kosto import history_page as HP
+        w = remote_json("rc21.json")
+        if w and not w.get("synthetic"):
+            return f"{w['signal_days']:,}", "天", "每一個交易日都重選過一次"
+        return f"{HP.real().get('trading_days', 0):,}", "天", "真的跑過的歷史，逐日算過"
+    if k == "autopilot":
+        cs = (remote_json("autopilot.json") or {}).get("checks") or []
+        return (f"{sum(c['ok'] for c in cs)}/{len(cs)}", "項", "該有的東西都在") if cs else None
     if k == "health":
         n = len(_lag_days(d))
         return str(n), "個交易日", "研究資料落後" if n else "研究資料是最新的"
@@ -2046,11 +2074,11 @@ def phone_answer() -> str:
 
 QNAV = [("home", "總覽"), ("daily", "開盤報"), ("picks", "今日選股"), ("score", "評分"), ("screens", "線型"), ("rebound", "反彈"), ("stock", "個股"), ("us", "美股"),
         ("sync", "台美同步"), ("flash", "快訊"), ("live", "盤中"), ("insight", "盤勢"), ("market", "大盤"), ("world", "國際"), ("chain", "產業鏈"),
-        ("etf", "ETF"), ("alloc", "配置"), ("validate", "驗證"), ("arena", "競爭"), ("health", "系統"), ("lab", "研究室"), ("guide", "指南")]      # v3.49.9 純文字，不用表情符號
+        ("etf", "ETF"), ("alloc", "配置"), ("validate", "驗證"), ("history", "歷史"), ("autopilot", "自動"), ("arena", "競爭"), ("health", "系統"), ("lab", "研究室"), ("guide", "指南")]      # v3.49.9 純文字，不用表情符號
 
 
 TABBAR = [("home", "總覽"), ("picks", "找標的"), ("alloc", "持有"), ("validate", "驗效"), ("market", "資料")]      # v3.50.0 手機底部＝五區（RC16 T14）
-ZONES = {"總覽": ("home", "daily"), "找標的": ("picks", "stock", "score", "screens", "rebound", "us", "chain"), "持有": ("alloc", "etf", "live"), "驗效": ("validate", "arena", "lab"),
+ZONES = {"總覽": ("home", "daily"), "找標的": ("picks", "stock", "score", "screens", "rebound", "us", "chain"), "持有": ("alloc", "etf", "live"), "驗效": ("validate", "history", "autopilot", "arena", "lab"),
          "資料": ("market", "insight", "world", "sync", "flash", "health", "guide")}
 
 
@@ -9335,6 +9363,36 @@ def page_arena():
     safe_block("重新競爭", AP.render, (RES or {}).get("rc20"), dict(zip(B.tickers, B.meta["names"])), zh, ((RES or {}).get("lines") or {}).get("rows"), ((RES or {}).get("auto") or {}).get("rc20_proposals"))
 
 
+@st.cache_data(ttl=600, max_entries=8, show_spinner=False)
+def remote_json(name: str) -> dict:
+    """自動驗效寫好的 JSON：GitHub 模式讀 kosto-research，本機讀 artifacts/。讀不到就是空的，畫面會寫還沒有。"""
+    import json
+    p = Path("artifacts") / name
+    if REPO:
+        try:
+            return json.loads(fetch_asset(REPO, RESEARCH_TAG, name, TOKEN).decode("utf-8"))
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+    except ValueError:
+        return {}
+
+
+def page_history():
+    """v3.55.0（RC21）歷史驗效：真實報告、逐日盲走、長歷史、方法與缺口。"""
+    header()
+    from kosto import history_page as HP
+    safe_block("歷史驗效", HP.render, remote_json("rc21.json"), remote_json("rc21_long.json"), remote_json("autopilot.json"))
+
+
+def page_autopilot():
+    """v3.55.0（RC21 第 6 節）自動驗效中心。"""
+    header()
+    from kosto import autopilot_page as AO
+    safe_block("自動驗效", AO.render, remote_json("autopilot.json"), remote_json("forward.json"), remote_json("intraday.json"), RES, now_tpe(), bool(B.meta.get("synthetic")))
+
+
 def page_validate():
     header()
     safe_block("模型驗證現況", lambda: st.markdown(vstatus_card(False), unsafe_allow_html=True))    # v3.35 驗證還有沒有在持續
@@ -10656,7 +10714,9 @@ HUB = [("總覽", [("daily", "開盤報", "開盤前十分鐘讀完：美股收�
                  ("etf?tab=holdings", "ETF 成分股", "持股與比重、組合穿透：實際買到哪些股票、重疊多少"),
                  ("live", "盤中監控", "只看成交時間夠新的價格；過期會自己消失")]),
        ("驗效", [("validate", "模型驗證・全面體檢", "前瞻紀錄、停用與試行、因子證據、模型與 0050、台積電一檔的比較"),
-                 ("arena", "重新競爭", "全部因子歸零重來：扣成本後的成績、權重、四種用途的貢獻、每天封存的九條線"),
+                 ("history", "歷史驗效", "過去每一天都照著買會怎樣：真實六年、逐日盲走、六種市場、5,000 次抽日"),
+                 ("autopilot", "自動驗效", "App 沒開也照跑：封存、對答案、重播、審查、自動補跑與回復"),
+                 ("arena", "重新競爭", "全部因子歸零重來：扣成本後的成績、權重、四種用途的貢獻、登錄線"),
                  ("lab", "研究室", "回測、母池、完整報告、成交對帳與實績閉環")]),
        ("資料", [("market", "大盤", "加權指數、成交金額、三大法人、融資與漲跌家數"),
                  ("insight", "盤勢儀表板", "燈號、消息衝擊、急跌應變"),
@@ -12879,7 +12939,7 @@ def version_section():
     if all(x["level"] == "ok" for x in cal):
         st.caption("；".join(x["text"] for x in cal) + "。年底前交易所公布下一年的休市日，更新程式就會帶到。")
     if fl:
-        st.info("這幾個 GitHub 流程檔不是最新的，沒改也能跑，只是少一層保護。到 GitHub 打開 .github/workflows 裡的檔，換成右邊那個檔的內容：" + "；".join(f"{a} ← {b}" for a, b in fl))
+        st.info("這幾個 GitHub 流程檔還沒有或不是最新的。autopilot.yml 沒貼就不會自動驗效；其他的沒改也能跑，只是少一層保護。到 GitHub 的 .github/workflows 打開（沒有就新增）那個檔，換成右邊那個檔的內容：" + "；".join(f"{a} ← {b}" for a, b in fl))
 
 
 def gauges_section():
@@ -13264,6 +13324,8 @@ pages = {"": [st.Page(guarded(page_home), title="總覽", url_path="home", defau
          "ETF・配置": [st.Page(guarded(page_etf), title="ETF：最佳組合・配息・成分股", url_path="etf"),
                         st.Page(guarded(page_alloc), title="資金配置", url_path="alloc")],
          "研究與說明": [st.Page(guarded(page_validate), title="模型驗證", url_path="validate"),
+                       st.Page(guarded(page_history), title="歷史驗效", url_path="history"),             # v3.55.0
+                       st.Page(guarded(page_autopilot), title="自動驗效", url_path="autopilot"),         # v3.55.0
                        st.Page(guarded(page_arena), title="重新競爭", url_path="arena"),                 # v3.54.0
                        st.Page(guarded(page_health), title="系統狀態", url_path="health"),             # v3.35
                        st.Page(guarded(page_lab), title="研究室", url_path="lab"),

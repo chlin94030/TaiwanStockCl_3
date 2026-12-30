@@ -5,6 +5,11 @@
   買不到（漲停、停牌、超過可成交量）→ 那一席的錢留現金，不分給別席、不換第九名。
   賣不掉（跌停、停牌）→ 股票繼續留著承擔損益，錢沒回來之前不能用；之後第一個能賣的開盤賣掉。
 成本逐筆算：手續費（有低消、元以下捨去）、賣出稅、半個價差（升降單位的一半，最低 5 基點）、市場衝擊（日波動 × √(這一筆 ÷ 20 日均量)）。
+v3.55.0（RC21）四件事：
+  · 現金不能是負的：買進前用同一套成本公式試算，縮股數後再算一次，直到付得起。以前用估計成本，人工案例會透支 1,568 元。
+  · 零股還是整張要講清楚：lot＝1 是零股（以前就是，文件卻寫「整股」），lot＝1000 是整張。零股另外撮合（2026-12-07 起第一次撮合提前到 09:00，之前是 09:10；2020-10-26 以前沒有盤中零股），掛單比較薄，所以價差算兩倍（odd）。
+  · 賣出也有量的上限（exit_participation）；超過的留到下一個能賣的開盤，一天賣一點。
+  · 每一批的最低現金記在 min_cash，測試要求永遠 ≥ 0。
 壓力測試固定同一批買賣、時間與比例，只放大成本：滑價與衝擊 1.5 倍、2 倍、每邊再加 25 基點。多付的錢當天從淨值裡扣掉（部位等比例變小），
 所以每一天、每一段的壓力報酬都不會比基準好。
 行情用含息總報酬（除權息以參考價還原）；現金股利視為當天再投入、不另扣所得稅與補充保費，這是和真實帳戶的已知差別。
@@ -30,10 +35,13 @@ class Cost:
     ticks: float = 0.5                       # 半個價差＝幾個升降單位
     impact: float = 1.0                      # 平方根衝擊的係數
     etf_slip: float = 0.0005
-    participation: float = 0.01              # 一筆最多吃掉 20 日均量的比例
+    participation: float = 0.01              # 一筆最多吃掉 20 日均量的比例（買進）
+    exit_participation: float = 0.05         # 賣出一天最多吃掉的比例；要出得掉，所以比買進寬
+    lot: int = 1                             # 1＝零股，1000＝整張
+    odd: float = 2.0                         # 零股的價差倍數（另外撮合、比較薄）；整張不用
 
 
-LEGACY = Cost(min_fee=0.0, floor=0.001, ticks=0.0, impact=0.0, participation=1.0)          # 3.53.0 以前的口徑：個股來回 67.1 基點、0050 來回 37.1 基點
+LEGACY = Cost(min_fee=0.0, floor=0.001, ticks=0.0, impact=0.0, participation=1.0, exit_participation=1e9, odd=1.0)          # 3.53.0 以前的口徑：個股來回 67.1 基點、0050 來回 37.1 基點
 _TICK_P, _TICK = np.array([10, 50, 100, 500, 1000.0]), np.array([.01, .05, .1, .5, 1.0, 5.0])
 
 
@@ -91,32 +99,42 @@ def simulate(M: Market, plans: list, H: int, step: int = 5, start: int = 0, capi
     stock, etf_v = np.zeros(D), np.zeros(D)
     c = {k: 0.0 for k in ("fee", "tax", "spread", "impact")}
     n = {k: 0 for k in ("orders", "seats", "unfilled", "partial", "late_sell")}
-    traded, idle, rows = 0.0, np.zeros(D), []
+    traded, idle, rows, low, tday = 0.0, np.zeros(D), [], np.inf, np.zeros(D)
     add = rows.append
+    wide = cost.odd if cost.lot == 1 else 1.0
 
     def fee(a):
         return max(np.floor(a * cost.fee), cost.min_fee) if a > 0 and cost.min_fee > 0 else a * cost.fee
 
-    def pay(d, i, j, amt, sell, k, why=""):
-        """一筆成交的成本（元）；j＝-1 是 0050。"""
-        nonlocal traded
+    def quote(i, j, amt, sell):
+        """一筆要付多少（手續費、稅、價差、衝擊）；只算、不入帳。j＝-1 是 0050。"""
         f = fee(amt)
         if j < 0:
-            t, sp, im = (amt * cost.etf_tax if sell else 0.0), amt * cost.etf_slip, 0.0
-        else:
-            p = M.px[i, j]
-            t = amt * cost.tax if sell else 0.0
-            sp = amt * max(cost.floor, cost.ticks * float(tick(p)) / p if cost.ticks and p > 0 else 0.0)
-            im = amt * cost.impact * M.vol[i, j] * np.sqrt(amt / M.adv[i, j]) if cost.impact and M.adv[i, j] > 0 else 0.0
+            return f, (amt * cost.etf_tax if sell else 0.0), amt * cost.etf_slip, 0.0
+        p = M.px[i, j]
+        return (f, amt * cost.tax if sell else 0.0, amt * wide * max(cost.floor, cost.ticks * float(tick(p)) / p if cost.ticks and p > 0 else 0.0),
+                amt * cost.impact * M.vol[i, j] * np.sqrt(amt / M.adv[i, j]) if cost.impact and M.adv[i, j] > 0 else 0.0)
+
+    def pay(d, i, j, amt, sell, k, why=""):
+        """一筆成交入帳，回傳成本（元）。賣出的錢不夠付低消時（只剩幾塊錢的碎股），收入剛好抵掉成本，不會倒貼。"""
+        nonlocal traded
+        f, t, sp, im = quote(i, j, amt, sell)
+        if sell and f + t + sp + im > amt:
+            f, t, sp, im = amt, 0.0, 0.0, 0.0
         c["fee"] += f; c["tax"] += t; c["spread"] += sp; c["impact"] += im
         n["orders"] += 1
         traded += amt
+        tday[d] += amt
         extra["s15"][d] += .5 * (sp + im)
         extra["s20"][d] += sp + im
         extra["plus50"][d] += .0025 * amt
         if log:
             add((d, i, k, j, "賣" if sell else "買", amt, f, t, sp, im, "成交", why))
         return f + t + sp + im
+
+    def whole(a, p):
+        """金額 → 買得起的股數（照 lot 取整）的金額。沒有價格的退回金額本身。"""
+        return np.floor(a / (p * cost.lot) + 1e-9) * p * cost.lot if p > 0 and np.isfinite(p) else a
     for k in range(nt):
         cash, js, val, ev = capital / nt, np.zeros(0, int), np.zeros(0), 0.0
         first = int(M.pos[start + k]) + 1 + delay if start + k < S else D
@@ -147,11 +165,16 @@ def simulate(M: Market, plans: list, H: int, step: int = 5, start: int = 0, capi
                         add((e, i, k, j, "賣", v - g, 0.0, 0.0, 0.0, 0.0, "賣不掉", "跌停或沒有成交；下一個能賣的開盤再賣" if g == 0 else "跌停或沒有成交；這次不減碼"))
                     continue
                 a = v - g
-                cash += a - pay(e, i, j, a, True, k)
-                if g == 0:
+                cap = cost.exit_participation * M.adv[i, j] if M.adv[i, j] > 0 else a
+                if a > cap * (1 + 1e-9):
+                    a = cap
+                    if g == 0:                                                      # 一天賣不完：剩下的之後每天賣一點
+                        late[j] = v - a
+                cash += a - pay(e, i, j, a, True, k, "超過可成交量，分天賣" if a < v - g else "")
+                if g == 0 and j not in late:
                     del now[j]
                 else:
-                    now[j] = g
+                    now[j] = v - a
             want = te * V
             if eo - want > max(1.0, band * want):
                 a = eo - want
@@ -173,12 +196,12 @@ def simulate(M: Market, plans: list, H: int, step: int = 5, start: int = 0, capi
                 cap = cost.participation * M.adv[i, j]
                 p = M.px[i, j] * (1 + M.GAP[e, j])
                 q = min(a, cap)
-                q = np.floor(q / p) * p if p > 0 and np.isfinite(p) else q
+                q = whole(q, p)
                 if q < min(a, cap) and q <= 0:
                     n["unfilled"] += 1
                     miss += a
                     if log:
-                        add((e, i, k, j, "買", a, 0.0, 0.0, 0.0, 0.0, "沒買到", "預算買不到一股"))
+                        add((e, i, k, j, "買", a, 0.0, 0.0, 0.0, 0.0, "沒買到", "預算買不到一股" if cost.lot == 1 else "預算買不到一張"))
                     continue
                 if cap < a:
                     n["partial"] += 1
@@ -188,19 +211,28 @@ def simulate(M: Market, plans: list, H: int, step: int = 5, start: int = 0, capi
             need = sum(q for _, q, _ in buys) + miss + eb                         # 沒買到的那幾席也算在預算裡：別席不會因此多買
             guess = need * (1 + cost.fee + max(cost.floor, .002)) + cost.min_fee * (len(tgt) + 1)
             f = min(1.0, max(0.0, cash) / guess) if guess > 0 else 1.0
-            for j, q, why in buys:
-                p = M.px[i, j] * (1 + M.GAP[e, j])
-                q = q * f if f < 1 else q
-                q = np.floor(q / p + 1e-9) * p if p > 0 and np.isfinite(p) else q
+            px1 = [M.px[i, j] * (1 + M.GAP[e, j]) for j, _, _ in buys]
+            for _ in range(60):                                                  # 用真正的成本再算一次；付不起就再縮，縮到付得起
+                q1 = [whole(q * f if f < 1 else q, p) for (_, q, _), p in zip(buys, px1)]
+                e1 = eb * f if eb * f > 1 else 0.0
+                bill = sum(q + sum(quote(i, j, q, False)) for (j, _, _), q in zip(buys, q1) if q > 0) + (e1 + sum(quote(i, -1, e1, False)) if e1 else 0.0)
+                if bill <= max(0.0, cash) + 1e-9:
+                    break
+                f *= min(.9999, max(0.0, cash) / bill)
+            else:
+                q1, e1 = [0.0] * len(buys), 0.0
+            for (j, _, why), q in zip(buys, q1):
                 if q <= 0:
                     n["unfilled"] += 1
+                    if log:
+                        add((e, i, k, j, "買", 0.0, 0.0, 0.0, 0.0, 0.0, "沒買到", "扣掉成本後，預算買不到最小單位"))
                     continue
                 cash -= q + pay(e, i, j, q, False, k, why)
                 now[j] = now.get(j, 0.0) + q
-            if eb * f > 1:
-                a = eb * f
-                cash -= a + pay(e, i, -1, a, False, k)
-                eo += a
+            if e1:
+                cash -= e1 + pay(e, i, -1, e1, False, k)
+                eo += e1
+            low = min(low, cash)
             # 持有到下一次換股：開盤成交 → 當天收盤 → 逐日收盤
             js = np.fromiter(now, int, len(now))
             v0 = np.fromiter(now.values(), float, len(now))
@@ -216,12 +248,18 @@ def simulate(M: Market, plans: list, H: int, step: int = 5, start: int = 0, capi
             gone = np.zeros(len(js), bool)
             for m, j in enumerate(js):
                 if int(j) in late:
-                    d = next((d for d in range(e + 1, x) if M.sell[d, j]), None)
-                    if d is not None:
-                        a = P[d - e - 1, m] * (1 + M.GAP[d, j])
+                    cap = cost.exit_participation * M.adv[i, j] if M.adv[i, j] > 0 else np.inf
+                    for d in range(e + 1, x):
+                        if not M.sell[d, j]:
+                            continue
+                        v = P[d - e - 1, m] * (1 + M.GAP[d, j])
+                        a = v if v <= cap * (1 + 1e-9) else cap
                         cs[d - e:] += a - pay(d, i, int(j), a, True, k, "延後賣出")
-                        P[d - e:, m] = 0.0
-                        gone[m] = True
+                        P[d - e:, m] *= 1 - a / v if v > 0 else 0.0
+                        if a >= v * (1 - 1e-12):
+                            P[d - e:, m] = 0.0
+                            gone[m] = True
+                            break
             be = np.empty(L)
             be[0], be[1:] = 1 + M.boc[e], 1 + M.br[e + 1: x]
             be = eo * np.cumprod(be)
@@ -231,12 +269,13 @@ def simulate(M: Market, plans: list, H: int, step: int = 5, start: int = 0, capi
             etf_v[e:x] += be
             idle[e:x] += cs
             cash, ev = float(cs[-1]), float(be[-1])
+            low = min(low, cash)
             js, val = js[~gone], P[-1][~gone]
     ix = np.arange(e0, D)
     base = nav[ix] / capital
     out = {"nav": base, "e0": e0, "days": M.days[ix], "modes": {m: base * np.cumprod(1 - extra[m][ix] / np.maximum(nav[ix], 1e-9)) for m in MODES[1:]}, "cost": {k: v / capital for k, v in c.items()}, "traded": traded / capital, "n": n,
            "stock": float((stock[ix] / np.maximum(nav[ix], 1e-9)).mean()) if len(ix) else 0.0, "etf": float((etf_v[ix] / np.maximum(nav[ix], 1e-9)).mean()) if len(ix) else 0.0, "idle": float((idle[ix] / np.maximum(nav[ix], 1e-9)).mean()) if len(ix) else 0.0,
-           "capital": capital}
+           "traded_d": tday[ix] / capital, "capital": capital, "min_cash": float(low) if np.isfinite(low) else capital / nt}
     if log:
         t = pd.DataFrame(rows, columns=["d", "i", "批次", "j", "方向", "金額", "手續費", "稅", "價差", "衝擊", "狀態", "原因"])
         t.insert(0, "成交日", [str(M.days[d].date()) for d in t["d"]])
@@ -256,7 +295,7 @@ def buy_hold(M: Market, start: int, capital: float = 1_000_000.0, cost: Cost = C
     g[0], g[1:] = 1 + M.boc[e0], 1 + M.br[e0 + 1:]
     nav = (1 - (f + sp) / capital) * np.cumprod(g)
     return {"nav": nav, "e0": e0, "days": M.days[e0:], "modes": {"s15": nav * (1 - .5 * sp / capital), "s20": nav * (1 - sp / capital), "plus50": nav * (1 - .0025)}, "cost": {"fee": f / capital, "tax": 0.0, "spread": sp / capital, "impact": 0.0}, "traded": 1.0,
-            "n": {"orders": 1, "seats": 0, "unfilled": 0, "partial": 0, "late_sell": 0}, "stock": 0.0, "etf": 1.0, "idle": 0.0, "capital": capital}
+            "n": {"orders": 1, "seats": 0, "unfilled": 0, "partial": 0, "late_sell": 0}, "traded_d": np.r_[1.0, np.zeros(D - e0 - 1)], "stock": 0.0, "etf": 1.0, "idle": 0.0, "capital": capital, "min_cash": 0.0}
 
 
 def staged(M: Market, H: int, step: int, start: int, **kw) -> dict:

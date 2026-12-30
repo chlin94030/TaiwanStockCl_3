@@ -1,8 +1,10 @@
 """v3.54.0 重新競爭的日常：每天封存哪幾條、什麼時候整套重跑、重跑以後能改什麼、什麼時候要喊停。
 
-每天    固定的九條線算出當天名單，和 B0 用同一套規則封存（kosto.shadow：23:00 以後、開盤前、不覆寫、雜湊鏈＋GitHub 收件時間）。
-每 20 個交易日  全部參賽者整套重跑一次（第一次更新、規格改變也會跑）；其他日子沿用上一次的結果，畫面寫明是哪一天算的。
-提案    只產生「要不要換」的提案，寫進只增不改的紀錄；不自動換模型、不改 B0、不改部位上限。一次最多動 5 個百分點，超過就當成新模型重新登錄。
+每天    登錄的線算出當天名單（fast：在核心名單之後、先發布之前就做完，不會被後面的研究拖掉），和 B0 用同一套規則封存（kosto.shadow：23:00 以後、開盤前、不覆寫、雜湊鏈＋GitHub 收件時間）。
+三道分開的閘門（v3.55.0，RC21 第 6 節），各自記住上一次成功的資料日，不會因為重跑變多次就多提案：
+  重播  每 5 個交易日整套重跑一次（第一次更新、規格改變也會跑）；其他日子沿用上一次的結果，畫面寫明是哪一天算的。
+  提案  每 20 個交易日一次，只產生「要不要換」的提案，寫進只增不改的紀錄；不自動換模型、不改 B0、不改部位上限。一次最多動 5 個百分點，超過就當成新模型重新登錄。
+  審查  每季一次升降級審查（kosto/autopilot.py）。
 失效預警  黃橙紅三級（kosto.breaker）；資料不足就寫資料不足。
 """
 from __future__ import annotations
@@ -19,7 +21,7 @@ from . import rc20_weights as W
 from .breaker import ZH as LEVEL_ZH, factor_state, sleeve_state
 from .signals20 import THEME_ZH, THEMES
 
-EVERY = 20                                                            # 幾個交易日整套重跑一次
+EVERY, PROPOSE = 5, 20                                                # 幾個交易日整套重跑一次／提一次案
 LINES = {  # 代號：(參賽者, 期間, 名稱, 上一代, 說明)。權重寫死的附在登錄表；會重估的寫規則，不能直接升級
     "R20-CORE": ("CORE", W.HZ, "十因子核心", "B0", "審查者 RC19 的十個因子，負號照原表；籌碼、KOSTO、美股都是 0。其他線的對照"),
     "R20-CK": ("RC20.C1K1X0N0", W.HZ, "核心＋籌碼＋KOSTO（半額）", "R20-CORE", "RC20 第 2 節指定的主要問題：中線加籌碼 5%、KOSTO 3% 有沒有用"),
@@ -30,8 +32,25 @@ LINES = {  # 代號：(參賽者, 期間, 名稱, 上一代, 說明)。權重寫
     "R20-OPEN": ("OPEN.LEAGUE", W.HZ, "全部因子重選（照登錄方向）", "B0", "每季用已結清的淨報酬重選；規則寫死、權重會變，所以只能觀察，要升級得先凍結成新代號"),
     "R20-FREE": ("OPEN.FREE", W.HZ, "全部因子重選（不預設方向）", "R20-OPEN", "同上，不預設方向，用相關矩陣去重複"),
     "R20-MS": ("SPEC.ORTHO", W.HZ, "多週期規格（正交化＋收縮）", "B0", "另一份規格書的先驗、上下限、單期 5%、不交易區"),
+    "R21-B0R": ("B0R", W.HZ, "現行模型（修正資料、同一本帳）", "B0", "對照組：現行權重與規則，搬到修正後的資料和逐單帳本。前瞻組合帳的每一條線都和它比；不是候選"),
+    "R21-CKS": ("RC21.C1K1X0S1", W.HZ, "核心＋籌碼＋KOSTO＋替代意外", "R20-CK", "沒有市場共識時的獨立替代線：季節性 EPS 意外與月營收跳升各半，份量和原本的盈餘意外一樣；不是那 126 組的真共識"),
+    "R21-DN": ("B0R.DN", W.HZ, "現行模型＋大跌減半", "R21-B0R", "名單和現行一樣，只在 0050 近 60 日跌超過 5% 時把個股減半、其餘留現金。24 條真實淨值上，最大回撤中位數少 3.6 個百分點、年化少 0.8 個百分點，是五條避險規則裡代價最小的（看過歷史才選的，所以要重新累積前瞻）"),
 }
+NINE = tuple(k for k in LINES if k.startswith("R20-"))
 SINCE = rc20.SINCE
+SINCE21, SPEC20 = "2026-12-31", "RC20-354-1"                               # RC21 新增的三條隔天才開始；原本九條的登錄資料不改
+
+
+def since(k: str) -> str:
+    return SINCE21 if k.startswith("R21-") else SINCE
+
+
+def expected() -> list[str]:
+    """每天一定要有的「線｜期間」：原本九條 23 組，加上 RC21 三條 9 組。少一組就要在自動驗效頁寫原因。"""
+    return [f"{k}|{h}" for k, v in LINES.items() for h in v[1]]
+
+
+STEP_LIMIT = 5.0                                                          # 百分點；0.5 × Σ|Δw|
 
 
 def catalog_rows() -> list[tuple]:
@@ -49,16 +68,18 @@ def fixed_weights(key: str) -> dict | None:
     if ent == "CORE" or ent.startswith("RC20."):
         k = W.ZERO if ent == "CORE" else ent[5:]
         return {h: {f: round(v, 9) for f, v in dict(W.designs(h))[k]["coeff"].items()} for h in hz}
+    if ent.startswith("RC21."):
+        return {h: {f: round(v, 9) for f, v in dict(W.designs(h, "CKN", sub=True))[ent[5:]]["coeff"].items()} for h in hz}
     return None
 
 
 def registry_rows(day: str = "2026-12-29") -> list[dict]:
-    """要登錄的九條線。程式和登錄表要一致（tests/test_v3540_daily.py 核對）。"""
+    """要登錄的線：原本九條的內容和 3.54.0 登錄時一個字都不差，RC21 的三條另外加。程式和登錄表要一致（tests/test_v3540_daily.py 核對）。"""
     out = []
     for k, (ent, hz, nm, par, why) in LINES.items():
         w = fixed_weights(k)
-        out.append({"variant_id": k, "parent_id": par, "kind": "line", "role": "探索", "preregistered_at": day, "forward_start_date": SINCE, "status": "active", "counts_toward_N": True, "h": hz[-1] if len(hz) == 1 else "all", "spec": rc20.SPEC_ID, "entrant": ent,
-                    **({"weights": w} if w else {"rule": "每 13 個換股日重估；只用已結清再隔 5 個交易日的淨報酬標籤；公式見 kosto/rc20_weights.py"}), "doc": f"docs/v3.54.0_protocol.md 第 7 節：{nm}。{why}"})
+        out.append({"variant_id": k, "parent_id": par, "kind": "line", "role": "探索", "preregistered_at": day if k in NINE else "2026-12-30", "forward_start_date": since(k), "status": "active", "counts_toward_N": True, "h": hz[-1] if len(hz) == 1 else "all", "spec": SPEC20 if k in NINE else rc20.SPEC_ID, "entrant": ent,
+                    **({"weights": w} if w else {"rule": "現行 B0 的估計方法與規則，輸入換成 B1c 修正資料；成交走 kosto/rc20_ledger.py"} if ent.startswith("B0R") else {"rule": "每 13 個換股日重估；只用已結清再隔 5 個交易日的淨報酬標籤；公式見 kosto/rc20_weights.py"}), "doc": f"docs/{'v3.54.0' if k in NINE else 'v3.55.0'}_protocol.md 第 7 節：{nm}。{why}"})
     return out
 
 
@@ -72,7 +93,7 @@ def allowed(log=lambda *_: None) -> set:
 
 
 def due(prev: dict | None, B) -> str | None:
-    """要不要整套重跑；要的話回傳原因。"""
+    """要不要整套重跑（重播閘門）；要的話回傳原因。"""
     if not prev or not prev.get("h"):
         return "第一次"
     if prev.get("spec") != rc20.SPEC_ID:
@@ -80,7 +101,7 @@ def due(prev: dict | None, B) -> str | None:
     if bool(prev.get("synthetic")) != bool(B.meta.get("synthetic")):
         return "資料來源改變"
     d = pd.DatetimeIndex(B.days)
-    n = int((d > pd.Timestamp(prev["asof"])).sum())
+    n = int((d > pd.Timestamp((prev.get("gates") or {}).get("replay") or prev["asof"])).sum())
     return f"距離上次 {n} 個交易日" if n >= EVERY else None
 
 
@@ -97,12 +118,48 @@ def lists_today(A, log=lambda *_: None) -> dict:
                 continue
             pl, pk = A.plan(h, E[ent]["scores"], mem, **(E[ent].get("kw") or {}))
             t = [A.M.tickers[j] for j in (pk[-1] or [])]
-            out.setdefault(k, {"since": SINCE})[h] = {"picks": t, "w": [round(float(x), 9) for x in linear_weights(len(t))], "days": A.H[h]}
+            out.setdefault(k, {"since": since(k)})[h] = {"picks": t, "w": [round(float(x), 9) for x in linear_weights(len(t))], "days": A.H[h], "acct": acct(A, h, pl[-1])}
         extra[h] = {k: rc20._weights_now(A, E[k]) for k in E}
         pl, _ = A.plan(h, E["B0R"]["scores"], mem, **E["B0R"]["kw"])
         x = A.play(h, pl)
         extra[h]["_alarm"] = alarms(A, h, x)
     return {"rows": out, "now": extra}
+
+
+def lists_fresh(A, log=lambda *_: None) -> dict:
+    """「今天才開始買」的一籃（不看手上有什麼），每個交易日都有一份：不用等每 5 天一次的換股日，前瞻的樣本多五倍（但彼此重疊，不重疊的份數另外算）。
+    A 的最後一個訊號日要是今天（換股起點依今天決定的那一份資料包）。"""
+    from .replay import linear_weights
+    from .rc21_walk import fresh
+    can, out = allowed(log), {}
+    for h in A.pool:
+        E, mem = rc20.entrants(A, h, light=True), A.Z(h)[0]
+        for k, (ent, hz, *_r) in LINES.items():
+            if h not in hz or ent not in E or k not in can:
+                continue
+            js = fresh(A, h, E[ent]["scores"], mem, A.S - 1, (E[ent].get("kw") or {}).get("no_new"))
+            q = lambda x, n: [round(float(x[-1, j]), n) for j in js]                                       # noqa: E731,B023
+            out.setdefault(k, {"since": SINCE21})[h] = {"picks": [A.M.tickers[j] for j in js], "w": [round(float(x), 9) for x in linear_weights(len(js))], "days": A.H[h], "acct": {"px": q(A.M.px, 4), "adv": q(A.M.adv, 0), "vol": q(A.M.vol, 6)}}
+    return out
+
+
+def day_phase(days, start, step: int) -> int:
+    """今天要剛好是訊號日，換股起點應該是第幾個。"""
+    d = pd.DatetimeIndex(days)
+    return int((len(d) - 1 - int(d.searchsorted(pd.Timestamp(start)))) % step)
+
+
+def acct(A, h: str, plan) -> dict | None:
+    """這一批資金真正要怎麼分（RC21 P0-5）：股票照八席算、選不滿的不會放大，另外寫 0050 與現金。前瞻組合帳（kosto/rc21_forward.py）用這一份，和歷史逐單引擎同一本帳。
+    w（名單上的權重）仍是「選到的幾檔合計 100%」，給舊的可比名單帳用；兩者不能混。"""
+    if plan is None:
+        return None
+    js, w, etf = plan
+    cap = A.capital / max(1, A.H[h] // A.step)
+    px = [float(A.M.px[-1, j]) for j in js]
+    lot = int(A.cost.lot)
+    return {"stock": [round(float(x), 9) for x in w], "adv": [round(float(A.M.adv[-1, j]), 0) for j in js], "vol": [round(float(A.M.vol[-1, j]), 6) for j in js], "etf": round(float(etf), 9), "cash": round(max(0.0, 1 - float(np.sum(w)) - float(etf)), 9), "tranche_capital": round(cap, 2), "px": px,
+            "shares": [int(np.floor(cap * float(x) / p / lot) * lot) if p > 0 else 0 for x, p in zip(w, px)], "lot": lot, "cost": {k: getattr(A.cost, k) for k in A.cost.__dataclass_fields__}}
 
 
 def alarms(A, h: str, b0: dict) -> dict:
@@ -112,7 +169,8 @@ def alarms(A, h: str, b0: dict) -> dict:
     y0, S = A.IC(h)[2], A.S
     ic, sl = np.full((S, len(THEMES)), np.nan), np.full((S, len(THEMES)), np.nan)
     to, last = np.full((S, len(THEMES)), np.nan), [None] * len(THEMES)
-    for i in range(max(0, S - 80), S):
+    rt = float(np.nanmedian(rc20._round_trip(A, h)[-13:]))                                             # 帳本現在的來回成本（每檔中位數），不再寫死 67.1 基點
+    for i in range(max(0, S - 160), S):
         y = y0[i, mem[i]]
         ok = np.isfinite(y)
         for k in range(len(THEMES)):
@@ -129,7 +187,7 @@ def alarms(A, h: str, b0: dict) -> dict:
     rows = []
     for k, t in enumerate(THEMES):
         v = ic[:, k][np.isfinite(ic[:, k])]
-        lv = factor_state(ic[:, k], np.nanmean(to[-13:, k]) if np.isfinite(to[-13:, k]).any() else np.nan, sl[:, k], h, A.H[h] / A.step)
+        lv = factor_state(ic[:, k], np.nanmean(to[-13:, k]) if np.isfinite(to[-13:, k]).any() else np.nan, sl[:, k], h, A.H[h] / A.step, rt)
         rows.append({"theme": t, "name": THEME_ZH[t], "level": lv, "text": LEVEL_ZH[lv], "ic12": float(v[-12:].mean()) if len(v) >= 12 else None, "n": int(len(v))})
     s = sleeve_state(b0["nav"])
     return {"sleeve": {**s, "text": LEVEL_ZH[s["level"]]}, "themes": rows, "lag": f"最後一個能用的標籤離現在 {A.H[h] + EMBARGO} 個交易日"}
@@ -145,8 +203,10 @@ def propose(out: dict, old: list | None) -> list:
         v, r = out["verdict"][h], {x["id"]: x for x in z["rows"]}
         ld = r.get(v["lead"], {})
         ok = v["action"] != "KEEP_CONTROL"
-        rows[h] = {"action": "登錄成固定權重的新線，再從零累積前瞻" if ok else "KEEP_CONTROL", "lead": v["lead"], "vs_b0r": ld.get("b0r_diff"), "lo": ld.get("b0r_lo"), "hi": ld.get("b0r_hi"), "why": ld.get("why"), "whole_windows": z["nested"]["嚴格：至少三年訓練"]["whole_windows"], "pbo": z["pbo"].get("pbo"), "tried": z["tried"]}
-    body = {"asof": out["asof"], "spec": out["spec"], "synthetic": out["synthetic"], "h": rows, "limit": "單次最多移動 5 個百分點；超過＝新模型，重新登錄、從零累積"}
+        wt = z.get("weights") or {}
+        step = weight_step((wt.get("B0R") or {}).get("factors") or {}, (wt.get(v["lead"]) or {}).get("factors") or {}) if (wt.get(v["lead"]) or {}).get("factors") and (wt.get("B0R") or {}).get("factors") else None
+        rows[h] = {"action": ("NEW_MODEL_REQUIRED" if step is None or step > STEP_LIMIT + 1e-9 else "WEIGHT_STEP") if ok else "KEEP_CONTROL", "step_pp": None if step is None else round(step, 2), "lead": v["lead"], "vs_b0r": ld.get("b0r_diff"), "lo": ld.get("b0r_lo"), "hi": ld.get("b0r_hi"), "why": ld.get("why"), "whole_windows": z["nested"]["嚴格：至少三年訓練"]["whole_windows"], "pbo": z["pbo"].get("pbo"), "tried": z["tried"]}
+    body = {"asof": out["asof"], "spec": out["spec"], "synthetic": out["synthetic"], "h": rows, "limit": f"單次最多移動 {STEP_LIMIT:.0f} 個百分點（程式計算 step_pp）；超過＝NEW_MODEL_REQUIRED：登錄成固定權重的新線，從零累積前瞻"}
     prev = log[-1]["sha"] if log else ""
     body["prev"] = prev
     body["sha"] = hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False, default=float).encode()).hexdigest()
@@ -170,38 +230,68 @@ def weight_step(now: dict, new: dict) -> float:
     return .5 * sum(abs(a.get(f, 0) - b.get(f, 0)) for f in set(a) | set(b))
 
 
-def run(B, cfg: dict, res: dict, prev: dict | None, log=lambda *_: None, budget_min: float = 40.0, force: bool = False, art=None, phases: list | None = None) -> dict:
-    """每日研究呼叫。回傳要放進 res["rc20"] 的內容；名單併進 res["watch"]["lists"]，由原本的影子線流程封存。"""
+def gate(prev: dict | None, B, k: str, every: int) -> bool:
+    """閘門 k 上一次成功以後，過了幾個交易日。"""
+    d = ((prev or {}).get("gates") or {}).get(k)
+    return d is None or int((pd.DatetimeIndex(B.days) > pd.Timestamp(d)).sum()) >= every
+
+
+def fast(B, cfg: dict, res: dict, prev: dict | None, log=lambda *_: None, day=None) -> dict:
+    """每日必跑的快線：登錄的線今天的名單、實際配置、預警。不做任何整套重跑；失敗要讓呼叫的人知道，不能安靜略過。
+    上一次整套重跑的結果原樣帶著走（畫面會寫是哪一天算的）。day＝今天剛好是訊號日的資料包（cli.py bundle 順手多建的）；沒有就只封存換股日的名單。回傳要放進 res["rc20"] 的內容，名單另外放在 res["fastlists"]。"""
     from .rc20_replay import Arena
+    out = dict((prev or {}).get("rc20") or {})
+    A = Arena(B, cfg, res, log)
+    t = lists_today(A, log)
+    d = str((res.get("protocol") or {}).get("last_date", ""))
+    have = [f"{k}|{h}" for k, x in t["rows"].items() for h in x if h != "since"]
+    miss = [x for x in expected() if x not in have]
+    out["coverage"] = B.meta.get("coverage20") or []
+    out["today"] = {"asof": str(B.sig_dates[-1].date()), "expected": len(expected()), "have": len(have), "missing": miss, **t}
+    res["fastlists"] = {"date": d, "rows": t["rows"]}
+    try:
+        A1 = A if str(B.sig_dates[-1].date()) == str(pd.Timestamp(B.days[-1]).date()) else None if day is None else Arena(day, cfg, res, log)
+        if A1 is not None:
+            res["daylists"] = {"date": str(A1.B.sig_dates[-1].date()), "rows": lists_fresh(A1, log)}
+            out["today"]["day"] = {"date": res["daylists"]["date"], "have": sum(len(x) - 1 for x in res["daylists"]["rows"].values())}
+    except Exception as e:  # noqa: BLE001
+        out["today"]["day"] = {"date": None, "have": 0, "why": f"{type(e).__name__}: {e}"}
+        log(f"每日新買名單失敗：{e}")
+    red = [f"{rc20.ZH_H[h]}{x['_alarm']['sleeve']['text']}（{x['_alarm']['sleeve']['why']}）" for h, x in t["now"].items() if x["_alarm"]["sleeve"]["level"] == 3]
+    amber = [f"{rc20.ZH_H[h]}・{r['name']}{r['text']}" for h, x in t["now"].items() for r in x["_alarm"]["themes"] if r["level"] in (1, 2)]
+    out["alerts"] = {"red": red, "amber": amber}
+    log(f"每日快線：{len(have)}／{len(expected())} 組名單" + (f"；缺 {'、'.join(miss)}" if miss else "") + (f"；紅燈 {'、'.join(red)}" if red else "") + (f"；黃橙燈 {len(amber)} 項" if amber else ""))
+    return out
+
+
+def run(B, cfg: dict, res: dict, prev: dict | None, log=lambda *_: None, budget_min: float = 40.0, force: bool = False, art=None, phases: list | None = None) -> dict:
+    """整套重跑（選用研究裡呼叫；快線已經把今天的名單封存好了）。重播和提案各有自己的閘門。"""
     old = (prev or {}).get("rc20") or {}
     why = "指定重跑" if force else due(old, B)
+    today = {k: old[k] for k in ("coverage", "today", "alerts") if k in old}
+    if (res.get("rc20") or {}).get("today"):
+        today = {k: res["rc20"][k] for k in ("coverage", "today", "alerts") if k in res["rc20"]}
     if why and budget_min >= 6:
         log(f"重新競爭整套重跑（{why}）…")
         out = rc20.run_all(B, cfg, res, log, budget_min, art=art)
         if phases:
             out["phases"] = rc20.phase_summary(phases, out)
         out["ran"] = {"asof": out["asof"], "why": why, "seconds": out["seconds"]}
+        out["gates"] = {**(old.get("gates") or {}), "replay": str(pd.Timestamp(B.days[-1]).date())}
     else:
         out = dict(old)
         if why:
             log(f"重新競爭要重跑（{why}），但時間不夠；沿用 {old.get('asof') or '—'} 的結果")
-    A = Arena(B, cfg, res, log)
-    t = lists_today(A, log)
-    out["coverage"] = B.meta.get("coverage20") or []
-    out["today"] = {"asof": str(B.sig_dates[-1].date()), **t}
-    ls = (res.get("watch") or {}).get("lists")
-    if ls is not None and ls.get("date") == str((res.get("protocol") or {}).get("last_date", "")):
-        ls["rows"] |= t["rows"]
+    out |= today
+    if not today.get("today"):                                                                      # 沒有先跑快線（單獨呼叫時）
+        out |= {k: v for k, v in fast(B, cfg, res, {"rc20": out}, log).items() if k in ("coverage", "today", "alerts")}
     au = res.setdefault("auto", {})
-    if why and out.get("h"):
-        au["rc20_proposals"] = propose(out, au.get("rc20_proposals") or ((prev or {}).get("auto") or {}).get("rc20_proposals"))
-    elif au.get("rc20_proposals") is None:
-        au["rc20_proposals"] = ((prev or {}).get("auto") or {}).get("rc20_proposals") or []
-    red = [f"{rc20.ZH_H[h]}{x['_alarm']['sleeve']['text']}（{x['_alarm']['sleeve']['why']}）" for h, x in t["now"].items() if x["_alarm"]["sleeve"]["level"] == 3]
-    amber = [f"{rc20.ZH_H[h]}・{r['name']}{r['text']}" for h, x in t["now"].items() for r in x["_alarm"]["themes"] if r["level"] in (1, 2)]
-    out["alerts"] = {"red": red, "amber": amber}
-    log(f"重新競爭：{len(t['rows'])} 條線算出今天的名單" + (f"；紅燈 {'、'.join(red)}" if red else "") + (f"；黃橙燈 {len(amber)} 項" if amber else ""))
+    ps = au.get("rc20_proposals") or ((prev or {}).get("auto") or {}).get("rc20_proposals") or []
+    if why and out.get("h") and (force or why in ("第一次", "規格改變", "資料來源改變") or gate(old, B, "propose", PROPOSE)):
+        ps = propose(out, ps)
+        out["gates"] = {**(out.get("gates") or {}), "propose": str(pd.Timestamp(B.days[-1]).date())}
+    au["rc20_proposals"] = ps
     return out
 
 
-__all__ = ["LINES", "run", "registry_rows", "due", "propose", "proposals_ok", "weight_step", "L"]
+__all__ = ["LINES", "NINE", "expected", "fast", "gate", "run", "registry_rows", "due", "propose", "proposals_ok", "weight_step", "L"]

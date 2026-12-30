@@ -1,0 +1,13 @@
+# v3.55.0 歷史逐日盲走（RC21）：研究用，不影響正式名單。python cli.py rc21-replay --config config/rc21.yaml --local-only --no-publish
+seed: 20261230
+controls: 1000            # 同一天、同產業同規模的隨機籃，每個模型每天抽幾組
+draws: 5000               # 年份 × 市場狀態分層抽日的次數
+phases: 5                 # 換股起點 0～4，合起來每個交易日都有一份名單
+leak_cuts: 2              # 把資料截到過去某一天重建，和完整資料那一天逐格比對的次數
+nested: true              # 跨年度滾動樣本外（2014 年以前的長歷史才湊得到三個完整外層年度）
+long:                     # 長歷史另外放，不碰每天的正式資料（data/）
+  dir: data_long
+  start: "2013-01-01"
+  signals: "2015-01-01"   # 前兩年只拿來暖機
+  tag: kosto-history
+out: artifacts/evidence/rc21

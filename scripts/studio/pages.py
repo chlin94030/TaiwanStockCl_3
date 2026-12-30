@@ -435,6 +435,46 @@ def arena():
 
 
 @scene("mist")
+def history():
+    """一排高低不同的短棒，一根是一天；高的是藍、低的是銅。蛋站在最高的那一天。"""
+    import math
+    g = group((.42, .4, 0), (0, 0, -11), .86)
+    box(4.9, 1.05, .2, mat("gloss", INK, rough=.25), (0, 0, .1), bevel=.05, parent=g)
+    b, c = mat("gloss", ULTRA, rough=.22), mat("metal", BRASS, rough=.22)
+    hs = [.5 + .42 * math.sin(i * .62) + .3 * math.sin(i * 1.71 + .8) for i in range(19)]
+    top = max(range(19), key=lambda i: hs[i] - .02 * abs(i - 12))
+    for i, h in enumerate(hs):
+        x = -2.2 + i * .245
+        H = .28 + max(.06, h) * 1.25
+        cyl(.075, H, b if h > .42 else c, (x, 0, .2 + H / 2), parent=g, bevel=.03, n=40)
+        ball(.105, b if h > .42 else c, (x, 0, .2 + H), parent=g, sub=4)
+        if i == top:
+            egg(x, 0, .2 + H + .07 + .36 * 1.24, .36, mat("clay", "#f1dcc0", rough=.42), (0, 5, 0), g)
+
+
+@scene("blush")
+def autopilot():
+    """鐘、兩個咬在一起的齒輪，和一顆在旁邊休息的蛋：沒有人在，它也自己走。"""
+    g = group((.35, .55, 0), (0, 0, -10), 1.0)
+    w, k = mat("gloss", ULTRA, rough=.2), mat("metal", BRASS, rough=.2)
+    cyl(1.12, .34, w, (-.75, .1, 1.3), (90, 0, 0), parent=g, bevel=.08)
+    cyl(.95, .05, mat("paper", "#fbf7ee"), (-.75, -.09, 1.3), (90, 0, 0), parent=g, bevel=.01)
+    import math
+    for i in range(12):
+        a = math.radians(30 * i)
+        box(.045 if i % 3 else .07, .02, .13 if i % 3 else .2, mat("matte", INK), (-.75 + .78 * math.sin(a), -.125, 1.3 + .78 * math.cos(a)), (0, 30 * i, 0), bevel=.004, parent=g)
+    for ln, wd, an in ((.44, .075, 312), (.66, .05, 60)):
+        a = math.radians(an)
+        box(wd, .025, ln, mat("matte", INK), (-.75 + ln / 2 * math.sin(a), -.15, 1.3 + ln / 2 * math.cos(a)), (0, an, 0), bevel=.01, parent=g)
+    cyl(.07, .06, k, (-.75, -.16, 1.3), (90, 0, 0), parent=g, bevel=.015)
+    for x in (-1.35, -.15):
+        ball(.13, mat("rubber", INK), (x, .1, .13), parent=g, sub=4)
+    gear(.62, 14, .2, k, loc=(1.0, .1, 1.72), rot=(90, 8, 0), parent=g)
+    gear(.42, 10, .2, mat("gloss", MARI, rough=.25), loc=(1.62, .1, .93), rot=(90, 0, 0), parent=g)
+    egg(1.0, -.75, .33 * .95, .33, mat("clay", "#f1dcc0", rough=.42), (0, 78, 20), g)
+
+
+@scene("mist")
 def health():
     k, m = mat("rubber", ULTRA), mat("chrome", "#dfe3ec")
     tube([(-.75, .75, 2.65), (-.95, .72, 2.2), (-.75, .7, 1.7), (-.3, .65, 1.4)], .045, m)

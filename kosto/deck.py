@@ -120,6 +120,11 @@ def events(xs: list[tuple]) -> str:
     return f"<ul class='ev'>{li}</ul>"
 
 
+def strip(xs: list[tuple]) -> str:
+    """接下來的大事收成一行：日期、內容、還有幾天。"""
+    return "<p class='kd-nx'><b>接下來</b>" + "".join(f"<span><i>{esc(d)}</i>{esc(t)}<em>{'今天' if n == 0 else '明天' if n == 1 else f'{n} 天後'}</em></span>" for d, t, n in xs) + "</p>" if xs else ""
+
+
 def headline(tl: dict, rs: list[dict], zh: str = "中線", share: dict | None = None) -> str:
     """名單的一句結論：幾檔、分數主要從哪一面來。只講事實，不講買賣。"""
     n = tl["n"]

@@ -68,7 +68,7 @@ def stale_flows(root: Path | None = None) -> list[tuple[str, str]]:
     for c in sorted(r.glob("*_workflow_COPY.txt")):
         f = r / ".github" / "workflows" / f"{c.name.removesuffix('_workflow_COPY.txt')}.yml"
         if not f.is_file():
-            if c.name.startswith(("pipeline", "morning", "us_workflow", "install")):
+            if c.name.startswith(("pipeline", "morning", "us_workflow", "install", "autopilot")):
                 out.append((f.name, c.name))
         elif f.read_bytes().split() != c.read_bytes().split():
             out.append((f.name, c.name))

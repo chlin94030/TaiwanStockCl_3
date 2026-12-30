@@ -37,9 +37,12 @@ def slow(M, plans, H, cap, c):
     def cost(i, j, a, sell):
         f = max(np.floor(a * c.fee), c.min_fee)
         if j is None:
-            return f + (a * c.etf_tax if sell else 0) + a * c.etf_slip
-        p = M.px[i, j]
-        return f + (a * c.tax if sell else 0) + a * max(c.floor, c.ticks * tick(p) / p) + a * c.impact * M.vol[i, j] * (a / M.adv[i, j]) ** .5
+            t = f + (a * c.etf_tax if sell else 0) + a * c.etf_slip
+        else:
+            p = M.px[i, j]
+            t = f + (a * c.tax if sell else 0) + a * (c.odd if c.lot == 1 else 1) * max(c.floor, c.ticks * tick(p) / p) + a * c.impact * M.vol[i, j] * (a / M.adv[i, j]) ** .5
+        return min(t, a) if sell else t                                       # 3.55.0：碎股不倒貼
+    shares = lambda a, p: np.floor(a / p / c.lot + 1e-9) * c.lot * p                                                        # noqa: E731
     e0 = M.pos[0] + 1
     total = np.zeros(D)
     for k in range(nt):
@@ -56,10 +59,13 @@ def slow(M, plans, H, cap, c):
                     v, g = unit[j] * openp[d, j], want.get(j, 0.0)
                     if v - g > 1e-9:
                         if M.sell[d, j]:
-                            cash += v - g - cost(i, j, v - g, True)
-                            unit[j] = g / openp[d, j]
-                            if g == 0:
+                            a = min(v - g, c.exit_participation * M.adv[i, j])                                               # 3.55.0：一天賣不完，剩下的天天再賣
+                            cash += a - cost(i, j, a, True)
+                            unit[j] = (v - a) / openp[d, j]
+                            if g == 0 and a >= v * (1 - 1e-9):
                                 del unit[j]
+                            elif g == 0:
+                                late[j] = i
                         elif g == 0:
                             late[j] = i
                 ev, ew = eu * eo[d], pl[2] * V
@@ -72,7 +78,7 @@ def slow(M, plans, H, cap, c):
                     if a <= 1e-9:
                         continue
                     p = M.px[i, j] * (1 + M.GAP[d, j])
-                    q = np.floor(min(a, c.participation * M.adv[i, j]) / p) * p
+                    q = shares(min(a, c.participation * M.adv[i, j]), p)
                     if M.buy[d, j] and q > 0:
                         buys.append((j, q, p))
                     else:
@@ -82,20 +88,30 @@ def slow(M, plans, H, cap, c):
                 need = sum(q for _, q, _ in buys) + miss + eb
                 guess = need * (1 + c.fee + max(c.floor, .002)) + c.min_fee * (len(want) + 1)
                 f = min(1.0, max(0.0, cash) / guess)
-                for j, q, p in buys:
-                    q = np.floor((q * f if f < 1 else q) / p + 1e-9) * p
+                while True:                                                                                                    # 3.55.0：真的付得起才成交
+                    qs = [(j, shares(q * f if f < 1 else q, p)) for j, q, p in buys]
+                    e_ = eb * f if eb * f > 1 else 0.0
+                    due = sum(q + cost(i, j, q, False) for j, q in qs if q > 0) + (e_ + cost(i, None, e_, False) if e_ else 0)
+                    if due <= max(cash, 0.0) + 1e-9:
+                        break
+                    f *= min(.9999, max(cash, 0.0) / due)
+                for j, q in qs:
                     if q > 0:
                         cash -= q + cost(i, j, q, False)
                         unit[j] = unit.get(j, 0.0) + q / openp[d, j]
-                if eb * f > 1:
-                    cash -= eb * f + cost(i, None, eb * f, False)
-                    eu += eb * f / eo[d]
+                if e_:
+                    cash -= e_ + cost(i, None, e_, False)
+                    eu += e_ / eo[d]
+                assert cash > -1e-6
             else:
                 for j, i in list(late.items()):
                     if M.sell[d, j]:
-                        a = unit.pop(j) * openp[d, j]
+                        v = unit[j] * openp[d, j]
+                        a = min(v, c.exit_participation * M.adv[i, j])
                         cash += a - cost(i, j, a, True)
-                        del late[j]
+                        unit[j] -= a / openp[d, j]
+                        if a >= v * (1 - 1e-9):
+                            del late[j], unit[j]
             total[d] += cash + sum(u * closep[d, j] for j, u in unit.items()) + eu * ec[d]
     return total[e0:] / cap
 
@@ -149,6 +165,7 @@ def test_an_unfilled_seat_stays_in_cash_and_nobody_else_gets_the_money():
 
 def test_a_blocked_sale_keeps_the_risk_until_it_can_be_sold():
     M = market(7, limit=False)
+    M = replace(M, adv=M.adv * 0 + 1e12)                                              # 3.55.0：賣出也有量的上限；這裡只看跌停延賣，所以給足夠的量
     e = M.pos[0] + 1
     sell = M.sell.copy()
     sell[M.pos[1] + 1: M.pos[1] + 4, :8] = False

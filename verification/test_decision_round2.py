@@ -6,7 +6,7 @@ import decision_probes as p
 
 @pytest.fixture(scope='module')
 def ui():return p.ui_checks()
-def test_route_inventory(ui): assert ui["pages"]==22  # original scope only
+def test_route_inventory(ui): assert ui["pages"]==24  # original scope only
 def test_fresh_count(ui): assert ui['price_fit_eligible']<=ui['live_rows']
 def test_top_actions_require_fresh_quote(ui):
     assert sum(('可買' in v or '可小量買' in v) for v in ui['display'])<=ui['top5_live_count']

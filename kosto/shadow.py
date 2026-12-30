@@ -59,7 +59,7 @@ def seal(prev: dict | None, lists: dict | None, res: dict, now=None) -> dict:
                 continue                                              # 已封存不覆寫；日期倒退不寫
             if m["state"] == "late" and any(e["date"] == d and not e.get("late") for e in old):
                 continue                                              # 已經可以成交了：開盤前寫過的預覽留著，不換成事後的版本
-            e = {"date": d, "h": h, "days": int(x["days"]), "picks": x["picks"], "w": x["w"], **({} if x["picks"] else {"state": "空手"})}
+            e = {"date": d, "h": h, "days": int(x["days"]), "picks": x["picks"], "w": x["w"], **({"acct": x["acct"]} if x.get("acct") else {}), **({} if x["picks"] else {"state": "空手"})}
             e |= ST.stamp(e, m, res.get("meta")) if m["ok"] else {"late": m["why"], "at": m["at"].isoformat(timespec="seconds")} if m["state"] == "late" else {}
             box[h] = ([q for q in old if q["date"] != d] + [e])[-KEEP:]
     return st

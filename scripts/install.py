@@ -69,7 +69,7 @@ def main(zp: str, branch: str) -> None:
             stop("推送五次都沒有成功。到這次執行的頁面按 Re-run jobs 再試一次")
     text = [f"## 已安裝 KOSTO {ver}", "", f"放好 {len(done)} 個檔，zip 已刪除。每日研究已經開始；它跑完以後，到 Streamlit 按一次 Reboot。", ""]
     if flow:
-        text += ["GitHub 不准流程改自己的流程檔，下面這些要自己貼（沒貼也能跑，只是少一層保護）：", "", *[f"- `{f}` ← `{Path(f).stem}_workflow_COPY.txt`" for f in flow], ""]
+        text += ["GitHub 不准流程改自己的流程檔，下面這些要自己貼（autopilot.yml 沒貼就不會自動驗效；其他的沒貼也能跑，只是少一層保護）。還沒有的檔用 Add file → Create new file 建立：", "", *[f"- `{f}` ← `{Path(f).stem}_workflow_COPY.txt`" for f in flow], ""]
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as h:
             h.write("\n".join(text) + "\n")

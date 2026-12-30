@@ -1,0 +1,209 @@
+name: KOSTO 自動驗效
+
+# v3.55.0（RC21 第 6 節）：App 沒開也照跑，不需要任何設定。
+#  * 盤中每 30 分鐘：已封存名單的暫估漲跌
+#  * 收盤後到隔天清晨：對答案、看門狗（漏了自動補跑，一天最多三次；補不起來才開一張 Issue，好了自動關）
+#  * 每 5 個交易日：完整歷史逐日盲走（五個起點、5,000 次分層抽日、1,000 組同日隨機籃）
+#  * 沒補完之前每晚：回補 2013 年起的長歷史（另外的 Release：kosto-history，不碰正式資料）；補完後每 20 個交易日做一次滾動樣本外
+#  * 每季第一次：升降級審查（只建議，不自動換模型）
+# 分鐘數：公開 repo 不計；私人 repo 每月有免費額度，所以回補（約 600 分鐘）在私人 repo 不會自己開始，要手動選 backfill。
+# 每一步該不該做由 autopilot.py plan 決定；排程晚到或漏跑，下一次會自己接上。
+
+on:
+  schedule:
+    - cron: "5,35 1-5 * * 1-5"           # 台北 09:05～13:35
+    - cron: "25 6-23 * * *"              # 台北 14:25～隔天 07:25，每小時一次（沒事就一分多鐘結束）
+  workflow_dispatch:
+    inputs:
+      job:
+        description: "auto=自動判斷；也可以指定其中一項（webkit＝用 Safari 引擎檢查手機與平板版面）"
+        type: choice
+        options: [auto, settle, replay, backfill, long, review, rollback, webkit]
+        default: auto
+
+permissions:
+  contents: write
+  actions: write
+  issues: write
+
+env:
+  PYTHONUNBUFFERED: "1"
+  RESEARCH_TAG: kosto-research
+  DATA_TAG: kosto-data
+  HISTORY_TAG: kosto-history
+  GH_TOKEN: ${{ github.token }}
+  GITHUB_TOKEN: ${{ github.token }}
+
+jobs:
+  light:
+    if: ${{ inputs.job != 'webkit' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency:
+      group: kosto-autopilot-light
+      cancel-in-progress: false
+    outputs:
+      heavy: ${{ steps.plan.outputs.heavy }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-pipeline.txt
+      - run: pip install -r requirements-pipeline.txt
+      - name: 看現在該做什麼
+        id: plan
+        run: python autopilot.py plan --job "${{ inputs.job || 'auto' }}"
+      - name: 輕的工作（盤中追蹤、結算、審查）
+        run: |
+          for j in ${{ steps.plan.outputs.light }}; do python autopilot.py "$j" || true; done
+          if [ "${{ inputs.job }}" = "rollback" ]; then python autopilot.py rollback --force; else python autopilot.py rollback; fi
+      - name: 看門狗
+        if: always()
+        run: python autopilot.py watch
+
+  replay:
+    needs: light
+    if: ${{ needs.light.outputs.heavy == 'replay' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    concurrency:
+      group: kosto-autopilot-heavy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-pipeline.txt
+      - run: pip install -r requirements-pipeline.txt
+      - name: 取回資料包與原始資料
+        run: |
+          mkdir -p artifacts
+          gh release download "$RESEARCH_TAG" -p bundle.npz -p results.pkl -D artifacts --clobber
+          gh release download "$DATA_TAG" -p "data-*.tar.gz" -D . --clobber
+          python cli.py unpack data-*.tar.gz && rm -f data-*.tar.gz
+      - name: 歷史逐日盲走
+        id: run
+        run: python cli.py rc21-replay --config config/rc21.yaml --local-only --no-publish --budget 200
+      - name: 記錄與發布
+        if: always()
+        run: python autopilot.py done replay --status "${{ steps.run.outcome }}"
+
+  backfill:
+    needs: light
+    if: ${{ needs.light.outputs.heavy == 'backfill' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    concurrency:
+      group: kosto-history-${{ matrix.group }}
+      cancel-in-progress: false
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [price, institutional, margin, valuation, misc]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-pipeline.txt
+      - run: pip install -r requirements-pipeline.txt
+      - name: 取回長歷史（第一次從正式資料複製起步）
+        run: |
+          set -euo pipefail
+          gh release view "$HISTORY_TAG" >/dev/null 2>&1 || gh release create "$HISTORY_TAG" --title "Kosto long history" --notes "2013 年起的研究用長歷史（自動維護；不影響正式資料）" --latest=false
+          f="data-${{ matrix.group }}.tar.gz"
+          gh release view "$HISTORY_TAG" --json assets --jq '.assets[].name' > have.txt
+          if grep -Fxq "$f" have.txt; then gh release download "$HISTORY_TAG" -p "$f" -D . --clobber
+          else gh release download "$DATA_TAG" -p "$f" -D . --clobber; fi
+          python cli.py --data-dir data_long unpack "$f"
+      - name: 先抽幾天試抓（每一種來源最早到哪一年）
+        if: ${{ matrix.group == 'misc' }}
+        run: |
+          gh release download "$HISTORY_TAG" -p source_probe.json -D . --clobber || true
+          if [ ! -f source_probe.json ]; then python cli.py long-probe --out source_probe.json && gh release upload "$HISTORY_TAG" source_probe.json --clobber; fi
+      - name: 補缺的交易日
+        env:
+          FINMIND_TOKEN: ${{ secrets.FINMIND_TOKEN }}
+        run: python cli.py long-update --group ${{ matrix.group }} --budget 320
+      - name: 存回
+        if: always()
+        run: |
+          if [ -d data_long/raw ]; then
+            python cli.py --data-dir data_long pack --group ${{ matrix.group }} --out "data-${{ matrix.group }}.tar.gz"
+            gh release upload "$HISTORY_TAG" "data-${{ matrix.group }}.tar.gz" --clobber
+          fi
+
+  backfilled:
+    needs: [light, backfill]
+    if: ${{ always() && needs.light.outputs.heavy == 'backfill' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-pipeline.txt
+      - run: pip install -r requirements-pipeline.txt
+      - run: |
+          mkdir -p artifacts
+          gh release download "$HISTORY_TAG" -p "data-*.tar.gz" -D . --clobber || true
+          ls data-*.tar.gz >/dev/null 2>&1 && python cli.py --data-dir data_long unpack data-*.tar.gz && rm -f data-*.tar.gz
+          gh release download "$HISTORY_TAG" -p source_probe.json -D artifacts --clobber || true
+          python cli.py long-progress --out artifacts/long_progress.json
+          gh release upload "$HISTORY_TAG" artifacts/long_coverage.csv --clobber || true
+          python autopilot.py done backfill --status success
+
+  long:
+    needs: light
+    if: ${{ needs.light.outputs.heavy == 'long' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    concurrency:
+      group: kosto-autopilot-heavy
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-pipeline.txt
+      - run: pip install -r requirements-pipeline.txt
+      - name: 取回長歷史並補最近幾天
+        run: |
+          mkdir -p artifacts
+          gh release download "$HISTORY_TAG" -p "data-*.tar.gz" -D . --clobber
+          python cli.py --data-dir data_long unpack data-*.tar.gz && rm -f data-*.tar.gz
+          for g in price institutional margin valuation misc; do python cli.py long-update --group $g --budget 12 || true; done
+      - name: 2013 年起的盲走＋跨年度滾動
+        id: run
+        run: python cli.py rc21-replay --config config/rc21.yaml --long --local-only --no-publish --budget 280
+      - name: 記錄與發布
+        if: always()
+        run: python autopilot.py done long --status "${{ steps.run.outcome }}"
+
+  webkit:
+    if: ${{ inputs.job == 'webkit' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-pipeline.txt
+      - run: pip install -r requirements.txt playwright && python -m playwright install --with-deps webkit
+      - name: 24 頁 × 6 種寬度，用 Safari 的引擎
+        run: |
+          mkdir -p artifacts && gh release download "$RESEARCH_TAG" -p bundle.npz -p results.pkl -D artifacts --clobber || true
+          (streamlit run app.py --server.port 8599 --server.headless true > st.log 2>&1 &)
+          for i in $(seq 1 60); do curl -s -o /dev/null http://127.0.0.1:8599/ && break; sleep 2; done
+          KOSTO_ENGINE=webkit python verification/ui_width.py | tee -a "$GITHUB_STEP_SUMMARY"

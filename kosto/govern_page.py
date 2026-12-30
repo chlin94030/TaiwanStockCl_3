@@ -121,7 +121,7 @@ def _table():
 
     import pandas as pd
     r = Path(__file__).resolve().parents[1] / "docs"
-    p = next((q for q in (r / "v3540" / "factors" / "catalog.csv", r / "v3530" / "factors" / "catalog.csv", r / "v3520" / "factors" / "catalog.csv", r / "v3510" / "factors" / "catalog.csv", r / "v3500" / "factors" / "catalog.csv") if q.is_file()), None)
+    p = next((q for q in (r / "v3550" / "factors" / "catalog.csv", r / "v3540" / "factors" / "catalog.csv", r / "v3530" / "factors" / "catalog.csv", r / "v3520" / "factors" / "catalog.csv", r / "v3510" / "factors" / "catalog.csv", r / "v3500" / "factors" / "catalog.csv") if q.is_file()), None)
     return pd.read_csv(p, encoding="utf-8-sig", dtype=str).fillna("") if p else None
 
 

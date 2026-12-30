@@ -40,7 +40,8 @@ def coverage(P, store) -> pd.DataFrame:
             r |= {"起": str(int(f["ym"].min())), "迄": str(int(f["ym"].max())), "實有天數": int(f["ym"].nunique())}
         elif "yq" in f:
             r |= {"起": str(int(f["yq"].min())), "迄": str(int(f["yq"].max())), "實有天數": int(f["yq"].nunique())}
-        rows.append({**r, "狀態": "可用" if not r.get("缺的天數") else f"可用，缺 {r['缺的天數']} 天"})
+        m_, n_ = int(r.get("缺的天數") or 0), int(r.get("應有天數") or 0)
+        rows.append({**r, "完整度": "完整" if not m_ else "有缺口", "可以用": bool(not m_ or (n_ and m_ <= .02 * n_)), "狀態": "可用" if not m_ else f"可用，缺 {m_} 天"})
     dead = [t for t in P.tickers if not np.isfinite(P["close"][t].iloc[-20:].to_numpy(float)).any()]
     first, last = P["close"].notna().any(axis=1).idxmax(), days[-1]
     rows.append({"來源": "母池存續", "內容": "期間內曾經有行情、最近 20 日沒有的股票（下市、合併、長期停牌）", "列數": len(dead), "起": str(pd.Timestamp(first).date()), "迄": str(last.date()), "狀態": "有納入，沒有只留活下來的" if dead else "沒有任何已消失的股票：要檢查是不是只抓了現存名單"})
@@ -55,7 +56,8 @@ def write(P, store, art: Path) -> pd.DataFrame:
     return t
 
 
-def runnable(cov: list[dict] | None) -> dict:
-    """{模組: (能不能跑, 原因)}。C 籌碼、K KOSTO、X 美股衝擊、N 盈餘意外。"""
-    ok = {r["來源"] for r in cov or [] if str(r.get("狀態", "")).startswith("可用")}
-    return {"C": (bool({"institutional", "shares", "holders"} <= ok), "三大法人、外資持股、集保"), "K": (bool({"price", "margin", "institutional"} <= ok), "日行情、融資融券、三大法人"), "X": ("world" in ok, "費半、輝達、那斯達克"), "N": (False, "沒有公告前的共識快照（BLOCKED_DATA）")}
+def runnable(cov: list[dict] | None, n_pit: dict | None = None) -> dict:
+    """{模組: (能不能跑, 原因)}。C 籌碼、K KOSTO、X 美股衝擊、N 盈餘意外。
+    v3.55.0（RC21）：看「可以用」這一欄（缺的天數在 2% 以內），不再用狀態文字判斷；N 看這一份資料包有沒有合法共識（B.meta["n_pit"]），以前寫死不能跑。"""
+    ok = {r["來源"] for r in cov or [] if (bool(r["可以用"]) if r.get("可以用") is not None else str(r.get("狀態", "")) == "可用")}
+    return {"C": (bool({"institutional", "shares", "holders"} <= ok), "三大法人、外資持股、集保"), "K": (bool({"price", "margin", "institutional"} <= ok), "日行情、融資融券、三大法人"), "X": ("world" in ok, "費半、輝達、那斯達克"), "N": ((n_pit or {}).get("state") == "OK", (n_pit or {}).get("why") or ("有合法共識" if (n_pit or {}).get("state") == "OK" else "沒有公告前的共識快照（BLOCKED_DATA）"))}

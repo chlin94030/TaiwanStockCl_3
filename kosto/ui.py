@@ -22,8 +22,8 @@ from .skin import PALETTE                                  # noqa: E402  v3.52.0
 def css(dark: bool = True) -> str:
     v = PALETTE[bool(dark)]
     root = ":root{" + "".join(f"--{k}:{c};" for k, c in v.items()) + "}"
-    from . import mag, skin
-    return (skin.refine(CSS_BODY.replace("@@FONTS@@", "").replace("@@MAG@@", mag.CSS + "/*@@SKIN@@*/")).replace("/*@@SKIN@@*/", skin.CSS)
+    from . import atlas, mag, skin
+    return (skin.refine(CSS_BODY.replace("@@FONTS@@", "").replace("@@MAG@@", mag.CSS + "/*@@SKIN@@*/")).replace("/*@@SKIN@@*/", skin.CSS + atlas.css(bool(dark)))
             .replace("<style>", "<style>" + skin.FONTS + root + expiry_css(), 1))
 
 

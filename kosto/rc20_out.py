@@ -62,6 +62,12 @@ def fingerprint(B) -> dict:
     return {"arrays": d, "all": hashlib.sha256(json.dumps(d, sort_keys=True).encode()).hexdigest()}
 
 
+def run_id(B) -> str:
+    """同一次整套重跑的共同識別：資料指紋＋資料日＋規格。重算包和證據包要一樣才能比（RC21）。"""
+    from .rc20 import SPEC_ID
+    return hashlib.sha256(f"{fingerprint(B)['all']}|{B.sig_dates[-1].date()}|{SPEC_ID}".encode()).hexdigest()[:24]
+
+
 def trial_rows(out: dict, fp: dict) -> list[dict]:
     """每個期間試了哪些，一個都不能少（包括沒過的、跑不了的）。"""
     r = []
@@ -89,7 +95,7 @@ def save(out: dict, B, art: Path, raw: dict | None = None) -> list[str]:
         p.write_text(old + new, encoding="utf-8")
     (d / "blocked.json").write_text(json.dumps(out.get("blocked") or BLOCKED, ensure_ascii=False, indent=1), encoding="utf-8")
     (d / "missing_sources.json").write_text(json.dumps([{"id": b["id"], "缺": b["lack"], "怎麼補": b["collect"], "夠用的條件": b["need"], "影響": THEME_ZH.get(b["theme"], b["theme"])} for b in (out.get("blocked") or BLOCKED)], ensure_ascii=False, indent=1), encoding="utf-8")
-    (d / "fingerprint.json").write_text(json.dumps({"spec": out["spec"], "asof": out["asof"], "built": out.get("built"), "synthetic": out["synthetic"], "cost": out["cost"], "capital": out["capital"], **fp}, ensure_ascii=False, indent=1), encoding="utf-8")
+    (d / "fingerprint.json").write_text(json.dumps({"run_id": run_id(B), "spec": out["spec"], "asof": out["asof"], "built": out.get("built"), "synthetic": out["synthetic"], "cost": out["cost"], "capital": out["capital"], **fp}, ensure_ascii=False, indent=1), encoding="utf-8")
     for k, x in (raw or {}).items():
         for h, t in x.items():
             t.to_csv(d / f"{k}_{h}.csv", index=False, encoding="utf-8-sig")
@@ -108,10 +114,16 @@ def bundle(art: Path) -> Path:
     return p
 
 
-def pack(A, path: Path) -> dict:
+def pack(A, path: Path, B=None) -> dict:
     """獨立重算包：行情（含息日報酬、開盤到收盤、能不能買賣）、0050、母池成員、需要的因子百分位。verification/rc20_recompute.py 只讀這個檔，不讀本專案的程式。"""
-    grid = {h: {**{k: v["coeff"] for k, v in W.designs(h, "CK")}, "DEV": W.DEV[h]} for h in W.HZ}
-    need = sorted({f for h in W.HZ for w in grid[h].values() for f in w} & set(A.ix))
+    from .rc20 import enabled
+    grid = {}
+    for h in A.pool:                                                      # v3.55.0（RC21）：這一次真的跑得了的設計全部放進去，不只 CK
+        en = enabled(A, h)
+        grid[h] = {k: v["coeff"] for k, v in W.designs(h, en)} | {"DEV": W.DEV[h]}
+        if set(W.SUB) <= set(A.ix):
+            grid[h] |= {f"S:{k}": v["coeff"] for k, v in W.designs(h, en.replace("N", "") + "N", sub=True) if k[7] != "0"}
+    need = sorted(({f for h in grid for w in grid[h].values() for f in w} & set(A.ix)) - {"X_postopen"})
     ms = {h: A.members(*A.pool[h]) for h in A.pool}
     use = np.unique(np.concatenate([np.concatenate(m) for m in ms.values()]))
     back = np.full(A.M.R.shape[1], -1)
@@ -121,10 +133,13 @@ def pack(A, path: Path) -> dict:
          "br": M.br, "boc": M.boc, "bgap": M.bgap, "pos": M.pos, "dtop": np.packbits(A._dtop[:, use]), "days": np.array([str(x.date()) for x in M.days]), "tickers": np.array([str(M.tickers[j]) for j in use])}
     cols = np.concatenate([np.asarray(b, np.uint16)[:, use] for b in A.blocks], axis=2)
     a["U"] = cols[:, :, [A.ix[f] for f in need]]
+    for h, x in A.xs.items():
+        if x is not None and h in ms:
+            a[f"X_{h}"] = np.asarray(x, np.float32)[:, use]
     for h, m in ms.items():
         a[f"mem_{h}"], a[f"len_{h}"] = back[np.concatenate(m)].astype(np.int16), np.array([len(x) for x in m], np.int32)
     meta = {"factors": need, "start": int(A.start), "step": A.step, "K": A.K, "H": A.H, "capital": A.capital, "max_participation": float(A.cfg["research"]["max_participation"]), "pool": {h: f"{r}{s}" for h, (r, s) in A.pool.items()}, "residual": {h: A.cfg["horizons"][h].get("residual", "cash") for h in A.pool},
-            "hold": {"short": 2.5, "mid": 2.0, "long": 2.5}, "cost": {k: getattr(A.cost, k) for k in A.cost.__dataclass_fields__}, "designs": {h: grid[h] for h in A.pool}, "synthetic": bool(A.B.meta.get("synthetic")), "note": "只供個人研究與審查重算；行情資料請勿公開轉傳"}
+            "hold": {"short": 2.5, "mid": 2.0, "long": 2.5}, "cost": {k: getattr(A.cost, k) for k in A.cost.__dataclass_fields__}, "designs": {h: grid[h] for h in A.pool}, "synthetic": bool(A.B.meta.get("synthetic")), "run_id": run_id(A.B if B is None else B), "note": "只供個人研究與審查重算；行情資料請勿公開轉傳"}
     a["meta"] = np.array(json.dumps(meta, ensure_ascii=False))
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(path, **a)

@@ -105,6 +105,8 @@ class Builder:
                             self._flag(key, str(e))
                             break
                         continue
+                    if not f.empty and self.short(key, d, len(f)):                 # v3.55.0（RC21）家數突然少一成以上：先不收，下一次再抓；連三次都這樣才當成真的
+                        continue
                     if not f.empty:
                         buf.append(f)
                         marks.append(d.strftime("%Y-%m-%d"))
@@ -144,6 +146,26 @@ class Builder:
             except SourceError:
                 f = pd.DataFrame()
         return f
+
+    def short(self, key: str, d, n: int, lim: float = .9, tries: int = 3) -> bool:
+        """資料退化防護：和 60 天內最近一天的家數比，少一成以上就先不寫入（來源被截斷時，不能拿半份蓋掉或補進歷史）。"""
+        st = self.store.state
+        c = st.setdefault("rows", {}).setdefault(key, {})
+        k = d.strftime("%Y-%m-%d")
+        near = min((x for x in c if x != k), key=lambda x: abs((pd.Timestamp(x) - d).days), default=None)
+        if near is not None and abs((pd.Timestamp(near) - d).days) <= 60 and n < lim * c[near]:
+            w = st.setdefault("short", {}).setdefault(key, {})
+            w[k] = int(w.get(k, 0)) + 1
+            if w[k] < tries:
+                self.log(f"  {key} {k} 只有 {n} 檔（{near} 有 {c[near]} 檔），先不收，第 {w[k]} 次")
+                self.store.save_state()
+                return True
+            self.log(f"  {key} {k} 連續 {tries} 次都只有 {n} 檔，收下並標記")
+        c[k] = int(n)
+        if len(c) > 400:                                                             # 只留最近用得到的
+            for x in sorted(c)[: len(c) - 400]:
+                del c[x]
+        return False
 
     def _flag(self, key, err):
         b = self.store.state.setdefault("blocked", {})
@@ -349,12 +371,12 @@ class Builder:
 
     # ------------------------------------------------------------------ v2.1 每季財報（MOPS 綜合損益表彙總）
     def fin(self, ds: str = "fin") -> dict:
-        """ds＝fin 綜合損益、bs 資產負債與現金流量（v3.54.0；排在最後，失敗不影響別的資料）。近 3 年每季；申報期限（Q1 5/15、Q2 8/14、Q3 11/14、Q4 隔年 3/31）過後 20 天就不再重抓。"""
+        """ds＝fin 綜合損益、bs 資產負債與現金流量（v3.54.0；排在最後，失敗不影響別的資料）。近 3 年每季（長歷史 fin_years 可以更長）；申報期限（Q1 5/15、Q2 8/14、Q3 11/14、Q4 隔年 3/31）過後 20 天就不再重抓。"""
         stats = {"quarters": 0, "rows": 0}
         done = self.store.done_set(ds)
         end = pd.Timestamp(self.end)
         quarters = []
-        for y in range(end.year - 3, end.year + 1):
+        for y in range(end.year - int(self.cfg["data"].get("fin_years", 3)), end.year + 1):
             for q in (1, 2, 3, 4):
                 qend = pd.Timestamp(y, 3 * q, 1) + pd.offsets.MonthEnd(0)
                 if end < qend + pd.Timedelta(days=25):            # 季底後 25 天才可能有人申報
@@ -373,7 +395,14 @@ class Builder:
             if f.empty:
                 self.log(f"  {ds} {y}Q{q}：公開資訊觀測站沒有回傳資料（可能尚未公布或網頁格式改變）")
             else:
+                had = self.store.state.setdefault("rows", {}).setdefault(ds, {})
+                if len(f) < .9 * int(had.get(f"{y}Q{q}", 0)):                               # v3.55.0 這一季以前收過更多家：這次是半份，不覆蓋
+                    self.log(f"  {ds} {y}Q{q} 只回傳 {len(f)} 家，之前有 {had[f'{y}Q{q}']} 家；保留原來的")
+                    self._flag(f"{ds}:{y}Q{q}", f"只回傳 {len(f)} 家，保留之前的 {had[f'{y}Q{q}']} 家")
+                    continue
+                had[f"{y}Q{q}"] = len(f)
                 self.store.append(ds, f)
+                self.store.save_state()
                 stats["rows"] += len(f)
             stats["quarters"] += 1
             if end > dl + pd.Timedelta(days=20) and not f.empty:

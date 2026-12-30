@@ -52,6 +52,9 @@ SPEC = {
     "v_fcf": ("value", "自由現金流殖利率", "近四季（營業＋投資現金流）÷ 市值", "現金流量表、日行情"),
     "q_delever": ("value", "負債比在下降", "一年前的負債比 − 現在的負債比", "資產負債表"),
     "e_epsyoy": ("news", "單季 EPS 比去年同季", "(這一季 − 去年同季) ÷ 股價，只用公布後 20 個交易日、每 5 日減半；不是市場預期", "季財報"),
+    "e_sue": ("news", "單季 EPS 意外（季節性）", "(這一季 − 去年同季) ÷ 過去八季這個差的標準差，截在 ±5；公布後 20 個交易日、每 5 日減半。不是市場預期", "季財報"),
+    "e_season": ("news", "單季 EPS 意外（和同業比）", "(這一季 − 去年同季) ÷ 股價，再用同產業過去三年已公布的中位數與離散程度標準化（至少 40 件）；公布後 20 日、每 5 日減半。不是市場預期", "季財報"),
+    "n_rev": ("news", "月營收年增率跳升", "最新年增率 − 前六份的中位數；不是市場預期", "月營收"),
     "l_downbeta": ("calm", "大盤跌時跌得少", "−只用 0050 下跌日估的 250 日 β", "日行情"),
 }
 HINDSIGHT = ("sc_rev", "sc_flow", "sc_quiet", "g_seg_mom20", "g_seg_lag5", "g_seg_breadth5", "t_ind_mom", "t_mom_secrel", "f_rev_rel", "n_accel_ind", "v_ep_ind", "v_bp_ind", "v_dy_ind", "s_resid5", "s_resid10", "m_indrs", "x_grow_cheap")
@@ -286,12 +289,14 @@ def panel_arrays(P, ctx, cx: dict, xf: dict, sig_idx, elig, universe: dict) -> t
             return pd.DataFrame(out, index=r.index, columns=r.columns)
         f["g_steady"], f["g_slope"] = at(revenue_daily(P2, steady)), at(revenue_daily(P2, slope))
         yoy3 = at(revenue_daily(P2, lambda r: _yoy(r, 3)))
+        f["n_rev"] = at(revenue_daily(P2, lambda r: _yoy(r, 1) - _yoy(r, 1).shift(1).rolling(6, min_periods=5).median()))
         f["e_revreact"] = _rev_window(P, np.nan_to_num(ret), trad)[q]
         c2 = Ctx(P)
         for k in ("chain_segments", "chain_groups"):
             if k in ctx._c:
                 c2._c[k] = ctx._c[k]
-        f["sc_rev"] = at(_seg_loo(c2, accel))
+        live = S._roll(np.nan_to_num(np.asarray(trad, float)), 20) > 0                                  # v3.55.0（截斷未來重建抓到的）同業平均只算「那時候已經掛牌、最近 20 天有交易」的公司；以前會把之後才上市的公司的舊營收也算進去
+        f["sc_rev"] = at(_seg_loo(c2, accel.where(live)))
         f["sc_flow"] = at(_seg_loo(c2, frame(smart)))
         f["sc_quiet"] = pc(f["sc_rev"]) - pc(mom20)
         acc = accel.to_numpy(float)[q]
@@ -327,10 +332,38 @@ def _ttm(w: pd.DataFrame) -> pd.DataFrame:
     return d
 
 
+def _season(P, d: pd.DataFrame) -> pd.DataFrame:
+    """[季, 檔] 季節意外的標準分數 ÷6：u＝(這一季 − 去年同季) ÷ 期限前股價；和同產業過去三年已經公布的 u 比（中位數、MAD，至少 40 件），截在 ±3。"""
+    from .extra import report_due
+    from .rc20_events import NEED
+    px, dates = P["close"].astype(float).ffill(), P.dates
+    sec = P.info["sector"].astype(str).reindex(P.tickers).fillna("NA").to_numpy() if getattr(P, "info", None) is not None and "sector" in P.info else np.array(["NA"] * len(P.tickers))
+    u = pd.DataFrame(np.nan, index=d.index, columns=d.columns)
+    for k in d.index:
+        i = int(np.searchsorted(dates, min(report_due(*divmod(int(k), 10)).values()))) - 1
+        if 0 <= i < len(dates):
+            p = px.iloc[i].reindex(P.tickers).to_numpy(float)
+            u.loc[k] = d.loc[k].to_numpy(float) / np.where(p > 0, p, np.nan)
+    U, out = u.to_numpy(float), np.full(u.shape, np.nan)
+    for r, k in enumerate(u.index):
+        old = [n for n, x in enumerate(u.index) if x < k and x >= k - 30]                                                       # 前十二季
+        for g in np.unique(sec):
+            c = sec == g
+            h = U[old][:, c]
+            h = h[np.isfinite(h)]
+            if len(h) < NEED:
+                continue
+            m = np.median(h)
+            mad = np.median(np.abs(h - m))
+            if mad > 0:
+                out[r, c] = np.clip((U[r, c] - m) / (1.4826 * mad), -3, 3) / 6
+    return pd.DataFrame(out, index=u.index, columns=u.columns)
+
+
 def _statements(P, q, N: int) -> dict:
     """季財報五項＋毛利率穩定＋單季 EPS 年增。沒有資料的整欄缺值，開始蒐集以後自己會有。"""
     from .extra import report_due
-    tk, out = [str(x) for x in P.tickers], {k: np.full((len(q), N), np.nan) for k in ("q_gmstable", "q_accr", "q_roic", "v_fcf", "q_delever", "e_epsyoy")}
+    tk, out = [str(x) for x in P.tickers], {k: np.full((len(q), N), np.nan) for k in ("q_gmstable", "q_accr", "q_roic", "v_fcf", "q_delever", "e_epsyoy", "e_sue", "e_season")}
 
     def wide(t, c):
         return t.drop_duplicates(["yq", "ticker"], keep="last").pivot(index="yq", columns="ticker", values=c).reindex(columns=tk).sort_index().astype(float) if t is not None and len(t) and c in t else None
@@ -347,7 +380,13 @@ def _statements(P, q, N: int) -> dict:
         from .panel import day_after_deadline
         due = sorted({int(np.searchsorted(dates, day_after_deadline(dates, x))) for k in d.index for x in report_due(*divmod(int(k), 10)).values()})
         age = np.array([min((t - x for x in due if x <= t), default=999) for t in q])                                        # 距離最近一次「一定看得到」過了幾個交易日
-        out["e_epsyoy"] = np.where((age <= 19)[:, None], v / np.where(px > 0, px, np.nan) * (2.0 ** (-age / 5))[:, None], np.nan)
+        live = np.where((age <= 19), 2.0 ** (-age / 5), np.nan)[:, None]
+        out["e_epsyoy"] = v / np.where(px > 0, px, np.nan) * live
+        # v3.55.0（RC21）：沒有市場共識時的兩個替代品，名字和真共識分開
+        sd = d.rolling(8, min_periods=6).std().shift(1)                                                                      # 只用這一季以前的八季
+        out["e_sue"] = _quarter_tables(P, q, {"x": (d / sd.where(sd > 0)).clip(-5, 5)})["x"] * live
+        out["e_season"] = _season(P, d) if len(d) else out["e_season"]
+        out["e_season"] = _quarter_tables(P, q, {"x": out["e_season"]})["x"] * live if isinstance(out["e_season"], pd.DataFrame) else out["e_season"]
     as_, li, eq, nc, cfo, cfi = (wide(bs, c) for c in ("assets", "liab", "equity", "ncl", "cfo", "cfi"))
     tabs = {}
     if as_ is not None and li is not None:
@@ -361,7 +400,13 @@ def _statements(P, q, N: int) -> dict:
     if cfo is not None and cfi is not None:
         tabs["v_fcf"] = _ttm(cfo) + _ttm(cfi)
     if tabs:
+        from .extra import company_kind
         z = _quarter_tables(P, q, tabs)
+        fi = company_kind(P) == "金控"
+        sec = P.info["sector"].astype(str).reindex(P.tickers).fillna("").to_numpy() if getattr(P, "info", None) is not None and "sector" in P.info else np.array([""] * N)
+        fi |= np.array(["金融" in x or "保險" in x for x in sec])                                                             # v3.55.0：金融保險業的資產負債表沒有流動／非流動之分，四個比率都不算（RC21）
+        for k in z:
+            z[k][:, fi] = np.nan
         if "v_fcf" in z:
             m = P["mcap"].to_numpy(float)[q]
             z["v_fcf"] = z["v_fcf"] / np.where(m > 0, m, np.nan)

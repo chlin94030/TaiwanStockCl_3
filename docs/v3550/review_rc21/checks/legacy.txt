@@ -1,0 +1,13 @@
+short n 31 seats 248 filled 242 max_nonoverlap 7
+mean_pp,median_pp,wins,positive_net -0.6759265646184004 -1.4746858309179 13 13
+net_win_vs0050_filled 109 stock_netpos 103
+draw 15 favor 0.195 pp p05/50/95 [-1.94663706 -0.663735    0.58622682]
+mean by rank groups 1:4,5:8 (all seats incl cash) [-0.42718022 -0.9456044 ]
+leave-one-list range -0.901080367084529 -0.3840251948192391
+mid n 18 seats 144 filled 138 max_nonoverlap 1
+mean_pp,median_pp,wins,positive_net 0.007901358305145018 -0.532166192737585 7 6
+net_win_vs0050_filled 58 stock_netpos 46
+draw 9 favor 0.5042 pp p05/50/95 [-2.66607076  0.01610429  2.73307633]
+mean by rank groups 1:4,5:8 (all seats incl cash) [-0.3061588   0.81730394]
+leave-one-list range -0.7679464010839884 0.6815234519702277
+long no matured lists

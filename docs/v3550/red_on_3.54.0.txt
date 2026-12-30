@@ -1,0 +1,35 @@
+審查者的反例腳本 docs/v3550/review_rc21/verification/probes21.py，同一支、一個字沒改，分別對 3.54.0 與 3.55.0 執行
+
+===== 3.54.0（v3.54.0 原始碼）
+remaining cash and average cash weight (np.float64(-1567.606513286708), -0.0015750369177084365)
+late stale row wins 1.0
+future as_of accepted 9.0
+eligibility now at t=15 for actual exit=10 [0] 0.041875786437626905
+irregular grid t=12 [0]
+year windows 2019-01-01 ['2025-01-01']
+year windows 2017-01-01 ['2023-01-01', '2024-01-01', '2025-01-01']
+year windows 2016-01-01 ['2022-01-01', '2023-01-01', '2024-01-01', '2025-01-01']
+year windows 2015-01-01 ['2021-01-01', '2022-01-01', '2023-01-01', '2024-01-01', '2025-01-01']
+whole flag if all 2025 absent True
+tie [1, 1, 1, 2, 3] A
+tie [1, 1, 1, 4, 3] B
+
+===== 3.55.0
+remaining cash and average cash weight (np.float64(53.02082386496477), 5.332461307512737e-05)
+late stale row wins 2.0
+future as_of accepted 2.0
+eligibility now at t=15 for actual exit=10 [0] 0.041875786437626905
+irregular grid t=12 []
+year windows 2019-01-01 ['2025-01-01']
+year windows 2017-01-01 ['2023-01-01', '2024-01-01', '2025-01-01']
+year windows 2016-01-01 ['2022-01-01', '2023-01-01', '2024-01-01', '2025-01-01']
+year windows 2015-01-01 ['2021-01-01', '2022-01-01', '2023-01-01', '2024-01-01', '2025-01-01']
+whole flag if all 2025 absent False
+tie [1, 1, 1, 2, 3] A
+tie [1, 1, 1, 4, 3] B
+
+===== tests/test_v3550_p0.py 放回 3.54.0
+50 項裡 49 項失敗（其中 lot、cash_share、tradedays 這些是舊版沒有的功能，直接失敗；其餘是算出錯的數字），1 項原本就對（累計轉近四季）。3.55.0 全部通過。
+重做時要先把 kosto/tradedays.py 放進 3.54.0，否則整個測試檔載不進來；放進去之後交易日那一項會跟著通過，所以會看到 48 項失敗、2 項通過。
+
+說明：最後兩行 tie 是直接把換手餵給 screen()，兩版本來就會照餵進去的數字選。要改的是「誰來餵」：3.54.0 餵全期總和，3.55.0 只加總內層那幾年（kosto/rc20.py nested，測試 test_ties_are_broken_by_turnover_inside_the_fold_only）。

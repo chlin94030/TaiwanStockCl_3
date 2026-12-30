@@ -38,6 +38,26 @@ def due(chain: list | None, have: list | None) -> dict | None:
     return None if asset_name(r["data_asof"]) in {str(x.get("name")) for x in have or []} else r
 
 
+def lines_name(day: str) -> str:
+    return f"lines_{str(day).replace('-', '')}.json"
+
+
+def lines_row(lines: dict | None, day: str) -> dict | None:
+    """登錄線那一天的封存彙整：每一組的雜湊（名單、權重、真正配置都在裡面）、應有幾組、缺哪幾組。"""
+    from .rc20_daily import LINES, expected, since
+    rows = {}
+    for k in LINES:
+        for h, log in ((lines or {}).get(k) or {}).items():
+            e = next((x for x in reversed(log if isinstance(log, list) else []) if x.get("date") == day and x.get("sealed")), None)
+            if e:
+                rows[f"{k}|{h}"] = {"hash": e.get("hash"), "at": e.get("at"), "picks": len(e.get("picks") or [])}
+    want = [x for x in expected() if since(x.split("|")[0]) <= day]
+    miss = [x for x in want if x not in rows]
+    if not rows:
+        return None
+    return {"kind": "lines", "date": day, "expected": len(want), "have": len(rows), "missing": miss, "complete": not miss, "rows": rows}
+
+
 def parse(assets: list | None) -> list[dict]:
     """GitHub API 的 release assets → [{name, day, at, digest, size}]；看不懂的略過。"""
     out = []

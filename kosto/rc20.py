@@ -16,27 +16,27 @@ from . import rc20_weights as W
 from .rc20_replay import OVERLAY, Arena, hindsight_share
 from .signals20 import BLOCKED, HINDSIGHT, MACRO, THEME_ZH, THEMES
 
-SPEC_ID, SINCE = "RC20-354-1", "2026-12-30"
+SPEC_ID, SINCE = "RC21-355-1", "2026-12-30"
 ZH_H = {"short": "短線", "mid": "中線", "long": "長線"}
 ROLES = {"rank": "選股排名", "timing": "進出場", "risk": "市場風險", "alloc": "資金分配"}
 STATUS = "歷史重播，全部看過；只能決定下一條要封存誰，不能放行資金"
 NAME = {"B0R": ("現行模型（修正資料）", "對照"), "CORE": ("十因子核心", "對照"), "FIX.EQ6": ("六組等權", "固定比例"), "FIX.EW9": ("九個主題等權", "固定比例"), "FIX.DEV": ("開發期重選（寫死）", "2025 年底前的真實資料定的"), "OPEN.LEAGUE": ("全部因子重選（照登錄方向）", "重新競爭"),
         "OPEN.FREE": ("全部因子重選（不預設方向）", "重新競爭"), "OPEN.MV9": ("九個主題重新配重", "重新競爭"), "OPEN.SEARCH": ("主題比重搜尋", "重新競爭"), "OPEN.TREE": ("決策樹（會抓交互作用）", "重新競爭"), "OPEN.ENS": ("四種方法平均", "重新競爭"),
-        "SPEC.ORTHO": ("多週期規格（正交化＋收縮）", "另一份規格"), "SPEC.ORTHO.CB": ("多週期規格＋熔斷", "另一份規格")}
+        "B0R.DN": ("現行模型＋大跌減半", "避險規則"), "POOL_EW": ("同母池全部等權", "診斷對照"), "0050X": ("0050 扣掉台積電", "診斷對照"), "SPEC.ORTHO": ("多週期規格（正交化＋收縮）", "另一份規格"), "SPEC.ORTHO.CB": ("多週期規格＋熔斷", "另一份規格")}
 
 
 def name_of(k: str) -> str:
     if k.endswith("+R"):
         return name_of(k[:-2]) + "＋大盤降水位"
-    if k.startswith("RC20."):
-        t = {"C": "籌碼", "K": "KOSTO", "X": "美股衝擊", "N": "盈餘意外"}
+    if k.startswith(("RC20.", "RC21.")):
+        t = {"C": "籌碼", "K": "KOSTO", "X": "美股衝擊", "N": "盈餘意外", "S": "替代意外"}
         on = [f"{t[k[5 + 2 * j]]}{'半額' if k[6 + 2 * j] == '1' else '全額'}" for j in range(4) if k[6 + 2 * j] != "0"]
         return "核心＋" + "、".join(on)
     return NAME.get(k, (k, ""))[0]
 
 
 def group_of(k: str) -> str:
-    return "加大盤降水位" if k.endswith("+R") else "審查者網格" if k.startswith("RC20.") else NAME.get(k, ("", "其他"))[1]
+    return "加大盤降水位" if k.endswith("+R") else "審查者網格" if k.startswith("RC20.") else "無共識替代" if k.startswith("RC21.") else NAME.get(k, ("", "其他"))[1]
 
 
 def _rp(s: np.ndarray) -> np.ndarray:
@@ -51,11 +51,20 @@ def entrants(A: Arena, h: str, log=lambda *_: None, light: bool = False) -> dict
     out: dict = {}
     s, w, g = A.b0r(h)
     out["B0R"] = {"scores": s, "kw": {"no_new": g, "expo": A.b0_expo(h)}, "w": w}
-    des = dict(W.designs(h, "CKX" if A.xs.get(h) is not None else "CK"))
+    out["B0R.DN"] = {"scores": s, "kw": {"no_new": g, "expo": A.b0_expo(h) * np.where(A.down60(), .5, 1.0), "residual": "cash"}, "w": w, "added": 0.0}      # v3.55.0 0050 近 60 日跌超過 5% → 個股減半留現金；真實淨值上代價最小的避險規則
+    en = enabled(A, h)
+    des = dict(W.designs(h, en))
     out["CORE"] = {"scores": A.linear(h, des[W.ZERO]["coeff"]), "w": des[W.ZERO]["coeff"], "added": 0.0}
     want = [k for k in des if k != W.ZERO and (not light or k in ("C1K1X0N0", "C1K0X0N0", "C0K1X0N0"))]
     for k in want:
         out[f"RC20.{k}"] = {"scores": A.linear(h, des[k]["coeff"]), "w": des[k]["coeff"], "added": 1 - des[k]["core"], "preopen": k[5] != "0"}
+    if not light and set(W.SUB) <= set(A.ix):                                                                       # 沒有共識時的替代線：每一格都把盈餘意外換成季節意外＋營收跳升
+        for k, v in W.designs(h, en.replace("N", "") + "N", sub=True):
+            if k[7] != "0":
+                out[f"RC21.{k}"] = {"scores": A.linear(h, v["coeff"]), "w": v["coeff"], "added": 1 - v["core"], "preopen": k[5] != "0"}
+    elif set(W.SUB) <= set(A.ix):                                                                                   # 每日封存只要登錄的那一條
+        v = dict(W.designs(h, "CKN", sub=True))["C1K1X0S1"]
+        out["RC21.C1K1X0S1"] = {"scores": A.linear(h, v["coeff"]), "w": v["coeff"], "added": 1 - v["core"], "preopen": False}
     have = {f for f in A.cols if f != "X_postopen"}
     ew = W.flat(W.nine(h), have)
     out["FIX.EW9"] = {"scores": A.linear(h, ew), "w": ew, "added": 1.0}
@@ -66,6 +75,9 @@ def entrants(A: Arena, h: str, log=lambda *_: None, light: bool = False) -> dict
     for k in ("LEAGUE", "FREE"):
         w = A.learned(h, k)
         out[f"OPEN.{k}"] = {"scores": A.linear(h, w), "w": w, "added": 1.0, "fallback": sum(x["fallback"] for x in A.last_fit)}
+        use = np.array([1.0 if x is None else 1 - W.cash_share(x) for x in w])
+        if k == "LEAGUE" and (use < 1 - 1e-9).any():                                                                 # 只有一兩個主題有證據：其餘留現金，不集中（RC21）
+            out[f"OPEN.{k}"]["kw"] = {"expo": use, "residual": "cash"}
     s, hist, edge, cats = A.ortho(h)
     cst = _round_trip(A, h)
     out["SPEC.ORTHO"] = {"scores": s, "kw": {"edge": (edge, cst, W.NTZ[h])}, "cats": dict(zip(cats, (float(x) for x in hist[-1]))) if hist[-1] is not None else {}, "added": 1.0}
@@ -92,6 +104,33 @@ def entrants(A: Arena, h: str, log=lambda *_: None, light: bool = False) -> dict
             out[f"{k}+R"] = {**out[k], "kw": kw}
     log(f"  {ZH_H[h]}：{len(out)} 個參賽者")
     return out
+
+
+def enabled(A: Arena, h: str) -> str:
+    """這一份資料真的跑得了哪些模組：C、K 一定有；X 要有美股行情；N 要有公告前就存在的共識（kosto/rc20_events.py）。"""
+    return "CK" + ("X" if A.xs.get(h) is not None else "") + ("N" if "N_earnings" in A.ix else "")
+
+
+def pool_ew(A: Arena, h: str, mem: list, start: int | None = None) -> dict:
+    """同一個母池全部等權、同樣的換股節奏：模型沒贏它＝選股沒有用。檔數太多，不計低消與參與率（對對照有利），其他成本照算。"""
+    pl = [None if i < A.start or not len(m) else (np.asarray(m, int), np.full(len(m), 1.0 / len(m)), 0.0) for i, m in enumerate(mem)]
+    return L.simulate(A.M, pl, A.H[h], A.step, A.start, A.capital, L.replace(A.cost, min_fee=0.0, participation=1.0, exit_participation=1e9, lot=1, odd=1.0), band=.25)
+
+
+def ex_tsmc(A: Arena, ref: dict) -> dict | None:
+    """0050 扣掉台積電以後的報酬（含息、不計成本）：台積電占比＝前一個換股日前 50 大市值的占比，不是官方成分權重。只拿來分辨「輸給一檔權值股」還是「選股沒有用」。"""
+    if "2330" not in A.M.tickers or "MCAP" not in A.B.a:
+        return None
+    j, mc = A.M.tickers.index("2330"), np.nan_to_num(np.asarray(A.B.a["MCAP"], float))
+    top = np.sort(mc, axis=1)[:, ::-1][:, :50].sum(1)
+    w = np.where(top > 0, mc[:, j] / np.where(top > 0, top, 1), 0.0)
+    e0, D = ref["e0"], len(A.M.br)
+    i = np.clip(np.searchsorted(A.pos, np.arange(e0, D), side="left") - 1, 0, A.S - 1)
+    wt = np.clip(w[i], 0, .9)
+    r = (A.M.br[e0:] - wt * np.nan_to_num(A.M.R[e0:, j])) / (1 - wt)
+    nav = np.cumprod(1 + r)
+    return {"nav": nav, "e0": e0, "days": A.M.days[e0:], "modes": {m: nav for m in L.MODES[1:]}, "cost": {k: 0.0 for k in ("fee", "tax", "spread", "impact")}, "traded": 0.0, "traded_d": np.zeros(D - e0), "n": {k: 0 for k in ("orders", "seats", "unfilled", "partial", "late_sell")},
+            "stock": 0.0, "etf": 1.0, "idle": 0.0, "capital": A.capital, "min_cash": 0.0, "tsmc_weight": float(wt.mean())}
 
 
 def _round_trip(A: Arena, h: str) -> np.ndarray:
@@ -125,15 +164,31 @@ def horizon(A: Arena, h: str, log, t0, budget: float) -> dict:
     fp = {r["id"]: r for r in fam.get("rows", [])}
     full = V.screen(h, order, a, added, turn, B=3000)
     fr = {r["id"]: r for r in full["rows"]}
-    nets = {nm: nested(A, h, order, a, run, E, turn, added, mt) for nm, mt in (("嚴格：至少三年訓練", 3), ("寬鬆：至少兩年訓練", 2))}
+    sig0 = pd.DatetimeIndex(A.B.sig_dates)[0]
+    td = np.stack([run[k]["traded_d"] for k in order], axis=1)
+    learned = [k for k in order if k in V.CONTROLS or not k.startswith(("RC20.", "RC21.", "FIX."))]
+    nets = {nm: nested(A, h, order, a, run, E, td, added, days, sig0, mt, inner, step, only) for nm, mt, inner, step, only in
+            (("嚴格：至少三年訓練", 3, 3, 12, None), ("寬鬆：至少兩年訓練", 2, 3, 12, None), ("學習型：兩年訓練、兩年內層、每半年往前", 2, 2, 6, learned))}
+    try:
+        nets["固定權重：不需要訓練"] = fixed_track(A, h, mem, E, added, sig0, run)
+    except Exception as e:  # noqa: BLE001
+        log(f"  {ZH_H[h]} 固定權重那一軌失敗：{type(e).__name__}: {e}")
+    diag = {"POOL_EW": pool_ew(A, h, mem), "0050X": ex_tsmc(A, run["B0R"])}
     rows = []
     for j, k in enumerate(order):
         st = L.stats(run[k], run["0050"])
         rows.append({"id": k, "name": name_of(k) if k != "0050" else "0050 買進持有", "group": group_of(k) if k != "0050" else "對照", **st, **({} if k == "B0R" else {f"b0r_{q}": v for q, v in V.paired(a[:, j, 0], a[:, 0, 0], Lb).items()}),
                      "inner_ok": fr.get(k, {}).get("ok"), "why": fr.get(k, {}).get("why"), "lower": fr.get(k, {}).get("lower"), "family_ok": fp.get(k, {}).get("ok"), "p_family": max((v for q, v in fp[k].items() if q.startswith("p_")), default=None) if k in fp else None,
-                     "yearly": _yearly(days, a[:, j, 0]), "preopen": bool(E.get(k, {}).get("preopen"))})
+                     "yearly": _yearly(days, a[:, j, 0]), "preopen": bool(E.get(k, {}).get("preopen")), "min_cash": run[k].get("min_cash")})
+    out_diag = []
+    for k, x in diag.items():
+        if x is None:
+            continue
+        r = L.rets(x)
+        out_diag.append({"id": k, "name": name_of(k), **L.stats(x, run["0050"]), "beaten_by": [q for j, q in enumerate(order) if j > 2 and np.log1p(a[:, j, 0]).mean() > np.log1p(r).mean()].__len__(), "candidates": len(order) - 3,
+                         "vs": {q: V.paired(a[:, order.index(q), 0], r, Lb, B=1000) for q in ("B0R", "CORE")}, **({"tsmc_weight": x["tsmc_weight"]} if "tsmc_weight" in x else {})})
     out = {"h": h, "status": STATUS, "synthetic": bool(A.B.meta.get("synthetic")), "pool": f"{A.pool[h][0]}{A.pool[h][1]}", "days": len(days), "start": str(days[0].date()), "end": str(days[-1].date()), "rows": rows, "screen": {k: v for k, v in full.items() if k != "rows"}, "nested": nets,
-           "family": {k: v for k, v in fam.items() if k != "rows"}, "pbo": V.pbo(a[:, 3:, 0]), "tried": len(order) - 1 + int(E.get("OPEN.SEARCH", {}).get("tried", 0)), "blocked_designs": _blocked(h, A)}
+           "family": {k: v for k, v in fam.items() if k != "rows"}, "pbo": V.pbo(a[:, 3:, 0]), "cpcv": V.cpcv(a[:, [j for j, k in enumerate(order) if not E.get(k, {}).get("seen")], 0], A.H[h]), "diag": out_diag, "enabled": enabled(A, h), "ledger": {"lot": A.cost.lot, "min_cash": float(min(run[k].get("min_cash", 0.0) for k in ids))}, "tried": len(order) - 1 + int(E.get("OPEN.SEARCH", {}).get("tried", 0)), "blocked_designs": _blocked(h, A)}
     out["weights"] = {k: _weights_now(A, E[k]) for k in E if not k.endswith("+R")}
     out["latest"] = {k: [A.M.tickers[j] for j in (E[k]["picks"][-1] or [])] for k in E}
     lead = [r["id"] for r in sorted(full["rows"], key=lambda r: -r["lower"]) if not r["id"].endswith("+R") and not E.get(r["id"], {}).get("seen")][:2] or ["CORE"]
@@ -165,34 +220,75 @@ def horizon(A: Arena, h: str, log, t0, budget: float) -> dict:
     return out
 
 
-def nested(A, h, order, a, run, E, turn, added, min_train) -> dict:
-    """每一個外層年度：只用前三年挑，凍結，拿下一年驗；把每年挑中的計畫接成一本連續的帳。"""
-    days, sig = run["B0R"]["days"], pd.DatetimeIndex(A.B.sig_dates)
-    kp = [j for j, k in enumerate(order) if not E.get(k, {}).get("seen")]
-    order, a, turn = [order[j] for j in kp], a[:, kp], turn[kp]
-    win, picks, plan = V.years(days, sig[0], min_train), [], list(E["B0R"]["plans"])
-    for t0, t1, t2, whole in win:
-        m = (days >= t0) & (days < t1)
-        z = V.screen(h, order, a[m], added, turn, B=2000)
+def nested(A, h, order, a, run, E, td, added, days, sig0, min_train, inner: int = 3, step: int = 12, only=None, controls=V.CONTROLS, start: int | None = None, plans=None) -> dict:
+    """每一個外層年度：只用前幾年挑，凍結，拿下一年驗；把每次挑中的計畫接成一本連續的帳。
+    v3.55.0（RC21 P0-6）：平手時看換手，只能用內層那幾年真的成交多少（td），不能用全期的。only＝只讓這些路徑參加。"""
+    sig = pd.DatetimeIndex(A.B.sig_dates)
+    kp = [j for j, k in enumerate(order) if not E.get(k, {}).get("seen") and (only is None or k in only)]
+    order, a, td = [order[j] for j in kp], a[:, kp], td[:, kp]
+    P = plans or {k: E[k]["plans"] for k in E if "plans" in E[k]}
+    det: list = []
+    win, picks, base = V.years(days, sig0, min_train, inner, step, det, exact=not A.B.meta.get("synthetic")), [], controls[0]
+    plan = list(P[base]) if base in P else None
+    for (t0, t1, t2, whole), dt in zip(win, det):
+        m = np.asarray((days >= t0) & (days < t1))
+        z = V.screen(h, order, a[m], added, td[m].sum(0), B=2000, controls=controls)
         o = np.asarray((days >= t1) & (days < t2))
+        if not o.any() or z["action"] == "TOO_SHORT":
+            continue
         ch = z["selected"]
-        for i in np.flatnonzero((sig >= t1) & (sig < t2)):
-            plan[i] = E[ch]["plans"][i]
-        best = z.get("best_point") or "CORE"
-        r = {k: float(np.expm1(np.log1p(a[o, order.index(k), 0]).sum())) for k in dict.fromkeys([*V.CONTROLS, ch, best])}
+        if plan is not None and ch in P:
+            for i in np.flatnonzero((sig >= t1) & (sig < t2)):
+                plan[i] = P[ch][i]
+        best = z.get("best_point") or order[2]
+        r = {k: float(np.expm1(np.log1p(a[o, order.index(k), 0]).sum())) for k in dict.fromkeys([*controls, ch, best])}
+        if "B0R" not in r and "B0R" in run:                                                                  # 固定權重那一軌：2021 年以後才有現行模型可比
+            q = np.isin(days, run["B0R"]["days"]) & o
+            if q.sum() == o.sum():
+                b = pd.Series(L.rets(run["B0R"]), index=run["B0R"]["days"]).reindex(days[o]).to_numpy()
+                r["B0R"] = float(np.expm1(np.log1p(b).sum()))
         rk = np.log1p(a[o, 3:, 0]).sum(0)
         picks.append({"inner": f"{t0.date()}～{(t1 - pd.Timedelta(days=1)).date()}", "outer": f"{t1.date()}～{(t2 - pd.Timedelta(days=1)).date()}", "whole": whole, "n": int(o.sum()), "action": z["action"], "selected": ch, "best_point": best, "best_point_why": next((q["why"] for q in z["rows"] if q["id"] == best), ""), "ret": r,
+                      "calendar_complete": dt["calendar_complete"], "data_complete": bool(np.isfinite(a[o]).all()), "labels_complete": bool(t2 <= days[-1] + pd.Timedelta(days=1)), "check": dt["why"], "basis": dt["basis"],
                       "best_rank": float((rk < rk[order.index(best) - 3]).mean()) if best in order[3:] else None})
     full = sum(p["whole"] for p in picks)
-    out = {"min_train": min_train, "windows": picks, "whole_windows": full, "enough": full >= 3}
-    if picks and any(p["selected"] != "B0R" for p in picks):
-        x = A.play(h, plan)
+    apart = len({p["outer"][:4] for p in picks if p["whole"]}) if step < 12 else full                        # 每半年往前的窗會重疊：獨立的年度數另外算
+    out = {"min_train": min_train, "inner": inner, "step": step, "controls": list(controls), "candidates": len(order) - 3, "windows": picks, "whole_windows": full, "separate_years": apart, "enough": apart >= 3}
+    if picks and plan is not None and any(p["selected"] != base for p in picks):
+        x = L.simulate(A.M, plan, A.H[h], A.step, A.start if start is None else start, A.capital, A.cost)
         o = np.asarray(days >= win[0][1])
         y = L.rets(x)
-        out["joined"] = {k: V.paired(y[o], a[o, order.index(k), 0], V.BLOCK[h]) for k in V.CONTROLS}
-    out["text"] = "資料還不夠做任何一個外層年度" if not picks else (("每一年都沒有候選通過，全部維持現行模型" if all(p["selected"] == "B0R" for p in picks) else "、".join(f"{p['outer'][:4]} 選到 {name_of(p['selected'])}" for p in picks))
-                                                                       + ("" if out["enough"] else f"；完整外層年度只有 {full} 個，不到三個，不能談跨年穩定"))
+        out["joined"] = {k: V.paired(y[o], a[o, order.index(k), 0], V.BLOCK[h]) for k in controls}
+    zh = "現行模型" if base == "B0R" else name_of(base)
+    out["text"] = "資料還不夠做任何一個外層年度" if not picks else ((f"每一年都沒有候選通過，全部維持{zh}" if all(p["selected"] == base for p in picks) else "、".join(f"{p['outer'][:7]} 選到 {name_of(p['selected'])}" for p in picks))
+                                                                       + ("" if out["enough"] else f"；完整外層年度只有 {apart} 個，不到三個，不能談跨年穩定"))
     return out
+
+
+def fixed_track(A, h: str, mem: list, E: dict, added: dict, sig0, run: dict) -> dict:
+    """固定權重的候選不需要訓練，從第一個換股日就能開始（RC21 兩份審查都要求）：先用前三年當內層，之後每年一個外層。
+    現行模型要兩年訓練、2021 年才有，所以內層的對照改用同母池等權、0050、十因子核心；2021 年以後另外列出現行模型。"""
+    ids = ["CORE", *[k for k in E if k.startswith(("RC20.", "RC21.", "FIX.")) and k != "CORE" and not k.endswith("+R") and not E[k].get("seen") and isinstance(E[k].get("w"), dict)]]
+    st0 = A.start
+    first = next((i for i, m in enumerate(mem) if len(m) >= 30), st0)
+    if first >= st0:
+        return {"windows": [], "whole_windows": 0, "separate_years": 0, "enough": False, "text": "母池一開始就和現行模型同一天，沒有更早的歷史", "controls": ["POOL_EW", "0050", "CORE"]}
+    try:
+        A.start = first
+        P, R = {}, {}
+        for k in ids:
+            P[k] = A.plan(h, A.linear(h, E[k]["w"]), mem)[0]
+            R[k] = A.play(h, P[k])
+        R["POOL_EW"], R["0050"] = pool_ew(A, h, mem), L.buy_hold(A.M, first, A.capital, A.cost)
+        order = ["POOL_EW", "0050", "CORE", *[k for k in ids if k != "CORE"]]
+        a, td, days = np.stack([_vec(R[k]) for k in order], axis=1), np.stack([R[k]["traded_d"] for k in order], axis=1), R["CORE"]["days"]
+        out = nested(A, h, order, a, run, {k: {} for k in order}, td, added, days, sig0, 0, 3, 12, None, ("POOL_EW", "0050", "CORE"), first, P)
+        out["from"] = str(days[0].date())
+        yr = {k: _yearly(days, a[:, order.index(k), 0]) for k in ("POOL_EW", "0050", "CORE", "RC20.C1K1X0N0") if k in order}
+        out["yearly"] = yr
+        return out
+    finally:
+        A.start = st0
 
 
 def _yearly(days, r) -> dict:
@@ -227,9 +323,10 @@ def _weights_now(A, e) -> dict:
 
 
 def _blocked(h, A) -> dict:
-    n = len(dict(W.designs(h)))
-    ok = len(dict(W.designs(h, "CKX" if A.xs.get(h) is not None else "CK")))
-    return {"all": n, "run": ok, "blocked": n - ok, "why": "盈餘意外（N）沒有公告前的共識快照，BLOCKED_DATA" + ("" if A.xs.get(h) is not None or h == "long" else "；美股衝擊（X）缺行情")}
+    n, en = len(dict(W.designs(h))), enabled(A, h)
+    ok = len(dict(W.designs(h, en)))
+    sub = sum(k[7] != "0" for k, _ in W.designs(h, en.replace("N", "") + "N", sub=True)) if set(W.SUB) <= set(A.ix) else 0
+    return {"all": n, "run": ok, "blocked": n - ok, "substitute": sub, "enabled": en, "why": "" if ok == n else ("" if "N" in en else "盈餘意外（N）沒有公告前的共識快照，BLOCKED_DATA；另外跑替代線 " + str(sub) + " 組") + ("" if A.xs.get(h) is not None or h == "long" else "；美股衝擊（X）缺行情")}
 
 
 # ------------------------------------------------------------------ 診斷：九個主題 × 四種用途
@@ -638,13 +735,14 @@ def run_all(B, cfg: dict, res: dict, log=lambda *_: None, budget_min: float = 40
             out["sleeves"] = {k: sleeves(A, {h: plans[h][k] for h in W.HZ}, k) for k in ("B0R", pr, "SPEC.ORTHO") if all(k in plans[h] for h in W.HZ)}
         except Exception as e:  # noqa: BLE001
             out["errors"]["sleeves"] = f"{type(e).__name__}: {e}"
+    out["n_pit"] = B.meta.get("n_pit")
     out["seconds"] = round(time.time() - t0)
     out["verdict"] = verdict(out)
     if art is not None:
         from . import rc20_out as RO
         try:
             RO.save(out, B, art, raw)
-            out["pack"] = RO.pack(A, art / "rc20_pack.npz")
+            out["pack"] = RO.pack(A, art / "rc20_pack.npz", B)      # 場地裡的 A.B 是修正過的那一份，指紋不同；編號要和證據包一樣從原始資料包算
             RO.bundle(art)
             log(f"  證據檔寫入 evidence/rc20；獨立重算包 {out['pack']['mb']} MB")
         except Exception as e:  # noqa: BLE001
@@ -690,6 +788,10 @@ def verdict(out: dict) -> dict:
         ch = [p["selected"] for p in n["windows"]]
         last = ch[-1] if ch else "B0R"
         ok = bool(j and n["enough"] and all((j[c].get("lo") or -1) > 0 for c in V.CONTROLS) and last in z["family"].get("passed", []))
+        f = z["nested"].get("固定權重：不需要訓練") or {}                                                               # v3.55.0（RC21）固定權重從第一天就能驗：外層要滿三年、三個對照的下界都 > 0，而且和現行模型比的整體檢定也要過
+        fl = [p["selected"] for p in f.get("windows") or []]
+        if not ok and f.get("joined") and f.get("enough") and all((f["joined"][c].get("lo") or -1) > 0 for c in f["controls"]) and fl and fl[-1] in z["family"].get("passed", []):
+            ok, last = True, fl[-1]
         ld = r.get(z["lead"][0], {})
         v[h] = {"action": "可以進入前瞻封存比較" if ok else "KEEP_CONTROL", "text": (f"{ZH_H[h]}：通過外層與家族檢定的是 {name_of(last)}，仍要等前瞻" if ok else f"{ZH_H[h]}：維持原模型，不新增資金。目前點估計最好的是「{name_of(z['lead'][0])}」，扣成本後比現行模型每年 {_s(ld.get('b0r_diff'))} 個百分點"
                                                                                                                   f"（90% 區間 {_s(ld.get('b0r_lo'))}～{_s(ld.get('b0r_hi'))}），最大回撤 {ld.get('mdd', float('nan')):.0%}；沒過的原因：{ld.get('why') or '外層年數不足'}"),

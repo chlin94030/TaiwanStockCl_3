@@ -81,10 +81,11 @@ class Bundle:
         return Bundle(meta, a)
 
 
-def signal_positions(dates: pd.DatetimeIndex, start, step: int) -> np.ndarray:
+def signal_positions(dates: pd.DatetimeIndex, start, step: int, phase: int = 0) -> np.ndarray:
+    """每 step 個交易日一個訊號日，從 start 以後的第 1＋phase 個交易日開始數。phase＝換股起點（0～step−1）；正式研究永遠是 0。"""
     last = len(dates) - 1
     first = int(dates.searchsorted(pd.Timestamp(start)))
-    pos = np.arange(first, last+1, step, dtype=int)
+    pos = np.arange(first + int(phase), last+1, step, dtype=int)
     return pos[pos >= 0]
 
 
@@ -267,7 +268,7 @@ LATER = ("adj", "shares", "ma5", "ma20", "ma60", "vma5", "vma60", "mom3_0", "mom
 def build_bundle(P: Panel, cfg: dict, log=print) -> Bundle:
     t0 = time.time()
     r = cfg["research"]
-    pos = signal_positions(P.dates, r["start"], r["signal_step"])
+    pos = signal_positions(P.dates, r["start"], r["signal_step"], r.get("signal_phase", 0))
     sig_dates = P.dates[pos]
     log(f"訊號日 {len(pos)} 個：{sig_dates[0].date()} → {sig_dates[-1].date()}")
     vals, ctx = compute(P, sample_idx=pos)
@@ -370,6 +371,13 @@ def build_bundle(P: Panel, cfg: dict, log=print) -> Bundle:
     from . import signals20 as N20                           # v3.54.0 重新競爭用的新訊號（RC20）；正式模型選不到
     try:
         nf, nm, meta["n20"] = N20.panel_arrays(P, ctx, cx["factors"], locals().get("xf") or {}, pos, elig, vals)
+        from . import rc20_events as EV                      # v3.55.0（RC21 P0-3）真共識的盈餘意外：有合法共識才會有這一欄；沒有就維持缺資料，不擋別的
+        try:
+            ne, meta["n_pit"] = EV.earnings_factor(P, pos, getattr(P, "consensus", None) or [], getattr(P, "eps_actual", None))
+        except Exception as e:  # noqa: BLE001
+            ne, meta["n_pit"] = None, {"state": "BLOCKED_DATA", "why": f"{type(e).__name__}: {e}"}
+        if ne is not None:
+            nf["N_earnings"] = ne
         meta["n20_factors"], meta["n20_macro"] = list(nf), list(nm)
         a["N20_U"] = np.stack([_universe_rank(nf[f], elig)[:, cols] for f in nf], axis=2)
         a["N20_MACRO"] = np.stack([nm[k] for k in nm], axis=1).astype(np.float32)

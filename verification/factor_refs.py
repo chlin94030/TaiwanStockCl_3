@@ -13,15 +13,20 @@ def put(ref: str, *ids: str) -> None:
 
 put("lines350:weights", "Q_EQ Q16 OPT_EHO")
 put("lines350:build", "KX_mix")
-put("rc20_daily:LINES", "R20-CORE R20-CK R20-C R20-K R20-NINE R20-DEV R20-OPEN R20-FREE R20-MS")                     # 3.54.0
+put("rc20_daily:LINES", "R20-CORE R20-CK R20-C R20-K R20-NINE R20-DEV R20-OPEN R20-FREE R20-MS R21-B0R R21-CKS R21-DN")                     # 3.54.0、3.55.0
+put("signals20:_season", "e_season")
+put("rc21_walk:states", "state6")
+put("rc21_report:verdict", "gate8")
+put("autopilot:drift", "drift3")
+put("autopilot:review", "review6")
 put("breaker:factor_state", "breaker3")
 put("pricetag:of", "cost_swing")
 put("signals20:_macro", "macro_margin_cool macro_stage_ok macro_sox_trend macro_no_shock macro_chain_breadth macro_cheap macro_rev_breadth macro_breadth60 macro_index_calm")
-put("signals20:_statements", "q_gmstable q_accr q_roic v_fcf q_delever e_epsyoy")
+put("signals20:_statements", "q_gmstable q_accr q_roic v_fcf q_delever e_epsyoy e_sue")
 put("signals20:_rev_window", "e_revreact")
 put("rc20_events:surprises", "N_earnings")
 put("rc20_events:event_row", "N_supply")
-put("signals20:panel_arrays", "s_resid5 s_resid10 s_absorb s_gapgo s_squeeze s_volfade s_liqup m_sharpe60 m_indrs c_smart20 c_both20 c_both_streak c_quiet c_margcool x_inst_paid x_conc_quiet k_usbad x_accel_firm x_high_calm u_catch u_resid sc_rev sc_flow sc_quiet g_steady g_slope x_grow_cheap l_downbeta")
+put("signals20:panel_arrays", "n_rev s_resid5 s_resid10 s_absorb s_gapgo s_squeeze s_volfade s_liqup m_sharpe60 m_indrs c_smart20 c_both20 c_both_streak c_quiet c_margcool x_inst_paid x_conc_quiet k_usbad x_accel_firm x_high_calm u_catch u_resid sc_rev sc_flow sc_quiet g_steady g_slope x_grow_cheap l_downbeta")
 put("governance:nominal", "PRICE_ALPHA_8 PRICE_ALPHA_5 growth_hyp trend_anchor overlay_rev")
 put("composite:combine", "comp_c1c2")
 put("compdecide:run", "G1")

@@ -49,8 +49,10 @@ def qualify(day: str, final: bool, now=None) -> dict:
 
 
 def digest(e: dict) -> str:
-    """名單與權重的指紋：日期、期間、持有天數、代號（依名次）、權重。"""
+    """名單與權重的指紋：日期、期間、持有天數、代號（依名次）、權重；有整個投資組合的連它一起。"""
     k = {"date": str(e.get("date")), "h": e.get("h"), "days": int(e.get("days") or 0), "picks": list(e.get("picks") or []), "w": [round(float(x), 9) for x in e.get("w") or []]}
+    if e.get("acct"):                                                                                   # v3.55.0：連股票比例、0050、現金、目標股數、費率一起封存；以前的紀錄沒有這一欄，指紋不變
+        k["acct"] = e["acct"]
     return hashlib.sha256(json.dumps(k, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 

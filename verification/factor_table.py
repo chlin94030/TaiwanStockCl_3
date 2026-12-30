@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""完整因子總表 → docs/v3540/factors/（catalog.csv、FACTORS.md、score_components.csv）。
+"""完整因子總表 → docs/v3550/factors/（catalog.csv、FACTORS.md、score_components.csv）。
     python verification/factor_table.py [validation_report.xlsx [--realigned]]
 有給驗證報告就先把「因子健康」存成 docs/v3520/real/factor_health.csv（只有各因子的彙總 IC 與權重，沒有個人資料），之後都從這個檔讀。
 v3.51.0（RC17 8.2）：能不能匯入改看結構版本與指紋（報告的「資料結構」表）。以前用「近一年 IC 和留出期的相關至少 0.5」當門檻，真正的風格反轉可能低於 0.5、錯位的相近因子也可能高於 0.5。相關只剩警示。
@@ -21,7 +21,7 @@ from kosto.factors import REGISTRY  # noqa: E402
 HEALTH = ROOT / "docs" / "v3500" / "real" / "factor_health.csv"      # v3.50.0：近一年、一季前已對回正確的因子（verification/realign_health.py）；原始檔在 docs/v3498/real/
 NEW_HEALTH = ROOT / "docs" / "v3520" / "real" / "factor_health.csv"  # 匯入新報告時寫這裡，不覆蓋舊的
 POOL = ROOT / "docs" / "v3500" / "pack" / "coverage.csv"              # 2026-12-15 報告的母池覆蓋（只列了每期六個因子）
-OUT = ROOT / "docs" / "v3540" / "factors"
+OUT = ROOT / "docs" / "v3550" / "factors"
 R5 = ROOT / "kosto" / "data" / "us_round5.json"
 SAME = {"t_rs120": "RS120", "t_mom120x20": "MOM120x20", "t_high252": "HIGH252", "t_lowidio": "LOWIDIO"}      # 台股因子 → 美股同定義的因子
 HZ = {"短線": "short", "中線": "mid", "長線": "long"}
@@ -131,12 +131,14 @@ def main(book=None, realigned: bool = False):
     known5 = set(pd.read_csv(l352, encoding="utf-8-sig")["id"]) if l352.is_file() else known4
     l353 = ROOT / "docs" / "v3530" / "factors" / "catalog.csv"
     known6 = set(pd.read_csv(l353, encoding="utf-8-sig")["id"]) if l353.is_file() else known5
+    l354 = ROOT / "docs" / "v3540" / "factors" / "catalog.csv"
+    known7 = set(pd.read_csv(l354, encoding="utf-8-sig")["id"]) if l354.is_file() else known6
     his = [json.loads(x) for x in (ROOT / "config" / "history_variants.jsonl").read_text(encoding="utf-8").splitlines() if x.strip() and not x.startswith("#")]
     links = Counter(C.history_to_id(h["version"], h["id"]) for h in his)
     assert set(links) <= {r["id"] for r in rows}, "有登錄過的版本對不到總表"
     for r in rows:
         r["歷次登錄版本數"] = links.get(r["id"], 0)
-        r["首次列入"] = "3.49.8" if r["id"] in known else "3.49.9" if r["id"] in known2 else "3.50.0" if r["id"] in known3 else "3.51.0" if r["id"] in known4 else "3.52.0" if r["id"] in known5 else "3.53.0" if r["id"] in known6 else "3.54.0"
+        r["首次列入"] = "3.49.8" if r["id"] in known else "3.49.9" if r["id"] in known2 else "3.50.0" if r["id"] in known3 else "3.51.0" if r["id"] in known4 else "3.52.0" if r["id"] in known5 else "3.53.0" if r["id"] in known6 else "3.54.0" if r["id"] in known7 else "3.55.0"
     t = pd.DataFrame(rows)
     OUT.mkdir(parents=True, exist_ok=True)
     t.to_csv(OUT / "catalog.csv", index=False, encoding="utf-8-sig")
@@ -144,7 +146,8 @@ def main(book=None, realigned: bool = False):
     e = lambda x: "" if x is None or x != x else str(x).replace("|", "／").replace("\n", " ")                              # noqa: E731
     n3 = lambda x: "" if x is None or x != x else f"{x:+.3f}"                                                              # noqa: E731
     pc = lambda x: "—" if not x or abs(x) < 5e-5 else f"{x:.1%}"                                                           # noqa: E731
-    L = ["# KOSTO 3.54.0 完整因子總表", "", f"共 {len(t)} 項：登錄因子 {len(REGISTRY)} 個、研究候選 {sum(t['分類'].str.startswith('研究候選'))} 個，其餘是合成分數、組合規則、市場狀態、連動、事件、名單、顯示指標，以及提過但沒有做的項目。機器可讀版：`docs/v3540/factors/catalog.csv`；資料字典 `factor_registry.csv`、別名 `aliases.csv`、公式更正 `formula_diff.md`、工單 `workorders.csv` 在同一個資料夾；第三版證據分的逐欄明細在 `docs/v3520/score_components.csv`。",
+    L = ["# KOSTO 3.55.0 完整因子總表", "", f"共 {len(t)} 項：登錄因子 {len(REGISTRY)} 個、研究候選 {sum(t['分類'].str.startswith('研究候選'))} 個，其餘是合成分數、組合規則、市場狀態、連動、事件、名單、顯示指標，以及提過但沒有做的項目。機器可讀版：`docs/v3550/factors/catalog.csv`；資料字典 `factor_registry.csv`、別名 `aliases.csv`、公式更正 `formula_diff.md`、工單 `workorders.csv` 在同一個資料夾；第三版證據分的逐欄明細在 `docs/v3520/score_components.csv`。",
+         "", f"3.55.0：新增 {int((t['首次列入'] == '3.55.0').sum())} 項：沒有市場共識時的三個替代訊號、三條登錄線、六種市場、歷史驗效八關、漂移與每季審查。沒有一項進正式分數；供應鏈同業平均改成只算當時已掛牌的公司。",
          "", f"3.54.0：新增 {int((t['首次列入'] == '3.54.0').sum())} 項：35 個新訊號、九個大盤層級指標、九條登錄線、缺資料的項目、三級預警與每一檔的成本。全部只在「重新競爭」裡用，正式模型 B0 一個權重都沒有動。",
          "", f"3.53.0：新增 {int((t['首次列入'] == '3.53.0').sum())} 項（逐面加減分、「一般股與 0050」再拆台積電、三個期間合計門檻、封存外部收件），沒有一項進正式分數，也沒有刪掉任何一項；籌碼面與估值的可用時間改寫成最晚公布的那一個。因子總表的每一個權重和〈權重橋〉用同一份沒有四捨五入的係數。",
          "", f"3.52.0：真實歷史數字換成使用者 {day} 匯出的報告（第一次用指紋驗過才匯入）；新增 {int((t['首次列入'] == '3.52.0').sum())} 項，都是顯示用：五個面向，以及和 0050 的差拆成五塊。沒有任何一項進正式分數，也沒有刪掉任何一項。",
@@ -165,7 +168,7 @@ def main(book=None, realigned: bool = False):
     L += ["## 二、其他項目", ""]
     for g, x in t[~t["id"].isin(REGISTRY)].groupby("分類", sort=False):
         L += [f"### {g}（{len(x)}）", "", "| 項目 | 定義 | 可用時間 | 狀態 | 用在哪裡 | 處理與理由 | 出處 |", "|---|---|---|---|---|---|---|"]
-        L += [f"| {'＊' if r['首次列入'] in ('3.50.0', '3.51.0', '3.52.0', '3.53.0', '3.54.0') else ''}`{r['id']}` {e(r['名稱'])} | {e(r['定義'])} | {e(r['可用時間'])} | {r['狀態']} | {e(r['用在哪裡'])} | {e(r['處理與理由'])} | {e(r['出處'])} |" for r in x.to_dict("records")]
+        L += [f"| {'＊' if r['首次列入'] in ('3.50.0', '3.51.0', '3.52.0', '3.53.0', '3.54.0', '3.55.0') else ''}`{r['id']}` {e(r['名稱'])} | {e(r['定義'])} | {e(r['可用時間'])} | {r['狀態']} | {e(r['用在哪裡'])} | {e(r['處理與理由'])} | {e(r['出處'])} |" for r in x.to_dict("records")]
         L.append("")
     L += [f"## 三、登錄過的 {len(his)} 個版本，各自對到哪一項", "", "數字是中線年化超額的差（個百分點，開發期）；空白＝不是用這個口徑評的，見協定。這張表用來確認沒有漏列：新版本如果對不到總表，測試會失敗。", "", "| 版本 | 協定 | 登錄代號（結果） | 總表項目 |", "|---|---|---|---|"]
     g = {}

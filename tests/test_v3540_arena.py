@@ -68,7 +68,7 @@ def test_every_new_signal_has_values_or_says_it_has_no_data(lab):
     _, B, _, _ = lab
     c = B.meta["n20"]["cover_last"]
     none = {k for k, v in c.items() if v == 0}
-    assert none <= {"q_accr", "q_roic", "v_fcf", "q_delever", "e_epsyoy"} and set(c) == set(N20.SPEC)          # 示範資料沒有資產負債表與現金流量表：整欄缺值，不是 0 分
+    assert none <= {"q_accr", "q_roic", "v_fcf", "q_delever", "e_epsyoy", "e_sue", "e_season"} and set(c) == set(N20.SPEC)          # 示範資料沒有資產負債表與現金流量表：整欄缺值，不是 0 分；v3.55.0 兩個季報意外只在公布後 20 個交易日內有值
     assert len(N20.BLOCKED) >= 8 and all({"id", "lack", "why", "collect", "need"} <= set(x) for x in N20.BLOCKED)
 
 
@@ -166,7 +166,7 @@ def test_no_trade_zone_trades_less(arena):
     c = rc20._round_trip(A, h)
     free = A.play(h, A.plan(h, s, mem, edge=(np.full(A.S, 1e9), c, 1.0))[0])
     tight = A.play(h, A.plan(h, s, mem, edge=(np.full(A.S, .001), c, 2.5))[0])
-    assert tight["traded"] < .5 * free["traded"]
+    assert tight["traded"] < .55 * free["traded"]                                                     # v3.55.0 賣出有量的上限以後，不設門檻的那一邊也換得比較慢（0.50 → 0.51）
 
 
 def test_full_run_is_labelled_and_repeatable(lab):

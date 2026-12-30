@@ -10,15 +10,19 @@ import numpy as np
 
 CDR_WARN = {"short": .45, "mid": .25, "long": .10}
 ZH = {0: "正常", 1: "黃燈：減半", 2: "橙燈：鎖在下限", 3: "紅燈：停止新增、曝險減半", None: "資料不足"}
-WIN = 12                                                              # 60 個交易日＝12 個換股日
+WINS = {"short": 12, "mid": 24, "long": 48}                           # 檢視期（換股日數）：60、120、240 個交易日。v3.55.0（RC21）：以前三個期間都看 60 日，長線等於只有一份獨立樣本
+WIN = WINS["short"]
 
 
-def cost_drag(gross: float, net: float) -> float:
-    return float((gross - net) / max(abs(gross), 1e-6))
+def cost_drag(gross: float, net: float) -> float | None:
+    """成本 ÷ 毛報酬。毛報酬本身是零或負的＝沒有東西可以侵蝕，回傳 None，另外判斷（以前分母接近 0 會爆成幾百倍）。"""
+    g, c = float(gross), float(gross) - float(net)
+    return None if not g > 1e-6 else c / g
 
 
 def factor_state(ic, turnover, slope, h: str, overlap: float = 1.0, round_trip: float = .0067) -> int | None:
-    """ic、slope＝每個換股日的淨 IC 與每 1 分的淨報酬（舊到新）。成本侵蝕率＝換手 × 來回成本 ÷ 毛報酬。"""
+    """ic、slope＝每個換股日的淨 IC 與每 1 分的淨報酬（舊到新）。成本侵蝕率＝換手 × 來回成本 ÷ 毛報酬。round_trip 由呼叫的人傳帳本現在的來回成本。"""
+    WIN = WINS.get(h, 12)
     ic = np.asarray(ic, float)
     ic = ic[np.isfinite(ic)]
     if len(ic) < 2 * WIN:
@@ -31,7 +35,8 @@ def factor_state(ic, turnover, slope, h: str, overlap: float = 1.0, round_trip: 
     s = s[np.isfinite(s)][-WIN:]
     cost = float(np.nan_to_num(turnover, nan=1.0)) * round_trip
     net = float(s.mean()) if len(s) else 0.0
-    if a.mean() < 0 and cost_drag(net + cost, net) > CDR_WARN[h]:
+    d = cost_drag(net + cost, net)
+    if a.mean() < 0 and (d is None or d > CDR_WARN[h]):                 # 毛報酬就不是正的：比「被成本吃掉」更糟，一樣減半
         return 1
     return 0
 

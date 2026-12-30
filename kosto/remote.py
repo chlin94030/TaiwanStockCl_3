@@ -52,7 +52,8 @@ def release_info(repo: str, tag: str, token: str | None = None) -> dict:
 
 
 def upload_asset(repo: str, tag: str, path: str, token: str) -> None:
-    """Upload (replace) a release asset with plain HTTPS — no gh CLI needed (local fallback runs)."""
+    """Upload (replace) a release asset with plain HTTPS — no gh CLI needed (local fallback runs).
+    v3.55.0：先用暫名整個傳完，才刪舊的、改名。以前先刪再傳，傳到一半斷線就兩份都沒有；現在最壞是舊的還在。"""
     r = requests.get(f"{API}/repos/{repo}/releases/tags/{tag}", headers=_headers(token), timeout=30)
     if r.status_code == 404:
         r = requests.post(f"{API}/repos/{repo}/releases", headers=_headers(token), timeout=30,
@@ -60,14 +61,22 @@ def upload_asset(repo: str, tag: str, path: str, token: str) -> None:
     r.raise_for_status()
     rel = r.json()
     name = Path(path).name
-    for a in rel.get("assets", []):
-        if a["name"] == name:
-            requests.delete(a["url"], headers=_headers(token), timeout=30).raise_for_status()
+    part = f"{name}.part"
+    old = {a["name"]: a["url"] for a in rel.get("assets", [])}
+    if part in old:                                                        # 上一次沒做完的暫存檔
+        requests.delete(old[part], headers=_headers(token), timeout=30)
     up = rel["upload_url"].split("{")[0]
     with open(path, "rb") as f:
         h = _headers(token)
         h["Content-Type"] = "application/octet-stream"
-        requests.post(up, headers=h, params={"name": name}, data=f, timeout=600).raise_for_status()
+        q = requests.post(up, headers=h, params={"name": part}, data=f, timeout=600)
+    q.raise_for_status()
+    if q.json().get("size") not in (None, Path(path).stat().st_size):
+        requests.delete(q.json()["url"], headers=_headers(token), timeout=30)
+        raise OSError(f"{name} 上傳不完整，保留原來那一份")
+    if name in old:
+        requests.delete(old[name], headers=_headers(token), timeout=30).raise_for_status()
+    requests.patch(q.json()["url"], headers=_headers(token), json={"name": name}, timeout=30).raise_for_status()
 
 
 def list_assets(repo: str, tag: str, token: str | None = None) -> list[dict]:

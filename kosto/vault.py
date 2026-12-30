@@ -19,7 +19,7 @@ from pathlib import Path
 NAME = "evidence_log.json.gz"
 SCHEMA = "KOSTO-VAULT/1"
 LISTS = ("picks_log", "seals", "snapshots", "composite_log", "decide_log", "r349_log", "registry_seen", "overnight_log", "sector_log", "rc20_proposals")      # 只增不減的清單
-BOXES = ("lines",)                                                   # {線: {期間: [封存]}}
+BOXES = ("lines", "daylines")                                                   # {線: {期間: [封存]}}
 SUBLOG = ("b1b", "b1c")                                              # 自己帶 picks_log 的修正基準
 
 

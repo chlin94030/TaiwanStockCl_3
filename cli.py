@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import warnings
 import pickle
@@ -65,6 +66,16 @@ def cmd_bundle(a, cfg):
     log(st.summary().to_string())
     P = build_panel(st, start=cfg["data"]["start"], end=cfg["data"].get("end"))
     log(f"panel: {len(P.dates)} 日 × {len(P.tickers)} 檔；品質 {P.quality}")
+    try:                                                  # v3.55.0（RC21）使用者放的共識檔：蓋上第一次看到的時間，只增不改
+        from kosto import rc20_events as EV
+        import pandas as pd
+        d_, s_ = Path(cfg["data"]["dir"]) / "import", st.raw / "_consensus.jsonl"
+        r_ = EV.ingest_consensus(d_ / "consensus.csv", s_)
+        P.consensus = [json.loads(x) for x in s_.read_text(encoding="utf-8").splitlines() if x.strip()] if s_.is_file() else []
+        P.eps_actual = pd.read_csv(d_ / "eps_actual.csv", dtype={"ticker": str}) if (d_ / "eps_actual.csv").is_file() else None
+        log(f"市場共識：{r_['why'] or '新增 ' + str(r_['new']) + ' 筆'}（共 {len(P.consensus)} 筆）")
+    except Exception as e:  # noqa: BLE001
+        log(f"市場共識略過：{e}")
     B = build_bundle(P, cfg, log=log)
     if not P.synthetic:                                   # v2.1 台股盤中 vs 那斯達克期貨（逐季）；連不到 Yahoo 就略過
         try:
@@ -82,6 +93,16 @@ def cmd_bundle(a, cfg):
     except Exception as e:  # noqa: BLE001
         log(f"資料覆蓋表略過：{e}")
     B.save(ART / "bundle.npz")
+    try:                                                  # v3.55.0 今天不是換股日：多建一份「今天剛好是訊號日」的資料包，讓登錄的線每個交易日都能封存一份新買名單
+        from kosto import rc20_daily
+        k_ = rc20_daily.day_phase(P.dates, cfg["research"]["start"], int(cfg["research"]["signal_step"]))
+        if k_:
+            build_bundle(P, {**cfg, "research": {**cfg["research"], "signal_phase": k_}}, log=lambda *_: None).save(ART / "bundle_day.npz")
+            log(f"今天的訊號資料包：換股起點 {k_}")
+        else:
+            (ART / "bundle_day.npz").unlink(missing_ok=True)
+    except Exception as e:  # noqa: BLE001
+        log(f"今天的訊號資料包略過：{e}")
     if a.compare_panel:
         from kosto.compare import Daily
         import numpy as np
@@ -218,6 +239,38 @@ def publish_receipt(res: dict) -> None:
         log("應封清單：" + (f"{t['due']} 個交易日，" + "、".join(f"{k} {n}" for k, n in t["by"].items()) + f"；外部收件時間成立 {t['proved']}" if t["due"] else "封存功能裝好以後，還沒有應封的交易日"))
 
 
+def publish_lines_receipt(res: dict) -> None:
+    """v3.55.0（RC21 第 6 節）登錄線的收件檔：正式封存的收件檔不包含這 32 組，另外放一個只能新增的檔，內容是每一組名單與真正配置的雜湊。"""
+    from kosto import receipts as RC
+    from kosto.remote import SEALS_TAG, token_from_env, upload_once
+    row = RC.lines_row((res.get("auto") or {}).get("lines"), str((res.get("protocol") or {}).get("last_date", "")))
+    res["lines_receipt"] = {k: v for k, v in (row or {}).items() if k != "rows"}
+    repo, tok = os.getenv("GITHUB_REPOSITORY"), token_from_env()
+    if not row or not row["complete"] or not repo or not tok:
+        return
+    try:
+        st = upload_once(repo, SEALS_TAG, RC.lines_name(row["date"]), RC.pack(row), tok)
+        res["lines_receipt"]["state"] = st
+        log(f"登錄線收件：{row['date']} {row['have']}／{row['expected']} 組 " + ("已由 GitHub 收件" if st == "ok" else "已經有收件檔，不覆蓋"))
+    except Exception as e:  # noqa: BLE001
+        log(f"⚠ 登錄線收件失敗：{str(e)[:160]}")
+
+
+def load_control() -> dict:
+    """自動降級的指示（kosto/autopilot.py control）：只會叫停自動晉級的模型、退回登錄的 B0，不會換上新模型。"""
+    p = ART / "control.json"
+    if not p.is_file() and os.getenv("GITHUB_REPOSITORY"):
+        try:
+            from kosto.remote import RESEARCH_TAG, fetch_asset, token_from_env
+            return json.loads(fetch_asset(os.environ["GITHUB_REPOSITORY"], RESEARCH_TAG, "control.json", token_from_env()))
+        except Exception:  # noqa: BLE001
+            return {}
+    try:
+        return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+    except ValueError:
+        return {}
+
+
 def publish_file(p: Path) -> bool:
     """把一個大檔另外放到研究 release（只在 GitHub 流程裡做；失敗只提醒）。"""
     from kosto.remote import RESEARCH_TAG, token_from_env, upload_asset
@@ -272,6 +325,10 @@ def cmd_research(a, cfg):
     if cfg["research"].get("auto_reset") and (prev.get("champions") or prev.get("observe")):
         log("research.auto_reset：回到設定檔模型（清除自動晉級的冠軍與前瞻觀察）")   # v3.15 一鍵回復
         prev = {**prev, "champions": {}, "observe": {}, "leader": {}}
+    ctl = load_control()
+    if ctl.get("hold_champions") and prev.get("champions"):
+        log(f"自動降級：{ctl.get('why') or '觸到紅線'} → 停用自動晉級的模型，回到登錄的 B0")
+        prev = {**prev, "champions": {}, "demoted": {"at": tpe_now(), "why": ctl.get("why"), "was": prev["champions"]}}
     cfg_eff = T.apply(cfg, prev.get("champions"))
     if prev.get("champions"):
         log("使用自動晉級後的模型：" + "；".join(f"{h} {T.describe(p)}" for h, p in prev["champions"].items()))
@@ -416,6 +473,17 @@ def cmd_research(a, cfg):
             log(f"四帳日結略過：{e}")
     except Exception as e:  # noqa: BLE001
         log(f"實績閉環略過：{e}")
+    try:                                                              # v3.55.0（RC21 第 6 節）每日快線：登錄的線今天的名單先算好、先封存，不等後面的研究
+        from kosto import rc20_daily
+        dp, D1 = Path(a.bundle).with_name("bundle_day.npz"), None
+        if dp.is_file():
+            D1 = Bundle.load(dp)
+            D1 = D1 if D1.days[-1] == B.days[-1] else None              # 不是同一天的就不用
+        res["rc20"] = rc20_daily.fast(B, cfg_eff, res, {"rc20": res.get("rc20")}, log, day=D1)
+        res["fastlane"] = {"ok": not res["rc20"]["today"]["missing"], "at": tpe_now(), "have": res["rc20"]["today"]["have"], "expected": res["rc20"]["today"]["expected"], "missing": res["rc20"]["today"]["missing"], "why": ""}
+    except Exception as e:  # noqa: BLE001
+        res["fastlane"] = {"ok": False, "at": tpe_now(), "have": 0, "expected": None, "missing": [], "why": f"{type(e).__name__}: {e}"}
+        log(f"⛔ 每日快線失敗：{e}（自動驗效流程會重跑並通知）")
     seal_lines(B, res, prev, log)                                     # v3.49.8 影子線當日封存（沿用今天已算好的名單；23:00 後定版才算正式）
     log("資料狀態：" + res["data_status"]["text"])
     comparison = run_compare(a.compare, res, B, cfg_eff) if a.compare else None
@@ -425,6 +493,7 @@ def cmd_research(a, cfg):
     log(f"① 核心名單完成（{core_min:.0f} 分）")
     publish_vault()
     publish_receipt(res)
+    publish_lines_receipt(res)
     if publish(getattr(a, "publish", None)):
         res["timing"]["published_core"] = tpe_now()
     if ex["fresh"] and upgraded(prev_res):
@@ -456,6 +525,10 @@ def seal_lines(B, res, prev, log) -> None:
     try:
         from kosto import sealtime, shadow
         res["auto"]["lines"] = shadow.seal(res["auto"].get("lines") or prev.get("lines"), (res.get("watch") or {}).get("lists"), res)
+        res["auto"]["lines"] = shadow.seal(res["auto"]["lines"], res.get("fastlists"), res)                             # v3.55.0 快線
+        dl = res.get("daylists")
+        if dl:                                                          # 每日新買名單：用自己的日期過同一道封存資格
+            res["auto"]["daylines"] = shadow.seal(res["auto"].get("daylines") or prev.get("daylines"), dl, {**res, "protocol": {**(res.get("protocol") or {}), "last_date": dl["date"]}})
         chain = res["auto"].get("seals")
         res["lines"] = {"rows": shadow.compare(B, res["auto"]["lines"], res["auto"].get("picks_log"), chain), "need": shadow.NEED}
         n = sum(r["sealed"] for r in res["lines"]["rows"])
@@ -652,7 +725,7 @@ def extras(a, cfg, cfg_eff, B, R, res, room) -> None:
         log("研究證據第四組完成；權重橋" + ("對不平：" + "；".join(bad_) if bad_ else "對平") + ("｜失敗：" + "、".join(res["evidence4"]["errors"]) if res["evidence4"]["errors"] else ""))
     except Exception as e:  # noqa: BLE001
         log(f"研究證據第四組略過：{e}")
-    try:                                                              # v3.54.0 全部因子重新競爭（RC20）：每天算九條登錄線的名單；每 20 個交易日整套重跑，不影響 B0
+    try:                                                              # v3.54.0 全部因子重新競爭（RC20）：每 5 個交易日整套重跑、每 20 個交易日提案，不影響 B0；每天的名單已經在快線做完
         from kosto import rc20_daily
         old = {"rc20": res.get("rc20"), "auto": prev}
         full = bool(rc20_daily.due(old["rc20"], B))
@@ -883,6 +956,8 @@ def write_status(cfg, path, extra=None):
             st["research"] = {"last_date": res["protocol"]["last_date"], "data_date": str((res.get("data_status") or {}).get("price") or res["protocol"]["last_date"]),
                               "built": res["meta"].get("built"), "synthetic": bool(res["meta"].get("synthetic"))}
             from kosto.sealtime import seal_status
+            fl = res.get("fastlane") or {}
+            st["fast"] = {"ok": bool(fl.get("ok")), "date": st["research"]["data_date"] if fl else "", **{k: fl.get(k) for k in ("have", "expected", "missing", "why", "at")}}      # v3.55.0 看門狗要知道登錄的線有沒有全部算出來
             st["seal"] = seal_status(res)                 # v3.52.0 排程要知道今天的正式封存做了沒有（scripts/fresh_check.py）
             rtiming = res.get("timing")
         except Exception:  # noqa: BLE001
@@ -1047,6 +1122,90 @@ def cmd_morning(a, cfg):
     log(f"{day} 盤前日報完成（{rep['status']}" + (f"；缺：{'、'.join(miss)}" if miss else "") + "）")
 
 
+def _long_cfg(cfg) -> dict:
+    import yaml
+    from kosto import longhist
+    return longhist.config(cfg, yaml.safe_load(Path("config/rc21.yaml").read_text(encoding="utf-8")))
+
+
+def cmd_long_update(a, cfg):
+    """v3.55.0 長歷史（2013 年起）只補缺的交易日；另外的資料夾，不碰正式資料。"""
+    from kosto import longhist
+    from kosto.build import build
+    c = _long_cfg(cfg)
+    longhist.seed(Path(cfg["data"]["dir"]), Path(c["data"]["dir"]), log)
+    log(f"長歷史 {a.group}：{build(c, a.group, os.getenv('FINMIND_TOKEN', ''), a.budget, log=log)}")
+
+
+def cmd_long_probe(a, cfg):
+    from kosto import longhist
+    from kosto.sources.official import Http, Official
+    longhist.write_probe(longhist.probe(Official(Http(cfg["data"]["pause_sec"], 2, log=log)), log), Path(a.out))
+
+
+def cmd_long_progress(a, cfg):
+    from kosto import longhist
+    from kosto.build import progress
+    c = _long_cfg(cfg)
+    p = progress(c)
+    Path(a.out).parent.mkdir(parents=True, exist_ok=True)
+    Path(a.out).write_text(json.dumps(p, ensure_ascii=False), encoding="utf-8")
+    longhist.coverage(Path(c["data"]["dir"])).to_csv(Path(a.out).with_name("long_coverage.csv"), index=False, encoding="utf-8-sig")
+    log(f"長歷史完成 {p['percent']:.1%}：" + "、".join(f"{k} {v:.0%}" for k, v in p["groups"].items()))
+
+
+def cmd_rc21(a, cfg):
+    """v3.55.0 歷史逐日盲走（RC21 第 4 節）。只讀資料、只寫 evidence/rc21，不連線、不發布、不改正式名單。--long＝用另外回補的長歷史（data_long）。"""
+    import yaml
+    from kosto import rc21
+    from kosto.bundle import Bundle
+    rc = yaml.safe_load(Path(a.rc_config).read_text(encoding="utf-8"))
+    out, name = Path(a.out or rc.get("out") or "artifacts/evidence/rc21"), "目前的資料包"
+    c2 = json.loads(json.dumps(cfg, default=str))
+    if a.long:
+        lg = rc["long"]
+        c2["data"] |= {"dir": lg["dir"], "start": lg["start"]}
+        c2["research"]["start"], name, out = lg["signals"], "長歷史", Path(a.out or str(out) + "_long")
+        if not (Path(lg["dir"]) / "raw" / "price").is_dir():
+            out.mkdir(parents=True, exist_ok=True)
+            (out / "blocked.json").write_text(json.dumps([{"what": "2014 年以前的長歷史", "why": f"{lg['dir']} 還沒有資料；自動驗效流程會分批回補"}], ensure_ascii=False), encoding="utf-8")
+            log("長歷史還沒有資料，寫下原因後結束")
+            return
+        from kosto.bundle import build_bundle
+        from kosto.panel import build_panel
+        from kosto.store import Store
+        P = build_panel(Store(lg["dir"]), start=lg["start"])
+        log(f"長歷史 panel：{len(P.dates)} 日 × {len(P.tickers)} 檔，{P.dates[0].date()} → {P.dates[-1].date()}")
+        B = build_bundle(P, c2, log=log)
+        out.mkdir(parents=True, exist_ok=True)
+        B.save(out / "bundle_long.npz")
+        res = None
+    else:
+        p = Path(a.bundle) if a.bundle else ART / "bundle.npz"
+        if not p.is_file():
+            raise SystemExit(f"找不到 {p}：先跑 python cli.py bundle，或下載 kosto-research 的 bundle.npz")
+        B = Bundle.load(p)
+        rp = Path(a.results) if a.results else ART / "results.pkl"
+        res = None
+        if rp.is_file():
+            with open(rp, "rb") as f:
+                res = pickle.load(f)
+            res = res.get("res", res)
+    log(f"歷史驗效：{name}，{B.sig_dates[0].date()} → {B.sig_dates[-1].date()}" + ("，合成資料" if B.meta.get("synthetic") else "，真實資料"))
+    if a.quick:
+        rc |= {"phases": 1, "controls": 200, "draws": 1000, "leak_cuts": 0}
+    r = rc21.replay(B, c2, res, rc, out, log=log, budget_min=a.budget)
+    if a.long or (rc.get("nested") and a.nested):
+        from kosto import rc20
+        z = rc20.run_all(B, c2, rc21.pools(res, c2), log=log, budget_min=max(20.0, a.budget / 2), art=None)
+        keep = {k: z[k] for k in ("spec", "asof", "synthetic", "verdict", "factors", "errors", "n_pit", "seconds")} | {"h": {h: {q: v.get(q) for q in ("days", "start", "end", "nested", "family", "pbo", "cpcv", "diag", "blocked_designs", "tried", "ablation", "grid", "enabled")} | {"rows": v["rows"]} for h, v in z["h"].items()}}
+        (out / "nested.json").write_text(json.dumps(keep, ensure_ascii=False, default=str), encoding="utf-8")
+        log("跨年度滾動：" + "；".join(f"{h} {v['text']}" for h, v in z["verdict"].items()))
+    for h, z in r["h"].items():
+        best = max(z["models"].items(), key=lambda q: q[1]["verdict"]["passed"])
+        log(f"{h}：{best[1]['name']} 過 {best[1]['verdict']['passed']}／{best[1]['verdict']['of']} 關；{best[1]['verdict']['text']}")
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description="Kosto Lab 科斯托蘭尼量化選股實驗室")
     p.add_argument("--config", default=None, help="自訂 YAML（會覆蓋 config/default.yaml 的同名欄位）")
@@ -1063,6 +1222,12 @@ def main(argv=None):
     d.add_argument("--quick", action="store_true"); d.add_argument("--fresh", action="store_true")
     d.add_argument("--horizons", default=None)
     sub.add_parser("status")
+    rr = sub.add_parser("rc21-replay"); rr.add_argument("--config", dest="rc_config", default="config/rc21.yaml"); rr.add_argument("--bundle", default=None); rr.add_argument("--results", default=None); rr.add_argument("--out", default=None)
+    rr.add_argument("--long", action="store_true"); rr.add_argument("--quick", action="store_true"); rr.add_argument("--nested", action="store_true"); rr.add_argument("--budget", type=float, default=120)
+    rr.add_argument("--local-only", action="store_true", help="只用本機檔案（本來就不連線；保留給審查者的指令）"); rr.add_argument("--no-publish", action="store_true", help="不發布（本來就不發布）")
+    lu = sub.add_parser("long-update"); lu.add_argument("--group", required=True); lu.add_argument("--budget", type=float, default=320)
+    lp = sub.add_parser("long-probe"); lp.add_argument("--out", default="artifacts/source_probe.json")
+    lg = sub.add_parser("long-progress"); lg.add_argument("--out", default="artifacts/long_progress.json")
     sub.add_parser("summary")
     pg = sub.add_parser("progress"); pg.add_argument("--write", default=None); pg.add_argument("--stage", default=None)
     pg.add_argument("--github-output", action="store_true")
@@ -1091,7 +1256,7 @@ def main(argv=None):
         return
     {"update": cmd_update, "bundle": cmd_bundle, "research": cmd_research, "demo": cmd_demo,
      "status": cmd_status, "summary": cmd_summary, "progress": cmd_progress, "auto": cmd_auto,
-     "us-build": cmd_us_build, "morning": cmd_morning}[a.cmd](a, cfg)
+     "us-build": cmd_us_build, "morning": cmd_morning, "rc21-replay": cmd_rc21, "long-update": cmd_long_update, "long-probe": cmd_long_probe, "long-progress": cmd_long_progress}[a.cmd](a, cfg)
 
 
 if __name__ == "__main__":

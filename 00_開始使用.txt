@@ -1,4 +1,33 @@
-﻿KOSTO Lab 3.54.0　｜　2026 年 12 月 29 日（全部因子重新競爭；修正四處偷看未來；每一檔寫出成本與最差情況）
+﻿KOSTO Lab 3.55.0　｜　2026 年 12 月 30 日（真實歷史驗效；App 沒開也會自己驗效、補跑、通知；六項重大缺陷全修）
+
+更新有兩種做法，選一種就好：
+
+做法一（建議，平板也可以）：只傳一個檔
+1. 如果還沒裝過：GitHub 專案頁 → Add file → Create new file，檔名打 .github/workflows/install.yml，把 install_workflow_COPY.txt 的內容全部貼進去 → Commit changes。只做一次。
+2. Add file → Upload files，選 kosto_update_v3.55.0_all.zip（不要解開）→ Commit changes。
+3. 到 Actions 看「Kosto 安裝更新包」變綠勾，它會自己放好檔案、刪掉 zip，並開始每日研究。最後到 Streamlit 按一次 Reboot。
+
+做法二：自己解開上傳（已經是 3.54.0 的人）
+解開 kosto_update_v3.55.0_from_v3.54.0.zip，把 kosto-lab 裡面的東西全部上傳，不到 100 個檔。
+
+兩種做法都要多一步，自動驗效才會啟動（GitHub 不准更新包自己新增流程檔）：
+GitHub 專案頁 → Add file → Create new file → 檔名打 .github/workflows/autopilot.yml → 把 autopilot_workflow_COPY.txt 的內容全部貼進去 → Commit changes。只做一次，之後不用管它。
+
+更新後會自己發生的事：
+1. 第一次每日研究比平常久 5～10 分鐘。12/31（四）是三條新登錄線的第一天，那天晚上以前更新好。
+2. 當天 23:30 以後自動開始真實資料的歷史逐日盲走（約 1～2 小時）。隔天看「驗效 → 歷史驗效 → 逐日盲走」。
+3. 公開的專案會自動把資料補回 2013 年（約一晚）。私人的專案每月免費時數有限，不會自動開始；要補就到 Actions → KOSTO 自動驗效 → Run workflow → job 選 backfill。
+4. 有事時它會在 GitHub 開一張 Issue，好了自己關。
+
+想讓我或其他 AI 用真實資料重算：GitHub 的 Releases → kosto-research 下載 rc21_evidence.zip。
+
+以前在「研究室 → 實績閉環」上傳過成交明細的人：3.49.1～3.54.0 的實測滑價拿錯了日子的開盤價，請重新上傳看一次。
+
+現在因模型新增的部位上限是 0%。仍待實證。
+
+（以下為 3.54.0 說明，仍適用；更新改用上面兩種做法）
+
+KOSTO Lab 3.54.0　｜　2026 年 12 月 29 日（全部因子重新競爭；修正四處偷看未來；每一檔寫出成本與最差情況）
 
 更新有兩種做法，選一種就好：
 

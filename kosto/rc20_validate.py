@@ -3,6 +3,8 @@
 screen()   內層：要同時比 B0R、0050、審查者核心都好（下界 > 0）、四種成本壓力下仍 > 0、回撤與最差 5% 日不比 B0R 差；沒有就 KEEP_CONTROL。和審查者附的 rc20.py 算法相同。
 nested()   外層：用過去三年選，拿下一年驗；每年往前移一年。量的是「這套選法」好不好，不是最後那組權重。
 family()   所有候選一起檢定：同一組區塊重抽，取每次最大的 t 值當臨界；三個對照都要過。
+cpcv()     v3.55.0（RC21）組合清除交叉驗證：10 段任選 2 段當樣本外、其餘選模，交界前後清掉標籤會重疊的日子；45 種切法重組成 9 條樣本外路徑，看超額與回撤的分布
+years()    外層年度的「滿一年」要用獨立交易日曆核對：整年不見、缺一天、裁掉開頭、日期重複都不算（以前只看最後一天）
 pbo()      回測過度擬合機率：把日期切成 10 段，任選 5 段挑冠軍、看它在另外 5 段排第幾。隨便挑大約 50%。
 """
 from __future__ import annotations
@@ -42,15 +44,15 @@ def tail(r: np.ndarray, q: float = .05) -> np.ndarray:
     return -np.sort(r, axis=0)[: int(np.ceil(q * len(r)))].mean(axis=0)
 
 
-def screen(h: str, ids: list, a: np.ndarray, added: dict | None = None, turnover: np.ndarray | None = None, B: int = 5000, seed: int = SEED, block: int | None = None) -> dict:
-    """a[日, 路徑, 4 種成本] 的小數日報酬；ids 前三個必須是 B0R、0050、CORE。"""
-    if tuple(ids[:3]) != CONTROLS:
+def screen(h: str, ids: list, a: np.ndarray, added: dict | None = None, turnover: np.ndarray | None = None, B: int = 5000, seed: int = SEED, block: int | None = None, controls: tuple = CONTROLS) -> dict:
+    """a[日, 路徑, 4 種成本] 的小數日報酬；ids 前三個必須是對照（預設 B0R、0050、CORE；固定權重那一軌 2021 年以前沒有 B0R，改用同母池等權）。第一個對照同時是風險的比較基準。"""
+    if tuple(ids[:3]) != tuple(controls):
         raise ValueError("前三條路徑要是三個對照")
     if not np.isfinite(a).all() or (a <= -1).any():
         raise ValueError("報酬不合理")
     n, L = len(a), block or BLOCK[h]
     if n < 12 * L:
-        return {"action": "TOO_SHORT", "n": n, "min": 12 * L, "selected": "B0R", "rows": []}
+        return {"action": "TOO_SHORT", "n": n, "min": 12 * L, "selected": controls[0], "rows": []}
     ell = np.log1p(a)
     mu = ell.mean(0) * ANN
     if (mu[:, 1:] > mu[:, :1] + 1e-8).any() or (mu[:, 2] > mu[:, 1] + 1e-8).any():
@@ -65,20 +67,67 @@ def screen(h: str, ids: list, a: np.ndarray, added: dict | None = None, turnover
         rows.append({"id": k, "ok": not why, "why": "；".join(why), "lower": float(lcb[i]), "stress": st, "log_yr": float(mu[i, 0]), "vs_b0r": float(mu[i, 0] - mu[0, 0]), "vs_0050": float(mu[i, 0] - mu[1, 0]), "vs_core": float(mu[i, 0] - mu[2, 0]), "mdd": float(loss[i]), "es5": float(tl[i]),
                      "turnover": float(turnover[i]) if turnover is not None else 0.0, "added": float((added or {}).get(k, 0.0))})
     win = sorted((r for r in rows if r["ok"]), key=lambda r: (-r["lower"], r["added"], r["turnover"], r["id"]))
-    return {"action": "TEST_OUTER_ONLY" if win else "KEEP_CONTROL", "selected": win[0]["id"] if win else "B0R", "n": n, "rows": rows, "best_point": max(rows, key=lambda r: r["lower"])["id"] if rows else None}
+    return {"action": "TEST_OUTER_ONLY" if win else "KEEP_CONTROL", "selected": win[0]["id"] if win else controls[0], "n": n, "rows": rows, "best_point": max(rows, key=lambda r: r["lower"])["id"] if rows else None}
 
 
-def years(days: pd.DatetimeIndex, first_signal, min_train: int, inner: int = 3) -> list:
-    """[(內層起, 內層迄＝外層起, 外層迄, 外層滿一年)]。第一個外層要等「最少訓練年數＋內層年數」。"""
+def years(days: pd.DatetimeIndex, first_signal, min_train: int, inner: int = 3, step: int = 12, detail: list | None = None, exact: bool = True) -> list:
+    """[(內層起, 內層迄＝外層起, 外層迄, 外層滿一年)]。第一個外層要等「最少訓練年數＋內層年數」。step＝每次往前移幾個月。
+    滿一年＝時間到了，而且獨立交易日曆核對過內層與外層都沒有缺（kosto/tradedays.py）。detail 有給就放每一窗的核對結果。"""
+    from .tradedays import check
     t0 = pd.Timestamp(first_signal) + pd.DateOffset(years=min_train)
-    out, k = [], 0
+    days = pd.DatetimeIndex(days)
+    end, out, k = days[-1] + pd.Timedelta(days=1), [], 0
     while True:
-        a, b, c = (t0 + pd.DateOffset(years=k + z) for z in (0, inner, inner + 1))
+        s = t0 + pd.DateOffset(months=k * step)
+        a, b, c = (s + pd.DateOffset(years=z) for z in (0, inner, inner + 1))
         if b > days[-1]:
             break
-        out.append((a, b, min(c, days[-1] + pd.Timedelta(days=1)), bool(c <= days[-1] + pd.Timedelta(days=1))))
+        p, q = check(days, max(a, days[0]), b, exact), check(days, b, min(c, end), exact)
+        head = days[0] <= a + pd.Timedelta(days=20)                                              # 內層的開頭也要在
+        out.append((a, b, min(c, end), bool(c <= end and p["complete"] and q["complete"] and head)))
+        if detail is not None:
+            detail.append({"inner": f"{a.date()}～{b.date()}", "outer": f"{b.date()}～{min(c, end).date()}", "time_up": bool(c <= end), "calendar_complete": bool(p["complete"] and q["complete"] and head), "basis": q["basis"], "missing": len(p["missing"]) + len(q["missing"]),
+                           "why": "；".join(x for x in ("" if head else "內層開頭被裁掉", p["why"], q["why"]) if x)})
         k += 1
     return out
+
+
+def cpcv(a: np.ndarray, H: int, embargo: int = 5, groups: int = 10, k: int = 2, base: int = 0) -> dict:
+    """a[日, 路徑]（第 base 條是對照）。每一種切法：在訓練段挑「比對照多最多」的那一條，接到樣本外段；45 種切法重組成 9 條完整的樣本外路徑。
+    交界前後各清掉 H 天（標籤會跨過去）再隔 embargo 天。回傳每條路徑每年多多少、最大回撤，以及 10／50／90 百分位。
+    這是「換一段歷史會不會翻盤」的敏感度，不是新的證據：整段歷史都看過。"""
+    n, J = a.shape
+    if n < groups * (H + embargo + 10) or J < 2:
+        return {"status": "TOO_SHORT", "n": n, "min": groups * (H + embargo + 10)}
+    y = np.log1p(a)
+    edge = np.linspace(0, n, groups + 1).astype(int)
+    seg = [np.arange(edge[g], edge[g + 1]) for g in range(groups)]
+    paths = [[None] * groups for _ in range(_comb(groups, k) * k // groups)]
+    used, pick = [0] * groups, {}
+    for c in itertools.combinations(range(groups), k):
+        keep = np.ones(n, bool)
+        for g in c:
+            keep[max(0, edge[g] - H - embargo): min(n, edge[g + 1] + H + embargo)] = False
+        d = y[keep].mean(0) - y[keep, base].mean()
+        d[base] = -np.inf
+        w = int(np.argmax(d))
+        w = w if d[w] > 0 else base                                                                # 訓練段沒有人贏對照＝維持對照
+        pick[w] = pick.get(w, 0) + 1
+        for g in c:
+            paths[used[g]][g] = w
+            used[g] += 1
+    ex, dd = [], []
+    for p in paths:
+        r = np.concatenate([a[seg[g], w] for g, w in enumerate(p)])
+        ex.append(float((np.log1p(r).mean() - y[:, base].mean()) * ANN))
+        dd.append(float(drawdown(r[:, None])[0]))
+    q = lambda v: [float(np.quantile(v, z)) for z in (.1, .5, .9)]                                 # noqa: E731
+    return {"status": "ok", "n": n, "splits": sum(pick.values()), "paths": len(paths), "purge": H, "embargo": embargo, "excess": ex, "mdd": dd, "excess_q": q(ex), "mdd_q": q(dd), "positive": float(np.mean(np.array(ex) > 0)), "picked": {int(w): c for w, c in sorted(pick.items(), key=lambda z: -z[1])[:8]}}
+
+
+def _comb(n: int, k: int) -> int:
+    from math import comb
+    return comb(n, k)
 
 
 def paired(x: np.ndarray, y: np.ndarray, L: int, B: int = 2000, seed: int = SEED) -> dict:

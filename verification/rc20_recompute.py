@@ -37,6 +37,7 @@ def load(path):
     bits = lambda k, s: np.unpackbits(z[k])[: s[0] * s[1]].reshape(s).astype(bool)      # noqa: E731
     d = {k: z[k].astype(float) for k in ("R", "OC", "GAP", "px", "adv", "vol", "br", "boc", "bgap")}
     d |= {"buy": bits("buy", shp), "sell": bits("sell", shp), "dtop": bits("dtop", z["px"].shape), "pos": z["pos"].astype(int), "days": z["days"], "tickers": z["tickers"], "U": z["U"]}
+    d |= {k: z[k] for k in z.files if k.startswith("X_")}
     d["mem"] = {h: np.split(z[f"mem_{h}"].astype(int), np.cumsum(z[f"len_{h}"])[:-1]) for h in m["pool"]}
     return d, m
 
@@ -44,6 +45,8 @@ def load(path):
 def choose(d, m, h, coeff):
     """每一期的名單與權重：扣掉流動性不足與 M 頭，前 8 名；已持有的在前 20／16／20 名就續抱。"""
     K, nt, S = m["K"], max(1, m["H"][h] // m["step"]), len(d["pos"])
+    x = {f: v for f, v in coeff.items() if f == "X_postopen"}                                    # 美股衝擊：沒有百分位，現場在池內排名（至少 30 檔有值）
+    coeff = {f: v for f, v in coeff.items() if f != "X_postopen"}
     js, w = [m["factors"].index(f) for f in coeff], np.array(list(coeff.values()))
     prev, plan, w0 = [[] for _ in range(nt)], [None] * S, np.linspace(1.5, .5, K) / K
     for i in range(m["start"], S):
@@ -52,6 +55,12 @@ def choose(d, m, h, coeff):
             prev[sl] = []
             continue
         s = pool_rank(d["U"][i][idx][:, js]).astype(np.float32) @ w
+        if x:
+            q, z = d[f"X_{h}"][i][idx].astype(float), np.zeros(len(idx), np.float32)
+            ok_ = np.isfinite(q)
+            if ok_.sum() >= 30 and np.ptp(q[ok_]) > 0:
+                z[ok_] = (pd.Series(q[ok_]).rank(method="average").to_numpy() - .5) / ok_.sum() - .5
+            s = s + z * x["X_postopen"]
         ok = (d["adv"][i, idx] * m["max_participation"] >= m["capital"] / K) & ~d["dtop"][i, idx]
         order = [int(idx[q]) for q in np.argsort(-np.where(ok, s, -np.inf), kind="stable")[: int(ok.sum())]]
         sc = dict(zip(idx.tolist(), s.tolist()))
@@ -59,8 +68,8 @@ def choose(d, m, h, coeff):
         keep = sorted([j for j in prev[sl] if j in near], key=lambda j: -sc[j])[:K]
         pick = sorted(keep + [j for j in order if j not in keep][: K - len(keep)], key=lambda j: -sc[j])
         prev[sl] = pick
-        x = w0[: len(pick)]
-        plan[i] = (pick, x, 0.0 if m["residual"][h] == "cash" else max(0.0, 1 - float(x.sum())))
+        seat = w0[: len(pick)]
+        plan[i] = (pick, seat, 0.0 if m["residual"][h] == "cash" else max(0.0, 1 - float(seat.sum())))
     return plan
 
 
@@ -77,12 +86,20 @@ def account(d, m, h, plan):
         cl[t] = cl[t - 1] * (1 + d["R"][t])                                       # 收盤用當天總報酬，避免開盤缺值時走樣
         ec[t] = ec[t - 1] * (1 + d["br"][t])
 
+    new = "lot" in c                                                              # 3.55.0 的帳：零股價差加倍、賣出有量的上限、真的付得起才買；3.54.0 的包照舊規則算
+    lot, odd, out_cap = c.get("lot", 1), (c.get("odd", 1.0) if c.get("lot", 1) == 1 else 1.0), c.get("exit_participation", np.inf)
+
     def fee(i, j, a, sell):
         f = max(np.floor(a * c["fee"]), c["min_fee"])
         if j is None:
-            return f + (a * c["etf_tax"] if sell else 0) + a * c["etf_slip"]
-        p = d["px"][i, j]
-        return f + (a * c["tax"] if sell else 0) + a * max(c["floor"], c["ticks"] * tick(p) / p) + (a * c["impact"] * d["vol"][i, j] * (a / d["adv"][i, j]) ** .5 if d["adv"][i, j] > 0 else 0)
+            x = f + (a * c["etf_tax"] if sell else 0) + a * c["etf_slip"]
+        else:
+            p = d["px"][i, j]
+            x = f + (a * c["tax"] if sell else 0) + a * odd * max(c["floor"], c["ticks"] * tick(p) / p) + (a * c["impact"] * d["vol"][i, j] * (a / d["adv"][i, j]) ** .5 if d["adv"][i, j] > 0 else 0)
+        return min(x, a) if new and sell else x
+
+    def round_down(a, p, eps):
+        return np.floor(a / p / lot + eps) * p * lot
     nav = np.zeros(D)
     for k in range(nt):
         cash, unit, eu, late = cap / nt, {}, 0.0, {}
@@ -97,10 +114,14 @@ def account(d, m, h, plan):
                     v, g = unit[j] * op[t, j], want.get(j, 0.0)
                     if v - g > 1e-9:
                         if d["sell"][t, j]:
-                            cash += v - g - fee(i, j, v - g, True)
-                            unit[j] = g / op[t, j]
-                            if g == 0:
+                            top = out_cap * d["adv"][i, j] if d["adv"][i, j] > 0 else np.inf
+                            a = min(v - g, top)
+                            cash += a - fee(i, j, a, True)
+                            unit[j] = (v - a) / op[t, j]
+                            if g == 0 and a >= v * (1 - 1e-9):
                                 del unit[j]
+                            elif g == 0:
+                                late[j] = i                                       # 一天賣不完，之後每天再賣一點
                         elif g == 0:
                             late[j] = i
                 ev, ew = eu * eo[t], we * V
@@ -113,7 +134,7 @@ def account(d, m, h, plan):
                     if a <= 1e-9:
                         continue
                     p = d["px"][i, j] * (1 + d["GAP"][t, j])
-                    q = np.floor(min(a, c["participation"] * d["adv"][i, j]) / p) * p
+                    q = round_down(min(a, c["participation"] * d["adv"][i, j]), p, 1e-9 if new else 0.0)
                     if d["buy"][t, j] and q > 0:
                         buys.append((j, q, p))
                     else:
@@ -122,8 +143,15 @@ def account(d, m, h, plan):
                 eb = eb if eb > 1 else 0.0
                 need = (sum(q for _, q, _ in buys) + miss + eb) * (1 + c["fee"] + max(c["floor"], .002)) + c["min_fee"] * (len(want) + 1)
                 f = min(1.0, max(0.0, cash) / need) if need > 0 else 1.0
+                while new:                                                        # 用真正的成本核對：付不起就再縮
+                    amt = [(j, round_down(q * f if f < 1 else q, p, 1e-9)) for j, q, p in buys]
+                    e_ = eb * f if eb * f > 1 else 0.0
+                    bill = sum(q + fee(i, j, q, False) for j, q in amt if q > 0) + (e_ + fee(i, None, e_, False) if e_ else 0.0)
+                    if bill <= max(0.0, cash) + 1e-9:
+                        break
+                    f *= min(.9999, max(0.0, cash) / bill)
                 for j, q, p in buys:
-                    q = np.floor((q * f if f < 1 else q) / p + 1e-9) * p
+                    q = round_down(q * f if f < 1 else q, p, 1e-9)
                     if q > 0:
                         cash -= q + fee(i, j, q, False)
                         unit[j] = unit.get(j, 0.0) + q / op[t, j]
@@ -133,9 +161,14 @@ def account(d, m, h, plan):
             else:
                 for j, i in list(late.items()):
                     if d["sell"][t, j]:
-                        a = unit.pop(j) * op[t, j]
+                        v = unit[j] * op[t, j]
+                        a = min(v, out_cap * d["adv"][i, j]) if d["adv"][i, j] > 0 else v
                         cash += a - fee(i, j, a, True)
-                        del late[j]
+                        unit[j] -= a / op[t, j]
+                        if a >= v * (1 - 1e-9):
+                            del late[j], unit[j]
+            if new and cash < -1e-6:
+                raise SystemExit(f"第 {t} 天現金是負的：{cash:.2f}")
             nav[t] += cash + sum(u * cl[t, j] for j, u in unit.items()) + eu * ec[t]
     return nav[e0:] / cap
 
@@ -146,13 +179,17 @@ def main() -> int:
     folder = Path(args[1]) if len(args) > 1 else ROOT / "artifacts" / "evidence" / "rc20"
     d, m = load(p)
     print(f"{'合成資料，不是績效' if m['synthetic'] else '真實資料的歷史重播'}｜{d['R'].shape[1]} 檔、{d['days'][0]}～{d['days'][-1]}")
+    fp = json.loads(zipfile.ZipFile(folder).read("fingerprint.json") if folder.suffix == ".zip" else (folder / "fingerprint.json").read_text(encoding="utf-8")) if folder.suffix == ".zip" or (folder / "fingerprint.json").is_file() else {}
+    if m.get("run_id") and fp.get("run_id") and m["run_id"] != fp["run_id"]:
+        print(f"不是同一次產生的：重算包 {m['run_id']}、證據包 {fp['run_id']}，不能比")
+        return 1
     worst, rows = 0.0, []
     for h in m["pool"]:
         ref = pd.read_csv(io.BytesIO(zipfile.ZipFile(folder).read(f"nav_{h}.csv")) if folder.suffix == ".zip" else folder / f"nav_{h}.csv", encoding="utf-8-sig")
         ks = list(m["designs"][h]) if "--all" in sys.argv else ["C0K0X0N0", "C1K1X0N0", "DEV"]
         for k in ks:
             mine = account(d, m, h, choose(d, m, h, m["designs"][h][k]))
-            col = "CORE" if k == "C0K0X0N0" else "FIX.DEV" if k == "DEV" else f"RC20.{k}"
+            col = "CORE" if k == "C0K0X0N0" else "FIX.DEV" if k == "DEV" else f"RC21.{k[2:]}" if k.startswith("S:") else f"RC20.{k}"
             gap = float(np.abs(mine - ref[col].to_numpy()).max())
             worst = max(worst, gap)
             rows.append({"期間": h, "模型": col, "我算的期末": round(float(mine[-1]), 6), "App 的期末": round(float(ref[col].iloc[-1]), 6), "逐日最大差": f"{gap:.1e}"})

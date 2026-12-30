@@ -1,7 +1,9 @@
 """換股日敏感度（v1.8）：每 5 個交易日換股時，「從哪一天開始算」會讓回測差很多（實測同一模型樣本外年化 43%～70%）。
 
-做法：把最後 0～4 個交易日拿掉重建研究資料包 → 訊號日整體平移 0～4 天（涵蓋一週五種換股日），
+做法：訊號日從第 1、2、3、4、5 個交易日開始數，各建一份研究資料包（合起來剛好每一個交易日都有一份名單），
 用每日研究選定的母池與模型重跑回測，報告平均與最差／最好，作為較穩健的預期報酬。
+v3.55.0 更正：以前是「把最後幾天拿掉」來平移。v3.44 起訊號日改成從研究起點固定往後數，拿掉最後幾天就不會平移，
+四個「平移」其實是同一組換股日少算最後幾天——v3.44～v3.54.0 的換股日敏感度、五種換股日共識、挑戰者的五起點門檻都沒有真的檢查到。改成直接指定起點（signal_phase）。
 """
 from __future__ import annotations
 
@@ -61,18 +63,12 @@ def phase_check(cfg: dict, res: dict, n: int = 4, log=print, on_bundle=None, boo
         ev = hb["eval"]
         rows.append({"phase": 0, "end": res["protocol"]["last_date"], "h": h, **{k: ev.get(k) for k in
                      ("dev_cagr", "hold_cagr", "oos_cagr", "oos_mdd", "oos_bench_cagr", "hold_bench_cagr")}})
-    st = Store(cfg["data"]["dir"])
-    px = st.read("price", pd.Timestamp(res["protocol"]["last_date"]) - pd.Timedelta(days=40), None, columns=["date"])
-    days = pd.DatetimeIndex(sorted(px["date"].unique())) if not px.empty else pd.DatetimeIndex([])
-    days = days[days <= pd.Timestamp(res["protocol"]["last_date"])]
+    P = build_panel(Store(cfg["data"]["dir"]), start=cfg["data"]["start"], end=pd.Timestamp(res["protocol"]["last_date"]))
     for k in range(1, n + 1):
-        if len(days) <= k:
-            break
-        end = days[-1 - k]
         try:
-            P = build_panel(st, start=cfg["data"]["start"], end=end)
-            B = build_bundle(P, cfg, log=lambda *a: None)
-            del P
+            c = {**cfg, "research": {**cfg["research"], "signal_phase": k}}
+            B = build_bundle(P, c, log=lambda *a: None)
+            end = pd.Timestamp(B.sig_dates[-1])
             R = Research(B, cfg, log=lambda *a: None)
             for h, hb in res["horizons"].items():
                 rule, size = hb["chosen_pool"]["rule"], int(hb["chosen_pool"]["size"])

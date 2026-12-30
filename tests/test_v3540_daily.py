@@ -20,15 +20,17 @@ def test_registry_and_code_say_the_same_thing():
         assert reg[r["variant_id"]] == r
     assert D.allowed() == set(D.LINES)
     st = {x["id"]: x for x in gatekeeper.review(load_registry()) if x["id"] in D.LINES}
-    assert {k for k, x in st.items() if x["promotable"]} == {"R20-CORE", "R20-CK", "R20-C", "R20-K", "R20-NINE", "R20-DEV"}        # 權重寫死、過得了上限的才有資格談升級
+    assert {k for k, x in st.items() if x["promotable"]} == {"R20-CORE", "R20-CK", "R20-C", "R20-K", "R20-NINE", "R20-DEV", "R21-CKS"}        # 權重寫死、過得了上限的才有資格談升級
     assert all(st[k]["state"] == "unverified" for k in ("R20-OPEN", "R20-FREE", "R20-MS"))
-    assert all(reg[k]["forward_start_date"] == "2026-12-30" and reg[k]["preregistered_at"] < reg[k]["forward_start_date"] for k in D.LINES)
+    assert all(reg[k]["forward_start_date"] == D.since(k) and reg[k]["preregistered_at"] < reg[k]["forward_start_date"] for k in D.LINES)
 
 
 def test_old_registry_rows_were_only_appended_to():
     rows = [x for x in (ROOT / "config" / "research_registry.jsonl").read_text(encoding="utf-8").splitlines() if x.strip()]
     ids = [json.loads(x)["variant_id"] for x in rows if not x.startswith("#")]
-    assert ids[-12:] == [*D.LINES, "W2.fix", "W4.fix", "RC20.grid"]
+    i = ids.index("R20-CORE")
+    assert ids[i: i + 12] == [*D.NINE, "W2.fix", "W4.fix", "RC20.grid"]                             # v3.55.0 之後只往後加
+    assert set(ids[i + 12:]) == {"R21-B0R", "R21-CKS", "R21-DN", "RC21.fix", "RC21.grid", "RC21.walk"}
 
 
 # ------------------------------------------------------------------ 什麼時候重跑、提案
@@ -41,7 +43,9 @@ def test_full_rerun_only_when_it_should():
     assert D.due({}, FakeB) == "第一次"
     p = {"h": {1: 1}, "spec": rc20.SPEC_ID, "asof": "2026-12-30", "synthetic": False}
     n = int((FakeB.days > pd.Timestamp("2026-12-30")).sum())
-    assert n < 20 and D.due(p, FakeB) is None and "交易日" in D.due({**p, "asof": "2026-12-05"}, FakeB)
+    assert n >= D.EVERY == 5 and D.due({**p, "asof": "2027-01-20"}, FakeB) is None and "交易日" in D.due({**p, "asof": "2026-12-05"}, FakeB)      # v3.55.0（RC21）重播從 20 日改成 5 日
+    g = {"gates": {"propose": "2026-12-30", "replay": "2027-01-20"}}
+    assert D.gate(g, FakeB, "propose", D.PROPOSE) is (n >= 20) and D.due({**p, **g}, FakeB) is None          # 提案仍是每 20 個交易日，兩道閘門分開
     assert D.due({**p, "spec": "old"}, FakeB) == "規格改變" and D.due({**p, "synthetic": True}, FakeB) == "資料來源改變"
 
 
@@ -54,7 +58,7 @@ def test_proposals_are_append_only_and_tampering_shows():
     a = D.propose(fake_out(), [])
     b = D.propose(fake_out("2027-01-28"), a)
     assert len(b) == 2 and b[0] == a[0] and D.propose(fake_out(), a) == a and D.proposals_ok(b)
-    assert b[1]["h"]["mid"]["action"] == "KEEP_CONTROL" and "新線" in D.propose(fake_out(ok=True), [])[0]["h"]["mid"]["action"]
+    assert b[1]["h"]["mid"]["action"] == "KEEP_CONTROL" and D.propose(fake_out(ok=True), [])[0]["h"]["mid"]["action"] == "NEW_MODEL_REQUIRED"
     c = json.loads(json.dumps(b))
     c[0]["h"]["mid"]["vs_b0r"] = .5
     assert not D.proposals_ok(c) and not D.proposals_ok(b[1:])
@@ -69,7 +73,7 @@ def test_one_step_of_change_is_measured_the_way_the_rule_says():
 # ------------------------------------------------------------------ 預警
 def test_breaker_levels_and_not_enough_data():
     r = np.random.default_rng(0)
-    good, bad = r.normal(.04, .02, 40), r.normal(-.05, .02, 40)
+    good, bad = r.normal(.04, .02, 100), r.normal(-.05, .02, 100)
     assert BK.factor_state(good, .3, np.full(40, .02), "mid") == 0 and BK.factor_state(good[:20], .3, np.full(20, .02), "mid") is None
     assert BK.factor_state(bad, .8, np.full(40, -.001), "mid") == 2
     mix = np.r_[r.normal(.05, .02, 28), r.normal(-.004, .05, 12) - .01]

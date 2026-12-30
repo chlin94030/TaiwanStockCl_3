@@ -107,9 +107,23 @@ class Arena:
         return f - (2 * max(c.fee, c.min_fee / seat) + c.tax + 2 * np.nan_to_num(half + imp, nan=.01))
 
     def known(self, i: int, h: str) -> np.ndarray:
-        """第 i 期決策時可以用的訓練期別。"""
+        """第 i 期決策時可以用的訓練期別。v3.55.0（RC21 P0-6）：不看名義出場日，看那一期每一檔真正結清的那天；最晚結清的再過 5 個交易日才能用。"""
         cut = self.pos[i] if i < self.S else self.pos[-1] + 5
-        return np.flatnonzero(self.pos + self.H[h] + 1 + EMBARGO <= cut)
+        return np.flatnonzero(self.settled(h) + EMBARGO <= cut)
+
+    def settled(self, h: str) -> np.ndarray:
+        """[期] 那一期當標籤用的股票，最晚哪一個交易日結清（延賣算實際賣掉那天）。沒有逐檔紀錄就用名義出場日＋5（延賣超過 5 天的本來就不當標籤）。"""
+        if not hasattr(self, "_set"):
+            self._set = {}
+        if h not in self._set:
+            base = np.asarray(self.pos) + self.H[h] + 1
+            k = np.asarray(self.B.a["FWD_KNOWN"][HK[h]]) if "FWD_KNOWN" in self.B.a else None
+            if k is None:
+                self._set[h] = base + EMBARGO
+            else:
+                use = (k >= 0) & (k <= base[:, None] + EMBARGO) & np.isfinite(np.asarray(self.B.a["FWD"][HK[h]], float))
+                self._set[h] = np.maximum(base, np.where(use, k, -1).max(axis=1))
+        return self._set[h]
 
     def IC(self, h: str, pool: tuple | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """（每期每因子的淨報酬名次相關, 因子彼此相關的累加, 每期有沒有）；缺值超過一半的因子那一期不算。"""
@@ -439,6 +453,12 @@ class Arena:
                 out[i] = v[i] <= np.quantile(x[:-1], q)
         return out
 
+    def down60(self, n: int = 60, lim: float = -.05) -> np.ndarray:
+        """[期] 0050 近 60 個交易日（到名單日收盤為止）的含息報酬有沒有低於 −5%。"""
+        c = np.r_[0.0, np.cumsum(np.log1p(np.nan_to_num(self.M.br)))]
+        p = np.asarray(self.pos) + 1
+        return np.expm1(c[p] - c[np.maximum(p - n, 0)]) < lim
+
     def risk_expo(self) -> np.ndarray:
         """九個指標裡有幾個落在最差兩成：0～2 個照常、3～4 個七成、5 個以上四成。事先寫死。"""
         n = np.sum([self.macro_bad(k) for k in range(self.macro.shape[1])], axis=0)
@@ -453,7 +473,7 @@ def shocks(B) -> np.ndarray | None:
         return None
     w = pd.DataFrame(np.asarray(B.a["WORLD"], float), columns=k)
     r = np.log(w[["SOX", "NVDA", "IXIC"]] / w[["SOX", "NVDA", "IXIC"]].shift(1)).to_numpy()
-    r = np.where(np.abs(r) > 0, r, np.nan)                                                                  # 美股休市（沿用前一場的收盤）＝沒有新的衝擊
+    r[(np.abs(r) == 0).all(axis=1)] = np.nan                                                                # 美股休市＝三個都沿用前一場的收盤；只有一個剛好平盤是真的零，要留著（RC21 P1）
     D, out = len(r), np.full((len(r), 2), np.nan)
     good = np.isfinite(r).all(1)
     ids = np.flatnonzero(good)
@@ -481,10 +501,13 @@ def x_postopen(B, M: L.Market, H: int, lam: float = .1, win: int = 252, need: in
     lo = np.log1p(np.maximum(M.GAP, -.99))
     lc = np.cumsum(np.log1p(np.maximum(M.R, -.99)), axis=0)
     op = np.vstack([np.zeros((1, N)), lc[:-1]]) + lo
+    real = np.asarray(M.buy, bool)                                                                          # 進場那天買得到、出場那天賣得掉，才是一個配對；停牌的零報酬不算
     lb = np.cumsum(np.log1p(M.br))
     ob = np.r_[0.0, lb[:-1]] + np.log1p(M.bgap)
     y = np.full((D, N), np.nan)
     y[: D - H] = np.exp(op[H:] - op[:-H]) - np.exp(ob[H:] - ob[:-H])[:, None]
+    pair = np.zeros((D, N), bool)
+    pair[: D - H] = real[: D - H] & np.asarray(M.sell, bool)[H:] & np.isfinite(y[: D - H])
     ok = np.isfinite(e).all(1)
     out, cur, month = np.full((len(M.pos), N), np.nan), None, None
     for i, t in enumerate(M.pos):
@@ -500,9 +523,13 @@ def x_postopen(B, M: L.Market, H: int, lam: float = .1, win: int = 252, need: in
                 X = e[r]
                 mu, sd = X.mean(0), X.std(0)
                 Xs = np.column_stack([np.ones(len(r)), (X - mu) / np.where(sd > 0, sd, 1.0)])
-                Y = np.clip(np.nan_to_num(y[r]), -.5, .5)
-                A = Xs.T @ Xs / len(r) + lam * np.diag([0.0, 1.0, 1.0])
-                cur = (np.linalg.solve(A, Xs.T @ Y / len(r))[1:], mu, sd)
+                W_ = pair[r].astype(float)                                                                  # 每一檔只用自己真的有的配對；不到 need 筆的不給分
+                Y = np.where(W_ > 0, np.clip(np.nan_to_num(y[r]), -.5, .5), 0.0)
+                n_ = np.maximum(W_.sum(0), 1.0)
+                A = np.einsum("rj,ra,rb->jab", W_, Xs, Xs) / n_[:, None, None] + lam * np.diag([0.0, 1.0, 1.0])
+                A[:, 0, 0] = np.maximum(A[:, 0, 0], 1e-9)
+                b_ = np.linalg.solve(A, (np.einsum("ra,rj->ja", Xs, W_ * Y) / n_[:, None])[:, :, None])[:, 1:, 0].T
+                cur = (np.where(W_.sum(0) >= need, b_, np.nan), mu, sd)
         if cur is not None and ok[d]:
             b, mu, sd = cur
             out[i] = ((e[d] - mu) / np.where(sd > 0, sd, 1.0)) @ b

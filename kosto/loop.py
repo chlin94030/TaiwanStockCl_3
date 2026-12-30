@@ -534,17 +534,34 @@ def read_fills(data: bytes) -> pd.DataFrame:
 
 
 def _ref_open(B, day: str, ticker: str):
+    """成交當天的開盤價（未還原，和券商成交明細同一把尺）。
+    3.55：看盤資料包（Q_O，近 500 個交易日逐日）優先；更早的日子只有訊號日存了收盤價，用當天開收比反推；兩者都沒有就回 None。
+    3.49.1–3.54.0 拿「第幾個交易日」去查「第幾個訊號日」的收盤價：正式資料包每 5 天才有一列訊號日，查到的是別天的價格。"""
+    tix = {str(x): j for j, x in enumerate(B.tickers)}
+    j = tix.get(str(ticker))
+    if j is None:
+        return None
+    qd = [str(pd.Timestamp(x).date()) for x in B.meta.get("q_days") or []]
+    if "Q_O" in B.a and day in qd:
+        o = float(np.asarray(B.a["Q_O"])[qd.index(day), j])
+        if np.isfinite(o) and o > 0:
+            return o
     if "CLOSE" not in B.a or "OC" not in B.a:
         return None
     days = pd.DatetimeIndex(B.days)
     t = int(days.searchsorted(pd.Timestamp(day)))
     if t >= len(days) or str(days[t].date()) != day:
         return None
-    tix = {str(x): j for j, x in enumerate(B.tickers)}
-    j = tix.get(str(ticker))
-    if j is None:
-        return None
-    c, oc = float(np.asarray(B.a["CLOSE"])[t, j]), float(np.asarray(B.a["OC"])[t, j])
+    C = np.asarray(B.a["CLOSE"])
+    if len(C) == len(days):
+        row = t
+    else:
+        sig = np.asarray(B.a["sig_pos"] if "sig_pos" in B.a else pd.DatetimeIndex(days).searchsorted(pd.DatetimeIndex(B.sig_dates)))
+        hit = np.flatnonzero(sig == t)
+        if not len(hit) or len(sig) != len(C):
+            return None
+        row = int(hit[0])
+    c, oc = float(C[row, j]), float(np.asarray(B.a["OC"])[t, j])
     return c / (1 + oc) if np.isfinite(c) and np.isfinite(oc) and c > 0 else None
 
 

@@ -41,7 +41,7 @@ def hero(rc: dict) -> str:
 def render(rc: dict | None, names: dict, zh: dict, lines: list | None = None, proposals: list | None = None) -> None:
     """names＝{代號: 公司名}；zh＝{因子: 白話}；lines＝影子線封存比較（res['lines']['rows']）。"""
     if not (rc or {}).get("h"):
-        st.info("還沒有結果。更新後的第一次每日研究會整套跑一次（約 5～10 分鐘），之後每 20 個交易日重跑；每天都會封存九條線的名單。")
+        st.info("還沒有結果。更新後的第一次每日研究會整套跑一次（約 5～10 分鐘），之後每 5 個交易日重跑；登錄的線每天封存，權重提案每 20 個交易日一次。")
         real_first()
         put(card("還缺哪些資料", "沒有資料的訊號不給分，也不拿別的數字代替。", V.gaps(_blocked())))
         return
@@ -182,10 +182,14 @@ def combined(rc: dict) -> None:
 
 
 def daily(rc: dict, hs: list, names: dict, LINES: dict, lines: list | None, proposals: list | None) -> None:
+    from .rc20_daily import fixed_weights, since
+    ds = [since(k) for k in LINES]
+    when = "、".join(f"{ds.count(d)} 條從 {d[5:].replace('-', '/')} 起算" for d in sorted(set(ds)))
     t = rc.get("today") or {}
-    rs = [r for r in lines or [] if str(r.get("key", "")).startswith("R20-")]
-    tb = [[V.e(LINES[k][2]), "、".join(ZH_H[h] for h in LINES[k][1]), *[str(sum(int(r.get(c) or 0) for r in rs if r["key"] == k)) for c in ("sealed", "comparable", "independent", "proven")], "權重寫死" if k not in ("R20-OPEN", "R20-FREE", "R20-MS") else "規則寫死，每季重估；要升級得先凍結成新代號"] for k in LINES]
-    put(card("九條線，每天封存", f"{rc['since']} 起，每天和現行模型用同一套規則封存：23:00 以後、開盤以前、不能覆寫，GitHub 另外記收件時間。到期、不重疊的份數夠了才比較。", ui.table(["線", "期間", "已封存", "已到期可比", "不重疊", "能證明早於開盤", "性質"], tb, left=(0, 1, 6))))
+    rs = [r for r in lines or [] if str(r.get("key", "")).startswith(("R20-", "R21-"))]
+    kind = lambda k: "權重寫死" if fixed_weights(k) else "規則寫死，每季重估；對照組，不是候選" if k == "R21-B0R" else "規則寫死，每季重估；要升級得先凍結成新代號"
+    tb = [[V.e(LINES[k][2]), "、".join(ZH_H[h] for h in LINES[k][1]), *[str(sum(int(r.get(c) or 0) for r in rs if r["key"] == k)) for c in ("sealed", "comparable", "independent", "proven")], kind(k)] for k in LINES]
+    put(card("登錄的線，每天封存", f"{when}，每天和現行模型用同一套規則封存：23:00 以後、開盤以前、不能覆寫，GitHub 另外記收件時間。到期、不重疊的份數夠了才比較。", ui.table(["線", "期間", "已封存", "已到期可比", "不重疊", "能證明早於開盤", "性質"], tb, left=(0, 1, 6))))
     for h in hs:
         put(card(f"{TITLE[h]}：失效預警", "", V.alarm(((t.get("now") or {}).get(h) or {}).get("_alarm"))))
     p = [x for x in reversed(proposals or [])][:6]

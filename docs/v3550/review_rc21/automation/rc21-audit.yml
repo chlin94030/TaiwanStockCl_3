@@ -1,0 +1,63 @@
+name: KOSTO RC21 read-only replay
+"on":
+  workflow_dispatch:
+  schedule:
+    - cron: "53 15 * * 1-5"
+    - cron: "49 22 * * 1-5"
+permissions:
+  contents: read
+concurrency:
+  group: kosto-rc21-audit
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install project numerical dependencies
+        run: |
+          set -euo pipefail
+          grep -E '^(numpy|pandas)==' requirements-lock.txt > audit-libs.txt
+          python -m pip install -r audit-libs.txt
+      - name: Fetch a non-synthetic evidence pair from this private repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh repo view --json visibility --jq .visibility)" = PRIVATE
+          mkdir inputs
+          gh release download kosto-research --pattern rc20_pack.npz --pattern rc20_evidence.zip --dir inputs
+          sha256sum inputs/* > input-sha256.txt
+          python - <<'PY'
+          import datetime as dt, zipfile, json
+          from zoneinfo import ZoneInfo
+          with zipfile.ZipFile('inputs/rc20_evidence.zip') as z:
+              m = json.loads(z.read('fingerprint.json'))
+          if m.get('synthetic') is not False:
+              raise SystemExit('No nonsynthetic pack')
+          lag=(dt.datetime.now(ZoneInfo('Asia/Taipei')).date()-dt.date.fromisoformat(m['asof'])).days
+          if not 0 <= lag <= 45:
+              raise SystemExit('Full replay package outside coarse 45-day limit')
+          print('Evidence as of',m['asof'],'calendar lag',lag)
+          PY
+      - name: Reproduce and sample
+        run: |
+          set -euo pipefail
+          python verification/rc20_recompute.py inputs/rc20_pack.npz inputs/rc20_evidence.zip --all
+          python verification/replay21.py --project . --pack inputs/rc20_pack.npz --evidence inputs/rc20_evidence.zip --out result
+          cp input-sha256.txt result/
+          echo "Read-only retrospective check. No trading approval. No new independent observations from reruns." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rc21-check-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            result/sensitivity.csv
+            result/input-sha256.txt
+          if-no-files-found: error
+          retention-days: 14
