@@ -11,49 +11,51 @@
   "revenue": "2026-12-01 12:12 HTTPSConnectionPool(host='mopsov.twse.com.tw', port=443): Max retries exceeded with url: /nas/t21/sii/t21sc03_115_10_0.html (Caused by SSLError(SSLError(1, '[SSL: SSLV3_ALERT_HANDSHAK",
   "shares:TWSE": "2026-12-29 01:45 收到 HTML 而非 JSON（網站維護或封鎖）"
  },
- "checked_at": "2026-12-30 17:30:15+08:00",
+ "checked_at": "2026-12-30 23:27:10+08:00",
  "percent": 1.0,
  "complete": true,
  "stage": "done",
  "latest": {
-  "price": "2026-12-29",
-  "institutional": "2026-12-29",
-  "margin": "2026-12-29",
-  "valuation": "2026-12-29"
+  "price": "2026-12-30",
+  "institutional": "2026-12-30",
+  "margin": "2026-12-30",
+  "valuation": "2026-12-30"
  },
- "run_started": "2026-12-30T05:32:26Z",
+ "run_started": "2026-12-30T15:03:27Z",
  "research": {
-  "last_date": "2026-12-22",
-  "data_date": "2026-12-29",
-  "built": "2026-12-30T17:11:09+08:00",
+  "last_date": "2026-12-30",
+  "data_date": "2026-12-30",
+  "built": "2026-12-30T23:08:46+08:00",
   "synthetic": false
  },
  "fast": {
   "ok": true,
-  "date": "2026-12-29",
+  "date": "2026-12-30",
   "have": 32,
   "expected": 32,
   "missing": [],
   "why": "",
-  "at": "2026-12-30 17:19:15"
+  "at": "2026-12-30 23:15:12"
  },
  "seal": {
-  "official": "2026-12-29",
-  "list": "2026-12-22",
+  "official": "2026-12-30",
+  "list": "2026-12-30",
   "list_sealed": true,
-  "list_at": ""
+  "list_at": "2026-12-30T23:12:48+08:00"
  },
  "last_run": {
-  "event": "workflow_dispatch",
-  "schedule": "",
-  "recorded": "2026-12-30 17:30",
-  "started": "12/30 13:32",
-  "data_min": 2.2,
+  "event": "schedule",
+  "schedule": "13,43 7-11 * * 1-5",
+  "recorded": "2026-12-30 23:27",
+  "started": "12/30 23:03",
+  "due": "19:43",
+  "delay_min": 200.4,
+  "data_min": 3.2,
   "data_slowest": "data (misc)",
-  "finish_start": "17:09",
-  "core_min": 6.0,
-  "extras_min": 10.4,
-  "published": "17:19",
-  "total_min": 237.8
+  "finish_start": "23:06",
+  "core_min": 5.9,
+  "extras_min": 11.1,
+  "published": "23:15",
+  "total_min": 23.7
  }
 }
