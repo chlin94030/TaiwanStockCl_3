@@ -1,9 +1,9 @@
 {
  "groups": {
-  "price": 0.9996,
-  "institutional": 0.9996,
-  "margin": 0.9996,
-  "valuation": 0.9996,
+  "price": 1.0,
+  "institutional": 1.0,
+  "margin": 1.0,
+  "valuation": 1.0,
   "misc": 1.0
  },
  "blocked": {
@@ -11,8 +11,8 @@
   "revenue": "2026-12-01 12:12 HTTPSConnectionPool(host='mopsov.twse.com.tw', port=443): Max retries exceeded with url: /nas/t21/sii/t21sc03_115_10_0.html (Caused by SSLError(SSLError(1, '[SSL: SSLV3_ALERT_HANDSHAK",
   "shares:TWSE": "2026-12-29 01:45 收到 HTML 而非 JSON（網站維護或封鎖）"
  },
- "checked_at": "2026-12-30 00:03:17+08:00",
- "percent": 0.9997,
+ "checked_at": "2026-12-30 10:05:34+08:00",
+ "percent": 1.0,
  "complete": true,
  "stage": "done",
  "latest": {
@@ -21,12 +21,21 @@
   "margin": "2026-12-29",
   "valuation": "2026-12-29"
  },
- "run_started": "2026-12-29T15:45:15Z",
+ "run_started": "2026-12-30T01:40:13Z",
  "research": {
   "last_date": "2026-12-22",
   "data_date": "2026-12-29",
-  "built": "2026-12-29T23:55:54+08:00",
+  "built": "2026-12-30T09:46:17+08:00",
   "synthetic": false
+ },
+ "fast": {
+  "ok": true,
+  "date": "2026-12-29",
+  "have": 32,
+  "expected": 32,
+  "missing": [],
+  "why": "",
+  "at": "2026-12-30 09:53:00"
  },
  "seal": {
   "official": "2026-12-29",
@@ -35,17 +44,16 @@
   "list_at": ""
  },
  "last_run": {
-  "event": "schedule",
-  "schedule": "13,43 7-11 * * 1-5",
-  "recorded": "2026-12-30 00:03",
-  "started": "12/29 23:45",
-  "due": "19:43",
-  "delay_min": 242.2,
-  "data_min": 8.7,
+  "event": "workflow_dispatch",
+  "schedule": "",
+  "recorded": "2026-12-30 10:05",
+  "started": "12/30 09:40",
+  "data_min": 4.5,
   "data_slowest": "data (misc)",
-  "finish_start": "23:54",
-  "core_min": 5.4,
-  "published": "00:02",
-  "total_min": 18.1
+  "finish_start": "09:44",
+  "core_min": 4.9,
+  "extras_min": 11.7,
+  "published": "09:53",
+  "total_min": 25.4
  }
 }
