@@ -244,7 +244,7 @@ E_mom,v1,tw_price,部件,ETF,見總表,—,當日收盤後,—,見總表,,kosto/
 E_trend,v1,tw_price,部件,ETF,見總表,—,當日收盤後,—,見總表,,kosto/etfscore.py:73,研究,見總表「首次列入」,,kosto/etfscore.py,families_at,,21a8b092eab3,,,,是
 E_risk,v1,tw_price,部件,ETF,見總表,—,當日收盤後,—,見總表,,kosto/etfscore.py:73,研究,見總表「首次列入」,,kosto/etfscore.py,families_at,,21a8b092eab3,,,,是
 E_inc,v1,tw_price,部件,ETF,見總表,—,當日收盤後,—,見總表,,kosto/etfscore.py:73,研究,見總表「首次列入」,,kosto/etfscore.py,families_at,,21a8b092eab3,,,,是
-E_prem,v1,見總表,顯示,ETF,見總表,—,淨值公布後,—,見總表,,app.py:7907,畫面,見總表「首次列入」,,app.py,etf_rank_section,,d74a211bbb57,,,,是
+E_prem,v1,見總表,顯示,ETF,見總表,—,淨值公布後,—,見總表,,app.py:7971,畫面,見總表「首次列入」,,app.py,etf_rank_section,,d74a211bbb57,,,,是
 kite_w1,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/kite.py:144,畫面,見總表「首次列入」,,kosto/kite.py,conditions,,6174f1cfdddf,,,,是
 kite_w2,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/kite.py:144,畫面,見總表「首次列入」,,kosto/kite.py,conditions,,6174f1cfdddf,,,,是
 kite_o2,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/kite.py:144,畫面,見總表「首次列入」,,kosto/kite.py,conditions,,6174f1cfdddf,,,,是
@@ -288,7 +288,7 @@ facet_fund,v1,tw_revenue,顯示,TW,見總表,—,法定申報期限（次月 10 
 facet_chip,v1,tw_margin,顯示,TW,見總表,—,當日約 21:00 融資券公布後,—,見總表,,kosto/facets.py:104,畫面,見總表「首次列入」,,kosto/facets.py,positions,,1f2a9839e6c9,,,,是
 facet_value,v1,tw_valuation,顯示,TW,見總表,—,當日收盤後（證交所／櫃買每日本益比表）,—,見總表,,kosto/facets.py:104,畫面,見總表「首次列入」,,kosto/facets.py,positions,,1f2a9839e6c9,,,,是
 facet_calm,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/facets.py:104,畫面,見總表「首次列入」,,kosto/facets.py,positions,,1f2a9839e6c9,,,,是
-facet_points,v1,tw_margin,顯示,TW,見總表,—,當日約 21:00 融資券公布後,—,見總表,,kosto/facets.py:146,畫面,見總表「首次列入」,,kosto/facets.py,points,,1ec57ce0a3ad,,,,是
+facet_points,v1,tw_margin,顯示,TW,見總表,—,當日約 21:00 融資券公布後,—,見總表,,kosto/facets.py:146,畫面,見總表「首次列入」,,kosto/facets.py,points,,9c96d84b8f64,,,,是
 market_split,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/lagwhy.py:76,畫面,見總表「首次列入」,,kosto/lagwhy.py,heavy,,c2f214d9276c,,,,是
 family_gate,v1,見總表,風控,TW,見總表,—,不重疊名單結清後,—,見總表,,kosto/capgate.py:158,風控,見總表「首次列入」,,kosto/capgate.py,total,,15c0858bd570,,,是,
 seal_receipt,v1,見總表,風控,TW,見總表,—,上傳當下,—,見總表,,kosto/receipts.py:71,風控,見總表「首次列入」,,kosto/receipts.py,check,,97f4d210fae5,,,是,

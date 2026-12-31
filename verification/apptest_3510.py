@@ -57,16 +57,17 @@ def main() -> dict:
         return at, t, used
 
     def cells(x):
-        """頁首右邊的四個數字：使用狀態、因模型可新增、資料品質、模型信心。"""
-        m = re.search(r"<section class='kd-hd[^']*'>.*?<dl>(.*?)</dl>", x, re.S)
-        return "stop" if "class='warn'><dt>使用狀態" in m[1] else "", re.findall(r"<dt>(.*?)</dt><dd>(.*?)</dd>", m[1])
+        """頁首右邊的三格（3.56.0：因模型可新增、換名單、今天的資料；資料品質與模型信心留在系統狀態）。"""
+        m = re.search(r"<section class='kd-hd([^']*)'>.*?<div class='lx-3'>(.*?)</section>", x, re.S)
+        z = re.findall(r"<span class='t'>(.*?)</span>(.*?)</p>", m[2], re.S)
+        return "stop" if " off" in m[1] else "", [(a, re.sub(r"<[^>]+>", " ", b).strip()) for a, b in z]
 
     def road(x):
-        """六道關卡：文字停在第幾關、實心的有幾格，兩個要一致。"""
-        s = x[x.index("<div class='cap'>"):]
+        """六道關卡：實心幾格、停在哪一關。"""
+        s = x[x.index("<span class='t'>因模型可新增"):]
         s = s[:s.index("</p>")]
-        k = s.count("<li class='ok'")
-        assert (k == 6 or f"卡在第 {k + 1} 關" in s) and s.count("<li") == 6 and s.count("<path class='ok'") == k
+        k = s.count("<i class='on'")
+        assert s.count("<i class=") == 6 and (k == 6 or s.count("<i class='at'") == 1 and "卡在<b>" in s)
         return k, s
     out = {}
     try:
@@ -74,10 +75,10 @@ def main() -> dict:
         # ---------------------------------------------------------------- 資料過期（示範資料停在過去）
         at, x, _ = page("home")
         c, q = cells(x)
-        assert c == "stop" and [a for a, _ in q] == ["使用狀態", "因模型可新增", "資料品質", "模型信心"] and "暫停" in dict(q)["使用狀態"] and dict(q)["因模型可新增"] == "0%", q
+        assert c == "stop" and [a for a, _ in q][:2] == ["因模型可新增", "換名單"] and q[2][0].endswith("的資料") and "還沒更新" in q[2][1] and dict(q)["因模型可新增"].startswith("0%"), q
         assert "今日排名暫停：研究資料只到" in x and "下一次：" in x                                                    # 暫停、資料截至哪一天、下次檢查：以前是四格，現在寫在標題與第二行
         k, s = road(x)
-        assert k == 0 and "研究資料過期" in s                                                                       # 資料過期：停在第一關
+        assert k == 0 and "資料最新" in s                                                                       # 資料過期：停在第一關
         assert "設計分數" not in x and "工程分" not in x                                                             # 首頁不放設計分數
         out["過期"] = dict(q)
         # ---------------------------------------------------------------- 資料是新的，模型還沒過檢查點
@@ -90,20 +91,20 @@ def main() -> dict:
             c, q = cells(x)
             q = dict(q)
             k, s = road(x)
-            assert c == "" and q["使用狀態"] == "只供觀察" and q["因模型可新增"] == "0%" and re.search(r"<h1>中線名單 \d+ 檔", x) and k >= 1
-            stop = re.search(r"卡在第 \d 關「(.*?)」", s)[1]
+            assert c == "" and q["因模型可新增"].startswith("0%") and re.search(r"<h1>中線 \d+ 檔", x) and k >= 1
+            stop = re.search(r"卡在<b>(.*?)</b>", s)[1]
             out["新鮮"] = {**q, "關卡": k, "卡在": stop}
-            pos = [x.index(z) for z in ("class='kd-hd", "class='kd-ts n4'", "class='kd-bd'")]
+            pos = [x.index(z) for z in ("class='kd-hd", "<section class='lx'>", "class='lx-pl'", "class='kd-ts n3'")]
             assert pos == sorted(pos) and not u, pos                                                                 # 先看能不能用、停在哪一關，再看名單；沒有照片
-            assert x[pos[0]:pos[2]].count("只供觀察") <= 2, x[pos[0]:pos[2]].count("只供觀察")
+            assert x[pos[0]:pos[3]].count("只供觀察") <= 2, x[pos[0]:pos[3]].count("只供觀察")
             # 風控：不能做的原因在金額前面
             a, b = x.index("先看這幾件不行的"), x.index("試算金額")
             assert a < b and "模型此刻不新增部位" in x[a:b]
             assert not ACT.search(x), ACT.findall(x)
             at, x, u = page("picks")
             brief = "".join(str(m.value) for m in at.tabs[0].markdown)
-            n = brief.count("<details class='r'>")                                                                 # 每一檔（不只前三檔）都有理由、要注意的事、資料日期、權重、成本、最差的一次、什麼情況算看錯
-            assert n >= 3 and all(brief.count(z) == n for z in ("class='c k-tech", "class='c k-fund", "class='c k-chip", "class='c k-value", "class='c w'", "什麼情況算看錯", "模型怎麼給分")) and "持有 20 個交易日" in x
+            n = brief.count("<details class='lx-r'>")                                                                 # 每一檔（不只前三檔）都有理由、要注意的事、資料日期、權重、成本、最差的一次、什麼情況算看錯
+            assert n >= 3 and all(brief.count(z) == n for z in ("class='lx-5'", "class='lx-eq'", "class='lx-c'", "class='lx-sum'", "<div class='hs'>什麼情況算看錯", "模型怎麼給分")) and "持有 20 個交易日" in x
             assert brief.count("紙上權重，不是建議部位") == n and brief.count("來回成本") == n and brief.count("最差的一次") == n and "截至" in brief
             w = [float(z) for z in re.findall(r"class='(?:ad|su) k-\w+'><span>[^<]*</span><i><u style='width:([\d.]+)%'", brief)]
             assert w and max(w) == 100.0                                                                           # 模型給分那幾條共用一把尺：每一檔最長的一條剛好滿格
@@ -113,7 +114,7 @@ def main() -> dict:
             next(g for g in at.button_group if g.key == "pick_h").set_value(["short"])                              # 切到短線：和中線重複的只列一行
             at.run()
             y = "".join(str(m.value) for m in at.tabs[0].markdown)
-            dup, cards = y.count("也選到；用的是同一組分數，不是多一個理由"), y.count("<details class='r'>")
+            dup, cards = y.count("也選到；用的是同一組分數，不是多一個理由"), y.count("<details class='lx-r'>")
             assert not at.exception and 0 < dup <= cards, y[:400]
             out["短線"] = {"和中線重複": dup, "檔數": cards}
             at, x, _ = page("alloc")
@@ -150,7 +151,7 @@ def main() -> dict:
         F.index = RO.index = lambda: {}
         try:
             _, x, u = page("home")
-            assert not u and "/road/gate" not in x and dict(cells(x)[1])["因模型可新增"] == "0%"
+            assert not u and "/road/gate" not in x and dict(cells(x)[1])["因模型可新增"].startswith("0%")
         finally:
             F.index, RO.index = keep, keep2
         return {"ok": True, "seconds": round(time.time() - t0), **out}

@@ -65,10 +65,10 @@ def main() -> dict:
     def rows(x):
         """名單總表 → {代號: {面向: (結論, 位置)}}。"""
         out = {}
-        for r in re.findall(r"<details class='r'>(.*?)</summary>", x, re.S):
-            t = re.search(r"stock\?s=([0-9A-Z]+)", r)[1]
-            out[t] = {k: (a, b) for k, a, b in re.findall(r"class='c k-(\w+) \w+(?: ref)?'>.*?<span class='tg \w+'>(.*?)</span>(?:<em>(\d+)</em>)?", r, re.S)}
-            out[t]["line"] = re.search(r"<div class='q'>.*?<p>(.*?)</p>", r, re.S)[1]
+        for r in re.findall(r"<details class='lx-r'>(.*?)<p class='go'>", x, re.S):                                      # 3.56.0：柱子的等級（hi／md／lo）取代「前 30%／中段／後 40%」四個字
+            t = re.search(r"<span>([0-9A-Z]+)　", r)[1]
+            out[t] = {k: ({"hi": "前 30%", "md": "中段", "lo": "後 40%"}[a], b) for k, a, b in re.findall(r"<li class='k-(\w+) (hi|md|lo)(?: ref)?'.*?<em>(\d+)</em></li>", r[:r.index("</summary>")], re.S)}
+            out[t]["line"] = re.search(r"<p class='lx-ln'>(.*?)</p>", r, re.S)[1]
         return out
     out = {}
     try:
@@ -77,7 +77,7 @@ def main() -> dict:
         at, x = page("home")
         assert "今日排名暫停：研究資料只到" in x and any("當時的名單與理由（回顧，不是今天的名單）" in e.label for e in at.expander)
         inner = "".join(str(m.value) for e in at.expander if "當時的名單與理由" in e.label for m in e.markdown)
-        assert "class='kd-bd'" in inner and x.count("class='kd-bd'") == inner.count("class='kd-bd'") and re.search(r"\d\d/\d\d 收盤價</span>", inner)
+        assert "<section class='lx'>" in inner and x.count("<section class='lx'>") == inner.count("<section class='lx'>")
         # ---------------------------------------------------------------- 資料是新的
         from kosto import freshness as FR
         from kosto import quotes as QT
@@ -96,14 +96,13 @@ def main() -> dict:
                 assert said == on and (on or "沒有一面在前 30%" in v["line"]), (t, v)
             all3 = [t for t, v in home.items() if "都在前 30%" in v["line"]]
             title = re.search(r"<h1>(.*?)</h1>", x)[1]
-            assert "分數主要來自" in title and "這份名單只供研究" in x and "不是上漲機率" in x
-            assert "占分數" in x
+            assert re.search(r"中線 \d+ 檔，.*分</span>", title) and "只供研究" in x and "不是上漲機率" in x and "滿分 100" in x
             out["首頁"] = {"檔數": len(home), "三面都在前 30%": all3, "標題": re.sub("<[^>]+>", "", title)}
             # 今日選股：同一份名單、同一套結論
             at, x = page("picks")
             pick = rows("".join(str(m.value) for m in at.tabs[0].markdown))
             assert pick == home, "首頁和選股頁說的不一樣"
-            assert "歷史門檻" in x and "在同池前 30% 的那一群，過去有沒有比較好" in x and "沒有扣成本" in x
+            assert "歷史門檻" in x and "前 30% 的那一群，過去有沒有比較好" in x and "沒有扣成本" in x
             cmp_ = "".join(str(m.value) for m in at.tabs[1].markdown)
             assert "kd-vs" in cmp_ and cmp_.count("class='nm'") >= 2
             # 個股診斷：名單第一檔和名單外的一檔

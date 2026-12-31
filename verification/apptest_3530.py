@@ -65,11 +65,11 @@ def main() -> dict:
     def rows(x):
         """名單總表 → {代號: {總分, 六塊（從堆疊圖的讀屏文字）, 每一欄的加減分, 是不是參考}}。"""
         out = {}
-        for r in re.findall(r"<details class='r'>(.*?)</summary>", x, re.S):
-            t = re.search(r"stock\?s=([0-9A-Z]+)", r)[1]
-            lab = re.search(r"<div class='sk'[^>]*aria-label='(.*?)'", r)[1]
-            out[t] = {"total": float(re.search(r"<div class='tt'><b>(-?\d+)</b>", r)[1]), "parts": {k: num(v) for k, v in (z.rsplit(" ", 1) for z in lab.split("、"))},
-                      "cells": {k: ("參考" if v == "參考" else num(v), bool(ref)) for k, ref, v in re.findall(r"class='c k-(\w+) \w+( ref)?'>.*?<b class='pt'>(.*?)</b>", r, re.S)}}
+        for r in re.findall(r"<details class='lx-r'>(.*?)<p class='go'>", x, re.S):                                      # 3.56.0：一檔一列、點開看五個面向；總分改成滿分 100
+            t = re.search(r"<span>([0-9A-Z]+)　", r)[1]
+            s = re.search(r"<div class='lx-sum'>.*?<p>(.*?)</p>", r, re.S)[1]
+            out[t] = {"total": float(re.search(r"aria-label='總分 (\d+)，滿分 100'", r)[1]), "parts": {k: num(v) for k, v in (z.rsplit(" ", 1) for z in re.findall(r"<span class='k-\w+'>(.*?)</span>", s))},
+                      "cells": {k: ("參考" if v == "參考" else num(v), bool(ref)) for k, ref, v in re.findall(r"<li class='k-(\w+)( ref)?'><b>.*?<strong>(.*?)</strong>", r[r.index("class='lx-5'"):], re.S)}}
         return out
     out = {}
     from kosto import facets as FA
@@ -84,7 +84,7 @@ def main() -> dict:
         zh = {**FA.ZH, "size": FA.SIZE_ZH}
         assert len(h) >= 3
         for t, v in h.items():
-            assert abs(sum(v["parts"].values()) - v["total"]) <= .5 + .05 * len(v["parts"]) + 1e-9, (t, v)                    # 六塊（各四捨五入到 0.1）相加＝總分（四捨五入到整數）
+            assert abs(50 + sum(v["parts"].values()) - v["total"]) <= .5 + .05 * len(v["parts"]) + 1e-9, (t, v)                    # 六塊（各四捨五入到 0.1）相加＝總分（四捨五入到整數）
             for k, (p, ref) in v["cells"].items():
                 assert (p == "參考") == ref and (ref or abs(p - v["parts"].get(zh[k], 0.0)) < .051), (t, k, p, v["parts"])                # 欄位寫的和圖上的是同一個數字
         # 和模型自己的分數相同：直接從研究結果讀
@@ -94,22 +94,22 @@ def main() -> dict:
         from kosto import frontpage as FP
         B, hb = Bundle.load(ROOT / "artifacts" / "bundle.npz"), res["horizons"]["mid"]
         cp = hb["chosen_pool"]
-        want = {r["ticker"]: 100 * sum(d["contrib"] for d in r["detail"]) for r in FP.explain(B, hb["latest"], cp["rule"], int(cp["size"]))}
+        want = {r["ticker"]: 50 + 100 * sum(d["contrib"] for d in r["detail"]) for r in FP.explain(B, hb["latest"], cp["rule"], int(cp["size"]))}
         assert set(want) == set(h) and all(abs(want[t] - h[t]["total"]) <= .5 for t in h), (want, {t: v["total"] for t, v in h.items()})
         sh = FA.share(hb["latest"]["weights"])
         assert all(ref == (sh[k] <= 1e-6) for v in h.values() for k, (_, ref) in v["cells"].items())
         seal = re.search(r"<svg class='mt-seal.*?</svg>", x, re.S)[0]
-        assert x.count("class='mt-seal") == 1 and "由名單的雜湊畫出" in seal and "kd-rg" in x and "分數主要來自" in x
+        assert x.count("class='mt-seal") == 1 and "由名單的雜湊畫出" in seal and "lx-rg" in x and re.search(r"<h1>中線 \d+ 檔，", x)
         out["首頁"] = {"檔數": len(h), "參考欄": sorted(k for k, (_, r) in next(iter(h.values()))["cells"].items() if r)}
         at, x = page("picks")
         assert rows("".join(str(m.value) for m in at.tabs[0].markdown)) == h and re.search(r"<svg class='mt-seal.*?</svg>", x, re.S)[0] == seal            # 同一份名單，同一個章
-        ci = x[x.index("class='kd-tb kd-ci'"):]
-        ci = ci[: ci.index("</table>")]
-        assert ci.count("<tr>") == 10 and "27 個比較一起做 Holm 校正" in x and set(re.findall(r"<td class='l'>(.*?)</td>", ci)) <= {"校正後仍成立", "看不出差別", "–"}
+        ci = x[x.index("class='lx-pf'"):]                                                                                    # 3.56.0：同一組數字，表格換成圖
+        ci = ci[: ci.index("</ul>")]
+        assert ci.count("<li ") == 9 and "27 個比較一起校正" in x and set(re.findall(r"<em>(.*?)</em>", ci)) <= {"站得住", "看不出差別", "還沒定論"}
         t = next(iter(h))
         _, x = page("stock", query={"s": t})
         one = x[x.index("class='kd-bd one'"):]
-        assert f"<b>{h[t]['total']:.0f}</b><small>分</small>" in one and "過去比同池" in one
+        assert f"aria-label='總分 {h[t]['total']:.0f}，滿分 100'" in one and "過去比同池" in one
         at, x = page("validate")
         for lab in ("重估與權重", "選池與籌碼", "應封清單"):
             body = "".join(str(m.value) for tb in at.tabs if tb.label == lab for m in tb.markdown)

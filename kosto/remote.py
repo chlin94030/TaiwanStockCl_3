@@ -51,6 +51,29 @@ def release_info(repo: str, tag: str, token: str | None = None) -> dict:
             "assets": {a["name"]: {"size": a["size"], "updated_at": a["updated_at"]} for a in j.get("assets", [])}}
 
 
+def asset_mark(repo: str, tag: str, name: str, token: str | None = None) -> str:
+    """v3.56.0 這個檔現在是哪一份：公開 repo 用下載網址的轉址（每次上傳都會換一個編號），不用 GitHub API。
+    API 沒帶權杖時每個 IP 一小時只有 60 次，Streamlit 雲端很多 App 共用同一個 IP，常常查不到，App 就一直顯示昨天的資料。
+    私人 repo 或轉址看不懂時才查 API；都不行回空字串。"""
+    from urllib.parse import urlsplit
+    u = f"https://github.com/{repo}/releases/download/{tag}/{name}"
+    try:
+        for _ in range(4):                                                 # repo 改過名字會先轉到新名字
+            r = requests.head(u, allow_redirects=False, timeout=15)
+            if r.status_code not in (301, 302, 303, 307, 308):
+                break
+            u = r.headers.get("Location", "")
+            s = urlsplit(u)
+            if s.netloc and s.netloc != "github.com":
+                return s.path.rsplit("/", 1)[-1]
+    except requests.RequestException:
+        pass
+    try:
+        return str((release_info(repo, tag, token).get("assets", {}).get(name) or {}).get("updated_at") or "")
+    except requests.RequestException:
+        return ""
+
+
 def upload_asset(repo: str, tag: str, path: str, token: str) -> None:
     """Upload (replace) a release asset with plain HTTPS — no gh CLI needed (local fallback runs).
     v3.55.0：先用暫名整個傳完，才刪舊的、改名。以前先刪再傳，傳到一半斷線就兩份都沒有；現在最壞是舊的還在。"""

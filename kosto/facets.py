@@ -150,6 +150,8 @@ def points(detail: list[dict] | None) -> dict:
         k = facet_of(d["factor"])
         out[k if k in out else "size"] = out.get(k, 0.0) + 100 * float(d["contrib"])
     out["total"] = sum(out[k] for k in BLOCKS)
+    c = max(1.0, sum(abs(float(d.get("coef") or 0.0)) for d in detail or []))     # v3.56.0 滿分 100：同池平均＝50。模型係數合計 1，所以就是「每一項贏過同池多少」照重要性平均；缺值的那一項算 50。
+    out["k"], out["s100"] = 1 / c, 50 + out["total"] / c                         # 每一檔都用同一把尺（不照缺幾項放大），名次才不會變
     return out
 
 

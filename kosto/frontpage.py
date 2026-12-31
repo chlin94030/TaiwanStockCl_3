@@ -66,7 +66,7 @@ def same_config(cfg: dict, a: str = "short", b: str = "mid") -> bool:
 
 
 # ================================================================ v3.49.7 三個問題（RC14 第 15 頁）
-MODE3 = {"stop": "資料不足", "observe": "僅觀察", "review": "可研究"}
+MODE3 = {"wait": "僅觀察", "stop": "資料不足", "observe": "僅觀察", "review": "可研究"}
 ZH_FIRST = {"price": ("證交所／櫃買中心每日收盤", "交易日約 14:30 後"), "institutional": ("證交所／櫃買中心三大法人", "交易日約 15:00～16:30"), "margin": ("證交所／櫃買中心融資融券", "交易日約 21:00 後"),
             "valuation": ("證交所／櫃買中心本益比、淨值比", "交易日約 17:00 後"), "revenue": ("公開資訊觀測站月營收", "每月 10 日前；模型一律從 10 日起才使用"), "world": ("國際市場收盤", "美股在隔天清晨收盤")}
 
@@ -78,7 +78,7 @@ def gate(s: dict, watch: list | None = None, last_trade=None, avail: float | Non
     if m == "review" and hold:
         m, why = "observe", f"{len(hold)} 個必要因子的缺值率超過凍結底線，等人工確認"
     return {"mode": m, "zh": MODE3[m], "why": why, "holds": [w["factor"] for w in hold], "last_trade": last_trade, "avail": avail,
-            "act": {"stop": "不要用這份名單新增部位；下面的名單保留原本的日期，只供回顧", "observe": "可以看、可以研究；現在不提供操作提示", "review": "可以進入人工複核；是否下單由你決定"}[m]}
+            "act": {"stop": "不要用這份名單新增部位；下面的名單保留原本的日期，只供回顧", "wait": "今天的資料還在整理；下面是前一個交易日的定版，不給價位", "observe": "可以看、可以研究；現在不提供操作提示", "review": "可以進入人工複核；是否下單由你決定"}[m]}
 
 
 def source_of_factor(name: str) -> str:

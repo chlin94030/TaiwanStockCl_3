@@ -99,4 +99,4 @@ def test_cost_note_written():
 
 def test_version():
     from kosto import __version__
-    assert __version__ == "3.55.0"
+    assert __version__ == "3.56.0"

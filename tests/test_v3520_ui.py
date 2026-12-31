@@ -48,7 +48,7 @@ def test_home_and_picks_have_no_pictures():
 def test_an_expired_day_hides_the_old_list_on_the_front_page():
     """標題說「今日排名暫停」，下面就不能再擺一份有名次、有價格的名單。"""
     s = func("page_home")
-    a = s[s.index("if paused():"):s.index("header_tail(")]
+    a = s[s.index("if paused() and not data_wait():"):s.index("header_tail(")]
     assert "st.expander(" in a and "回顧，不是今天的名單" in a and a.count("why_section") == 2 and a.index("st.expander(") < a.index("why_section")
     assert '"day"' in func("list_board") or 'day=f"{data_day(B):%m/%d} "' in func("board_kw")
 

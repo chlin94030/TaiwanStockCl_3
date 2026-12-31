@@ -39,7 +39,7 @@ def spark(y, w: int = 88, h: int = 26, cls: str = "") -> str:
 
 
 # ------------------------------------------------------------------------------------------ 票面：頁首
-def head(meta: list[str], title: str, sub: str = "", facts: list[tuple] = (), seed: str = "", sealed: bool | None = None, stop: bool = False) -> str:
+def head(meta: list[str], title: str, sub: str = "", facts: list[tuple] = (), seed: str = "", sealed: bool | None = None, stop: bool = False, extra: str = "") -> str:
     """頁首的票面。meta＝灰色小字（時間、資料日）；facts＝[(標籤, 值, 等級)]，等級 warn 時用琥珀色。
     seed＝名單的雜湊（有給才畫封存章）；sealed＝開盤前有沒有正式封存。"""
     f = "".join(f"<div class='{esc(c)}'><dt>{esc(a)}</dt><dd>{esc(b)}</dd></div>" for a, b, c in facts)
@@ -47,8 +47,8 @@ def head(meta: list[str], title: str, sub: str = "", facts: list[tuple] = (), se
     if seed:
         mk = (f"<figure title='這個圖案由名單的雜湊 {esc(seed[:12])} 畫出來；名單或權重改一個字，圖案就不一樣'>{MT.seal(seed, bool(sealed), size=112)}"
               f"<figcaption><b>{'開盤前正式封存' if sealed else '還沒正式封存'}</b><span>{esc(seed[:4])} {esc(seed[4:8])}</span></figcaption></figure>")
-    return (f"<section class='kd-hd{' off' if stop else ''}{' sl' if seed else ''}'>{MT.band(seed or 'kosto', cls='bg')}<div class='tx'><p class='mt'>{' '.join(f'<span>{esc(m)}</span>' for m in meta if m)}</p><h1>{title}</h1>"
-            + (f"<p class='sb'>{sub}</p>" if sub else "") + (f"<dl>{f}</dl>" if f else "") + f"</div>{mk}</section>")
+    return (f"<section class='kd-hd{' off' if stop else ''}{' q' if extra else ' sl' if seed else ''}'>{MT.band(seed or 'kosto', cls='bg')}<div class='tx'><p class='mt'>{' '.join(f'<span>{esc(m)}</span>' for m in meta if m)}</p><h1>{title}</h1>"
+            + (f"<p class='sb'>{sub}</p>" if sub else "") + (f"<dl>{f}</dl>" if f else "") + f"</div>{extra}{mk}</section>")
 
 
 def tile(title: str, body: str, link: str = "", href: str = "") -> str:
@@ -222,7 +222,7 @@ def _ledger(det: list[dict]) -> str:
     tr = "".join(f"<tr><td>{esc(d['zh'])}</td><td>{'缺值' if d.get('raw') is None else format(d['raw'], '.4g')}</td><td>{'–' if d.get('pct') is None else format(d['pct'], '.0%')}</td><td>{d['coef']:+.3f}</td><td>{d['contrib']:+.3f}</td>"
                  f"<td class='l'>{esc(d.get('source', ''))}<br>資料 {esc(d.get('asof') or '–')}，{esc(d.get('published', ''))}</td></tr>" for d in det)
     return (f"<details class='fx'><summary>逐因子底帳：{len(det)} 個因子的原始值、係數與來源</summary><div class='kq-scroll'><table class='kd-tb'><thead><tr><th>因子</th><th>原始值</th><th>同池百分位</th><th>實際係數</th><th>貢獻</th><th class='l'>來源與時間</th></tr></thead><tbody>{tr}</tbody></table></div>"
-            "<p class='nt'>貢獻＝（同池百分位 − 50%）× 係數；乘 100 就是上面的加減分，加起來就是模型分數。只代表相對順位，不是預期報酬。</p></details>")
+            "<p class='nt'>貢獻＝（同池百分位 − 50%）× 係數；乘 100 就是上面的加減分。從 50 分（同池平均）加起來就是總分，滿分 100。只代表相對順位，不是預期報酬。</p></details>")
 
 
 def _more(r: dict, kw: dict, link: bool = True) -> str:
@@ -244,7 +244,7 @@ def _more(r: dict, kw: dict, link: bool = True) -> str:
 
 def _row(r: dict, kw: dict, lim: tuple, ref: tuple) -> str:
     p = r.get("pts")
-    tot = f"<b>{p['total']:.0f}</b><small>分</small>" if p else "<b>–</b>"
+    tot = f"<b>{p.get('s100', 50 + p['total']):.0f}</b><small>／100</small>" if p else "<b>–</b>"
     return (f"<details class='r'><summary>{MT.chop(r['sector'], r['rank'])}<div class='s'><a href='./stock?s={esc(r['t'])}' target='_self'>{esc(r['name'] or r['t'])}</a><em>{esc(r['t'])}　{esc(r['sector'])}</em>"
             f"<span class='px'><b>{r.get('px') or '–'}</b>{r.get('chg') or ''}</span>" + ("<small class='hv'>你已經有</small>" if r.get("held") else "") + "</div>"
             f"<div class='q'><div class='tt'>{tot}{spark(r.get('spark'), 78, 26)}</div>{stack(p, lim)}<p>{esc(r['line'])}</p></div>" + "".join(_cell(k, r, k in ref) for k in COLS) + _risk(r) + f"</summary>{_more(r, kw)}</details>")
@@ -276,7 +276,7 @@ def board(rows: list[dict], share: dict | None = None, proof: dict | None = None
 
 
 def legend() -> str:
-    return ("<p class='kd-lg'><span class='g'><b>+8.2</b>這一面加了幾分，相加就是總分</span><span class='g'><span class='tr k-size'><u style='left:82%'></u></span>同池位置，最右一段是前 30%</span>"
+    return ("<p class='kd-lg'><span class='g'><b>+8.2</b>這一面加了幾分；從 50 分（同池平均）加起來就是總分，滿分 100</span><span class='g'><span class='tr k-size'><u style='left:82%'></u></span>同池位置，最右一段是前 30%</span>"
             "<em>不是上漲機率，也不是買賣指示</em></p>")
 
 
@@ -312,7 +312,7 @@ def versus(rs: list[dict], share: dict | None = None) -> str:
         return ""
     lim, ref = limits(rs), refs(share)
     hd = "".join(f"<div class='nm'>{MT.chop(r['sector'], r['rank'] if isinstance(r['rank'], int) else None)}<div><a href='./stock?s={esc(r['t'])}' target='_self'>{esc(r['name'] or r['t'])}</a><em>{esc(r['t'])}　{esc(r['sector'])}</em></div>"
-                 + (f"<div class='q'><div class='tt'><b>{r['pts']['total']:.0f}</b><small>分</small></div>{stack(r['pts'], lim)}</div>" if r.get("pts") else "") + f"<strong>{esc(r['line'])}</strong></div>" for r in rs)
+                 + (f"<div class='q'><div class='tt'><b>{r['pts'].get('s100', 50 + r['pts']['total']):.0f}</b><small>／100</small></div>{stack(r['pts'], lim)}</div>" if r.get("pts") else "") + f"<strong>{esc(r['line'])}</strong></div>" for r in rs)
 
     def cell(r, k):
         p, v = (r.get("pts") or {}).get(k), FA.level(r["pos"][k])
@@ -337,9 +337,10 @@ def single(r: dict, share: dict | None = None, proof: dict | None = None, **kw) 
                 f"{track(r['pos'][k], k)}<p>{esc(r['say'][k])}</p>" + (f"<p class='fl'>{flip}</p>" if flip else "") + f"<p class='nt'>{'；'.join(x for x in (w, past) if x)}</p></div>")
     n = r.get("rank")
     who = f"模型第 {n} 名，{esc(r.get('mv') or '')}" if n not in (None, "–", 0) else esc(r.get("mv") or "模型沒有評分")
-    q = f"<div class='q'><div class='tt'><b>{p['total']:.0f}</b><small>分</small></div>{stack(p, limits([r]), 14)}</div>" if p else ""
+    from . import lens as LX                                                 # v3.56.0 滿分 100：環＋「平均 50 加上各面加減分」
+    q = LX.ring(LX.s100(p), 64) if p else ""
     top = (f"<div class='tt0'>{MT.chop(r.get('sector') or '')}<div><b>{esc(r.get('name') or r['t'])}</b><em>{esc(r['t'])}　{esc(r.get('sector') or '')}</em></div><span class='px'><b>{r.get('px') or ''}</b>{r.get('chg') or ''}</span>{q}</div>")
-    return (f"<div class='kd-bd one'>{top}<p class='ln'><b>{esc(r['line'])}</b><span>{who}</span>" + ("<span class='hv'>你已經有</span>" if r.get("held") else "") + f"</p><p class='th'>{esc(r.get('thesis') or '')}</p>"
+    return (f"<div class='kd-bd one'>{top}{LX.sums(r)}<p class='ln'><b>{esc(r['line'])}</b><span>{who}</span>" + ("<span class='hv'>你已經有</span>" if r.get("held") else "") + f"</p><p class='th'>{esc(r.get('thesis') or '')}</p>"
             f"<div class='cells'>{''.join(cell(k) for k in FA.FACETS)}</div><div class='cr'><b>{MT.icon('care')}要注意</b><ul>{''.join(f'<li>{esc(x)}</li>' for x in r['care'])}</ul></div>{_more(r, kw, False)}</div>")
 
 

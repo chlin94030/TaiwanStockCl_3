@@ -7,6 +7,13 @@ status/status.json（每次自動流程結束時寫入）中 research.last_date�
 v3.52.0 兩個更正（查驗效報告的封存缺口時找到的；報告缺的那三天另有原因，見 docs/v3.52.0_protocol.md 第 3 節）：
 * 用「資料日」判斷新舊，不用「換股日」。換股日每 5 個交易日才前進一次，以前在非換股日永遠算成落後，每一個時段都重跑。
 * 23:00 以後、下一個交易日開盤以前，當天還沒有正式封存就要再跑一次。以前資料到齊就一路略過，換股日的名單會只剩收盤預覽，不能當前瞻證據。
+v3.56.0 守候（不靠 GitHub 準時觸發）：
+* 以前每一段（收盤價、法人、融資券、23:00 封存）都要等 GitHub 再觸發一次。GitHub 的定時觸發常延遲好幾個小時、整段略過，
+  使用者 12/24 的紀錄裡，12/21 收盤後第一次更新是隔天 05:54。
+* 現在只要中午以後觸發到一次，這支程式就在 init 裡守著：每 4 分鐘看證交所公布了沒有，公布了才開始抓；做完由 cli.py progress 接著請 GitHub 開下一輪
+  （workflow_dispatch 不走定時排程，不會被略過），一路守到當天 23:00 以後正式封存。不用改流程檔。
+* 只在公開 repo 守（不計分鐘數）。私人 repo、讀不到 GitHub API、不是交易日：照舊，看一眼就結束。
+* 同一樣東西連續四輪都沒補到就停手，交給下一次定時觸發與看門狗，不會空轉。
 用法：python3 scripts/fresh_check.py status/status.json [busy]   → 寫 skip=true/false 到 $GITHUB_OUTPUT 並印出原因。
 """
 from __future__ import annotations
@@ -113,12 +120,181 @@ def decide(status: dict, now: dt.datetime, hol: set | None = None, busy: int = 0
     return True, f"研究資料已到 {last}（融資融券到 {margin}）→ 這次排程不需要執行"
 
 
+# ------------------------------------------------------------------ v3.56.0 守候
+NOON, POLL, WAIT_MAX, YIELD, TRIES = 12 * 60, 240, 320 * 60, 300, 4       # 中午起守；4 分鐘看一次；GitHub 一個工作最多 6 小時，守 5 小時 20 分就換手；讓前一輪 5 分鐘收尾
+GRACE = {"price": 60, "institutional": 60, "margin": 100}                 # 證交所一直說「還沒有」時，最晚等到平常公布時間後幾分鐘就直接試一次（小檔可能比大檔晚更新）
+STEPS = (("price", "收盤價", PX_READY), ("institutional", "三大法人", INST_READY), ("margin", "融資融券", MARGIN_READY), ("seal", "正式封存", SEAL_FROM * 60))
+
+
+def work_day(now: dt.datetime, hol: set) -> dt.date | None:
+    """現在在忙哪一個交易日：中午以後＝今天（要有開盤）；凌晨到 07:50＝上一個交易日；其他時間沒有事做。"""
+    hm = now.hour * 60 + now.minute
+    if hm >= NOON:
+        d = now.date()
+        return d if _back_off_holiday(d, hol) == d else None
+    if hm < SEAL_CUT[0] * 60 + SEAL_CUT[1]:
+        y = now.date() - dt.timedelta(days=1)
+        return y if _back_off_holiday(y, hol) == y else None
+    return None
+
+
+def have(status: dict) -> dict:
+    rs, lat, seal = status.get("research") or {}, status.get("latest") or {}, status.get("seal")
+    return {"price": str(rs.get("data_date") or rs.get("last_date") or "")[:10], "institutional": str(lat.get("institutional") or "")[:10], "margin": str(lat.get("margin") or "")[:10],
+            "seal": str(seal.get("official") or "")[:10] if isinstance(seal, dict) else None}
+
+
+def pending(status: dict, now: dt.datetime, hol: set | None = None) -> tuple[str, str, dt.date, dt.datetime] | None:
+    """還缺的第一樣：（代號, 白話, 哪一個交易日, 最早什麼時候會有）。都到齊了、或現在沒有事做＝None。"""
+    d = work_day(now, hol or set())
+    if d is None:
+        return None
+    h = have(status)
+    for k, zh, m in STEPS:
+        if h[k] is not None and h[k] < d.isoformat():
+            return k, zh, d, dt.datetime(d.year, d.month, d.day, m // 60, m % 60, tzinfo=now.tzinfo)
+    return None
+
+
+def published(kind: str, d: dt.date, get=None) -> bool | None:
+    """證交所公布了沒有（各挑一個很小的檔）。True／False；連不上、格式看不懂＝None，不猜。"""
+    ymd, roc = d.strftime("%Y%m%d"), f"{d.year - 1911}/{d.month:02d}/{d.day:02d}"
+    u = {"price": f"https://www.twse.com.tw/rwd/zh/afterTrading/FMTQIK?date={ymd}&response=json",
+         "institutional": f"https://www.twse.com.tw/rwd/zh/fund/BFI82U?dayDate={ymd}&type=day&response=json",
+         "margin": f"https://www.twse.com.tw/rwd/zh/marginTrading/MI_MARGN?date={ymd}&selectType=MS&response=json"}.get(kind)
+    if u is None:
+        return True
+    try:
+        js = (get or _twse)(u)
+        if not isinstance(js, dict):
+            return None
+        if kind == "price":
+            return any(str(x[0]).strip() == roc for x in js.get("data") or [])
+        if str(js.get("stat") or "").upper() != "OK":
+            return False
+        rows = js.get("data") or [x for t in js.get("tables") or [] for x in t.get("data") or []]
+        return bool(rows)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _twse(url: str):
+    import urllib.request
+    q = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
+    with urllib.request.urlopen(q, timeout=20) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def _api(path: str, body: dict | None = None):
+    """GitHub API（標準函式庫）。讀不到回 None。"""
+    import urllib.request
+    tok, repo = os.getenv("GH_TOKEN") or os.getenv("GITHUB_TOKEN"), os.getenv("GITHUB_REPOSITORY")
+    if not tok or not repo:
+        return None
+    q = urllib.request.Request(f"{os.getenv('GITHUB_API_URL') or 'https://api.github.com'}/repos/{repo}{path}", data=None if body is None else json.dumps(body).encode(),
+                               headers={"Authorization": f"Bearer {tok}", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(q, timeout=20) as r:
+            t = r.read().decode("utf-8")
+            return json.loads(t) if t.strip() else {}
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def may_wait(api=_api) -> bool:
+    """可不可以守：在 GitHub 上、而且是公開 repo（私人的要算分鐘數）。問不到就當作不行。"""
+    x = api("") if os.getenv("GITHUB_ACTIONS") == "true" else None
+    return isinstance(x, dict) and x.get("private") is False
+
+
+def older(api=_api) -> int | None:
+    """比這一次更早啟動、還沒結束的每日流程有幾個。超過 15 小時還沒結束的是卡住的，不算（一輪最多守 5 小時、抓 6 小時、算 3 小時）。"""
+    me, x = int(os.getenv("GITHUB_RUN_ID") or 0), api("/actions/workflows/pipeline.yml/runs?per_page=30")
+    cut = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=15)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return None if not isinstance(x, dict) else sum(1 for r in x.get("workflow_runs") or [] if r.get("status") != "completed" and int(r.get("id") or 0) < me and str(r.get("created_at") or "9") >= cut)
+
+
+def next_round(api=_api) -> bool:
+    """請 GitHub 開下一輪（先檢查、再決定要不要跑）。"""
+    return api("/actions/workflows/pipeline.yml/dispatches", {"ref": os.getenv("GITHUB_REF_NAME") or "main", "inputs": {"mode": "auto", "check": "true"}}) is not None
+
+
+def tally(status: dict, before: dict | None, now: dt.datetime, hol: set | None = None) -> dict | None:
+    """這一輪做完以後記一筆：同一樣東西時間到了還是缺，連續第幾輪。寫進 status.json 的 relay。"""
+    p = pending(status, now, hol)
+    if p is None or now < p[3]:
+        return None
+    key, old = f"{p[2]}|{p[0]}", before or {}
+    return {"key": key, "n": int(old.get("n") or 0) + 1 if old.get("key") == key else 1, "at": now.isoformat(timespec="seconds")}
+
+
+def wait(load, now, sleep, event: str = "schedule", hol: set | None = None, ask=published, busy=older, hand=next_round, log=print) -> tuple[bool, str]:
+    """守到下一樣東西公布為止。回傳（skip, 原因）。load()＝重讀狀態檔；now()、sleep(秒) 可以換掉，方便測試。"""
+    t0, said = now(), ""
+    while True:
+        t, st = now(), load()
+        n = busy()
+        if n:
+            if event == "schedule" or (t - t0).total_seconds() >= YIELD:
+                return True, "另一次更新已經在跑或在守 → 這次結束，由它接下去"
+            sleep(20)
+            continue
+        p = pending(st, t, hol)
+        if p is None:
+            return True, "這個交易日的資料與封存都到齊了 → 不需要執行"
+        k, zh, d, at = p
+        rl = st.get("relay") or {}
+        tried = int(rl.get("n") or 0) if rl.get("key") == f"{d}|{k}" else 0
+        if tried >= TRIES:
+            return decide(st, t, hol) if event == "schedule" else (True, f"{d:%m/%d} 的{zh}連續 {tried} 輪都沒補到 → 先停手，等下一次定時觸發")
+        if tried:
+            at = max(at, dt.datetime.fromisoformat(rl["at"]) + dt.timedelta(minutes=15 * tried))
+        if t >= at:
+            q = ask(k, d)
+            if q or t >= at + dt.timedelta(minutes=20 if q is None else GRACE.get(k, 0)):       # 連不上就看時間：過了平常公布的時間 20 分鐘才試
+                return False, f"{d:%m/%d} 的{zh}" + ("時間到了" if k == "seal" else "已經公布" if q else "應該公布了（證交所連不上或小檔還沒更新，直接試）") + " → 執行"
+        if (t - t0).total_seconds() + POLL > WAIT_MAX:
+            return True, "守滿 5 小時 20 分 → " + ("換下一輪接著守" if hand() else "換手失敗，等下一次定時觸發")
+        s = f"在等 {d:%m/%d} 的{zh}（最早 {at:%H:%M}）"
+        if s != said:
+            log(f"{t:%H:%M} {s}")
+            said = s
+        sleep(max(30, min(POLL, (at - t).total_seconds() if at > t else POLL)))
+
+
+def reload(path: str) -> dict:
+    """抓 GitHub 上最新的狀態檔（別的執行可能剛寫過）；抓不到就用手上的。"""
+    import subprocess
+    try:
+        ref = os.getenv("GITHUB_REF_NAME") or "HEAD"
+        subprocess.run(["git", "fetch", "-q", "--depth=1", "origin", ref], check=True, capture_output=True, timeout=60)
+        subprocess.run(["git", "checkout", "-q", "FETCH_HEAD", "--", path], check=True, capture_output=True, timeout=60)
+    except Exception:  # noqa: BLE001
+        pass
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def handoff(status: dict, now: dt.datetime, hol: set | None = None, api=_api) -> str:
+    """每日流程最後一步呼叫：還有東西要等，就請 GitHub 開下一輪去守。回傳做了什麼（空字串＝沒有事）。"""
+    p = pending(status, now, hol)
+    if p is None or int((status.get("relay") or {}).get("n") or 0) >= TRIES or not may_wait(api):
+        return ""
+    return f"還缺 {p[2]:%m/%d} 的{p[1]}（最早 {p[3]:%H:%M}）→ " + ("已請 GitHub 開下一輪去守" if next_round(api) else "下一輪沒開成，等定時觸發")
+
+
 def main(path: str, busy: int = 0) -> None:
     try:
+        import time
+        clock = lambda: dt.datetime.now(TPE)                                          # noqa: E731
         with open(path, encoding="utf-8") as f:
             st = json.load(f)
-        now = dt.datetime.now(TPE)
-        skip, why = decide(st, now, twse_holidays(now.year) | local_holidays(now.year) | local_holidays(now.year - 1), busy)
+        t = clock()
+        hol = twse_holidays(t.year) | local_holidays(t.year) | local_holidays(t.year - 1)
+        if work_day(t, hol) and may_wait() and older() is not None:
+            skip, why = wait(lambda: reload(path), clock, time.sleep, os.getenv("GITHUB_EVENT_NAME") or "schedule", hol, log=lambda x: print(x, flush=True))
+        else:
+            skip, why = decide(st, t, hol, busy)
     except Exception as e:  # noqa: BLE001
         skip, why = False, f"讀不到狀態檔（{e}）→ 執行"
     print(why)

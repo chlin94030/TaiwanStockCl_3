@@ -48,6 +48,40 @@ def expected_data_day(now: pd.Timestamp, cutoff: int = EXPECT) -> pd.Timestamp:
     return SS.last_open(d)
 
 
+FINAL = 30                     # v3.56.0 每天 23:00 以後才定版；隔天 00:30 還沒有，才算落後
+MARKS = (("price", "收盤價", 14 * 60 + 45), ("institutional", "三大法人", 16 * 60), ("margin", "融資融券", 21 * 60), ("seal", "定版封存", 23 * 60))
+
+
+def final_day(now: pd.Timestamp) -> pd.Timestamp:
+    """v3.56.0 現在「最晚」該有哪一天的定版資料：當天 23:00 以後才定版，所以要到隔天 00:30 才要求今天的。
+    以前 18:00 一到就把前一天的定版名單整個收起來，寫「今日排名暫停」；其實那時今天的融資券還沒公布，昨天那份就是最新的定版。"""
+    n = pd.Timestamp(now)
+    return expected_data_day((n.tz_localize(None) if n.tzinfo else n) - pd.Timedelta(minutes=FINAL), 24 * 60)
+
+
+def stage(now: pd.Timestamp, last) -> str:
+    """fresh＝最新；wait＝今天已收盤、資料整理中（手上是前一天的定版）；late＝真的落後，要停下來。"""
+    n, d = pd.Timestamp(now).tz_localize(None) if pd.Timestamp(now).tzinfo else pd.Timestamp(now), pd.Timestamp(last).normalize()
+    if d < final_day(n):
+        return "late"
+    today = n.normalize() if n.hour * 60 + n.minute >= FINAL else n.normalize() - pd.Timedelta(days=1)
+    return "wait" if SS.is_open(today) and _prev_open(today) <= d < today and (n - today).total_seconds() >= (13 * 60 + 30) * 60 else "fresh"
+
+
+def steps(now: pd.Timestamp, last, dates: dict | None = None, sealed: str = "") -> list[dict]:
+    """今天這一輪資料走到哪裡：收盤價 → 三大法人 → 融資融券 → 定版封存。done＝App 手上已經有；due＝平常公布的時間（分鐘）。沒開盤的日子看上一個交易日。"""
+    n = pd.Timestamp(now).tz_localize(None) if pd.Timestamp(now).tzinfo else pd.Timestamp(now)
+    day = SS.last_open(n.normalize() if n.hour * 60 + n.minute >= 13 * 60 + 30 else n.normalize() - pd.Timedelta(days=1))
+    day = max(day, pd.Timestamp(last).normalize())             # 手上的資料比日曆算的還新：以手上的為準，兩處日期才會一致
+    h = {**{k: str(v)[:10] for k, v in (dates or {}).items() if v}, "price": str(pd.Timestamp(last).date()), "seal": str(sealed or "")[:10]}
+    out = []
+    for k, zh, m in MARKS:
+        at = day + pd.Timedelta(minutes=m)
+        ok = h.get(k, "") >= str(day.date())
+        out.append({"id": k, "zh": zh, "day": day, "at": f"{m // 60:02d}:{m % 60:02d}", "done": ok, "state": "ok" if ok else "run" if n >= at else "next"})
+    return out
+
+
 def _prev_open(d: pd.Timestamp) -> pd.Timestamp:
     return SS.last_open(d - pd.Timedelta(days=1))
 
@@ -261,6 +295,8 @@ def run_timing(jobs: dict | None, started: str | None, schedule: str | None, eve
         slow = max(data, key=lambda j: (_tpe(j.get("completed_at")) or _tpe(j.get("started_at"))) - _tpe(j.get("started_at"))
                    if j.get("started_at") and j.get("completed_at") else pd.Timedelta(0))
         out["data_slowest"] = str(slow.get("name", ""))
+    if s_ and t0 is not None and (min(s_) - t0).total_seconds() > 600:       # v3.56.0 先守到公布才開始抓：守的時間不算進更新時間
+        out["waited_min"], out["started"] = round((min(s_) - t0).total_seconds() / 60), f"{min(s_):%m/%d %H:%M}"
     fin = next((j for j in js if str(j.get("name", "")).startswith("finish")), None)
     if fin and fin.get("started_at"):
         out["finish_start"] = f"{_tpe(fin['started_at']):%H:%M}"
@@ -271,7 +307,7 @@ def run_timing(jobs: dict | None, started: str | None, schedule: str | None, eve
     if rt.get("published_core"):
         out["published"] = str(rt["published_core"])[11:16]
     if t0 is not None:
-        out["total_min"] = round((now - t0).total_seconds() / 60, 1)
+        out["total_min"] = round((now - t0).total_seconds() / 60 - out.get("waited_min", 0), 1)
     return out
 
 

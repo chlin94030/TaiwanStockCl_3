@@ -232,6 +232,13 @@ def cmd_watch(a, st):
                 print(f"已自動補跑 {f}")
             except Exception as e:  # noqa: BLE001
                 print(f"補跑 {f} 失敗：{str(e)[:120]}")
+        if "pipeline.yml" not in go and "pipeline.yml" not in busy:        # v3.56.0 交易日中午以後沒有人在守今天的資料 → 請每日流程開始守（多十幾個啟動機會）
+            try:
+                say = feed(now)
+                if say:
+                    print(say)
+            except Exception as e:  # noqa: BLE001
+                print(f"沒有請成：{str(e)[:120]}")
         try:
             issue(st, ev)
         except Exception as e:  # noqa: BLE001
@@ -239,6 +246,16 @@ def cmd_watch(a, st):
     elif go:
         print("（沒有 GitHub 環境，只列出要補跑的）" + "、".join(go))
     return st
+
+
+def feed(now) -> str:
+    """今天還缺東西、又沒有每日流程在跑 → 開一輪去守（scripts/fresh_check.py 的接力）。"""
+    import importlib.util
+    s = importlib.util.spec_from_file_location("kosto_fresh_check", Path(__file__).resolve().parent / "scripts" / "fresh_check.py")
+    m = importlib.util.module_from_spec(s)
+    s.loader.exec_module(m)
+    t = now.to_pydatetime()
+    return m.handoff(AP.read(STATUS), t, m.local_holidays(t.year) | m.local_holidays(t.year - 1))
 
 
 def issue(st: dict, ev: dict) -> None:

@@ -40,6 +40,8 @@ from kosto import road as RO
 from kosto import intraday as IDY
 from kosto import gauges as GA
 from kosto import leash as LS
+from kosto import lens as LX
+from kosto import proof_view as PV
 from kosto import linkage
 from kosto import overnight as OVN
 from kosto import plan as planlib
@@ -55,7 +57,7 @@ from kosto.compare import Daily, head_to_head, parse_external
 from kosto.config import HORIZON_KEYS, STAGE_ZH, dump_yaml, load_config
 from kosto.metrics import perf
 from kosto.quotes import INDEX_CH, Quotes, channel, market_phase, now_tw
-from kosto.remote import RESEARCH_TAG, dispatch, fetch_asset, latest_runs, release_info
+from kosto.remote import RESEARCH_TAG, asset_mark, dispatch, fetch_asset, latest_runs, release_info
 from kosto.report import build_zip
 from kosto.research import Research, Variant
 from kosto.setup_page import (detect_repo, local_progress, local_running, on_streamlit_cloud, read_status,
@@ -132,13 +134,22 @@ def cached_workflow_present(repo, token):
     return workflow_present(repo, token)
 
 
-@st.cache_data(ttl=180, show_spinner=False)
+@st.cache_resource(show_spinner=False)
+def _stamp_box() -> dict:
+    return {}
+
+
+@st.cache_data(ttl=120, show_spinner=False)
 def research_stamp(repo, token):
-    info = release_info(repo, RESEARCH_TAG, token)
-    stamp = (info.get("assets", {}).get("bundle.npz") or {}).get("updated_at", "")
-    if not stamp and not info:  # GitHub API rate-limited → use the status file instead
-        stamp = (read_status(repo, token).get("research") or {}).get("built", "")
-    return stamp
+    """現在 GitHub 上是哪一份研究結果。v3.56.0：資料包和結果檔兩個一起看（先傳完一個就讀，會拿到新資料配舊名單）；
+    查不到就沿用上一次的，不換成別種寫法，免得同一份資料重複下載。"""
+    box = _stamp_box()
+    m = [asset_mark(repo, RESEARCH_TAG, n, token) for n in ("bundle.npz", "results.pkl")]
+    if all(m):
+        box[repo] = "|".join(m)
+    elif not box.get(repo):
+        box[repo] = (read_status(repo, token).get("research") or {}).get("built", "")
+    return box[repo]
 
 
 # ------------------------------------------------------------------ loaders
@@ -656,30 +667,45 @@ def front_gate() -> dict:
         lastt = f"{pd.Timestamp(h['last_trade_ts'], unit='s', tz='UTC').tz_convert('Asia/Taipei'):%H:%M:%S}" if h.get("last_trade_ts") else None
     ds = (RES or {}).get("data_status") or {}
     try:
-        exp = freshness.expected_data_day(now_tpe().tz_localize(None))
+        exp = freshness.final_day(now_tpe().tz_localize(None))
     except Exception:  # noqa: BLE001
         exp = None
     s_ = FP.status(data_day(B), exp, ph, None if not ds else bool(ds.get("final", ds.get("complete", True))) or not ds.get("late"), str(ds.get("text", ""))[:60], qok, qwhy)
     if s_["mode"] == "review" and model_cap() <= 0:                       # v3.50.0 「可以複核」＝資料是新的「而且」模型過了檢查點；上限 0% 時報價再新也只供觀察
         s_ = {**s_, "mode": "observe", "zh": "只觀察", "why": "資料與報價都合格；模型還沒過檢查點或還沒有核准，因模型新增的部位上限是 0%"}
+    if s_["mode"] != "stop" and data_wait():                              # v3.56.0 今天已收盤、資料整理中：昨天的定版照常看得到，但用昨天收盤算的價位一律收起來
+        s_ = {**s_, "mode": "wait", "zh": "只觀察", "why": f"{now_tpe():%m/%d} 的資料整理中，23:00 後定版；下面是 {data_day(B):%m/%d} 的定版"}
     return {**FP.gate(s_, ((RES or {}).get("r349") or {}).get("watch"), lastt, av), "phase": ph}
 
 
-COVER_HEAD = {"stop": "今日排名暫停", "observe": "只供觀察", "review": "可以複核"}      # v3.50.0 只陳述狀態，不下指令（兩份審查都要求）
+def data_wait() -> bool:
+    """v3.56.0 今天已經收盤、研究資料還在整理（手上是前一個交易日的定版）。過了隔天 00:30 還沒有，才算落後。"""
+    try:
+        return freshness.stage(now_tpe(), data_day(B)) == "wait"
+    except Exception:  # noqa: BLE001
+        return False
+
+
+COVER_HEAD = {"wait": "只供觀察", "stop": "今日排名暫停", "observe": "只供觀察", "review": "可以複核"}      # v3.50.0 只陳述狀態，不下指令（兩份審查都要求）
 
 
 def paused() -> bool:
     """v3.50.0 今日排名是不是暫停（資料過期、契約沒過）。暫停時全站不給價位、不寫買賣動作，只能回顧當時的名單（RC16 T12）。"""
     try:
-        return front_gate()["mode"] == "stop"
-    except Exception:  # noqa: BLE001
-        return False
+        return front_gate()["mode"] in ("stop", "wait")
+    except Exception:  # noqa: BLE001                                     v3.56.0 判斷不出來就當作暫停（以前當作沒事，價位會照舊顯示）
+        return True
+
+
+def pause_word() -> str:
+    """收起價位時的說明：是真的落後，還是今天的還在整理。"""
+    return f"{now_tpe():%m/%d} 的資料整理中（23:00 後定版），這是 {data_day(B):%m/%d} 的定版。" if data_wait() else "資料過期，今日排名暫停。"
 
 
 def data_state() -> tuple:
     """（研究資料過期了嗎, 這份資料定版了嗎）；不知道＝None，不猜。"""
     try:
-        stale = data_day(B).date() < pd.Timestamp(freshness.expected_data_day(now_tpe().tz_localize(None))).date()
+        stale = data_day(B).date() < pd.Timestamp(freshness.final_day(now_tpe().tz_localize(None))).date()
     except Exception:  # noqa: BLE001
         stale = None
     ds = (RES or {}).get("data_status") or {}
@@ -762,7 +788,9 @@ def next_run_text() -> str:
     now = now_tpe().tz_localize(None) if getattr(now_tpe(), "tzinfo", None) else now_tpe()
     d = str(now.date()) if LP_.is_trading(now.date()) and now.hour < 23 else LP_.next_trading(now.date())
     d = pd.Timestamp(d)
-    return f"{d:%m/%d}（{'一二三四五六日'[d.weekday()]}）15:13 起每 30 分鐘檢查新資料，23:00 後定版"
+    if d.date() == now.date() and now.hour * 60 + now.minute >= 15 * 60 + 13:                      # v3.56.0 晚上十點還寫「15:13 起」看不懂
+        return "證交所公布就自動更新，23:00 後定版"
+    return f"{d:%m/%d}（{'一二三四五六日'[d.weekday()]}）收盤後自動更新，23:00 後定版"
 
 
 @st.cache_data(show_spinner=False, max_entries=2)
@@ -797,7 +825,7 @@ def gauges_now() -> tuple[dict, dict]:
     except Exception:  # noqa: BLE001
         stale = None
     try:
-        exp = freshness.expected_data_day(now_tpe().tz_localize(None))
+        exp = freshness.final_day(now_tpe().tz_localize(None))
     except Exception:  # noqa: BLE001
         exp = None
     q = GA.dq(data_day(B), exp, B.meta.get("data_dates"), (RES or {}).get("data_status"), stale, (RES or {}).get("vault"), B.meta.get("data_quality"), GA.offsite(), bool(B.meta.get("synthetic")))
@@ -816,12 +844,12 @@ def index_series() -> np.ndarray:
 def today_status():
     """v3.52.0 第一屏：一句結論、使用狀態、四格（能不能加買、大盤、上線以來的成績、接下來）。沒有插圖，下面直接接名單總表。"""
     s, day, now, h = front_gate(), data_day(B), now_tpe(), st.session_state.get("fq_h") or "mid"
-    q, m = gauges_now()
     lt, zh = latest(h), HZ[h].split("(")[0].split("（")[0]
     trade = s.get("last_trade") or (f"{day:%m/%d} 13:30 收盤" if s["phase"] != "盤中" else "還沒有合格成交")
-    meta = [f"{now:%m/%d}（{'一二三四五六日'[now.weekday()]}）{s['phase']} {now:%H:%M}", f"研究資料到 {day:%m/%d} 收盤", f"最後有效成交 {trade}", f"20 秒內更新的報價 {s['avail']:.0%}" if s.get("avail") is not None else "",
+    meta = [f"研究資料到 {day:%m/%d} 收盤", f"最後有效成交 {trade}", f"20 秒內更新的報價 {s['avail']:.0%}" if s.get("avail") is not None else "",
             "示範資料，數字沒有投資意義" if B.meta.get("synthetic") else "研究名單，不是實績", f"名單 {pd.Timestamp(lt['date']):%m/%d}，每 5 個交易日換一次" if lt.get("date") else ""]
     seed, sealed = seal_of(lt)
+    rs = safe_value(board_rows, h) or []
     if s["mode"] == "stop":                                              # 先說資料停在哪一天，再說原因、下一次、回顧入口
         lag = max(0, len(_lag_days(day)))
         why = s["why"].split("，")[-1] if s["why"].startswith("研究資料只到") else s["why"]
@@ -829,13 +857,50 @@ def today_status():
         sub = (f"{ui.esc(why)}" + (f"，落後 {lag} 個交易日" if lag else "") + "。過期的資料不排名、不給價位，不要用這份名單新增部位。"
                f"下一次：{ui.esc(next_run_text())}。<a href='./picks' target='_self'>回顧 {day:%m/%d} 當時的名單</a>　<a href='./health' target='_self'>看系統狀態</a>")
     else:
-        rs = safe_value(board_rows, h) or []
+        title = LX.headline(rs, zh)
         tl = FA.tally(rs)
-        title = DK.headline(tl, rs, zh, FA.share(lt.get("weights") or {}))
-        sub = record_line(h) + (f"最集中在{ui.esc(tl['top_sector'])}（{tl['top_n']} 檔）。" if tl["top_n"] >= 2 else "") + f"{ui.esc(s['why'])}。模型還沒通過前瞻驗證，這份名單只供研究。"
-    facts = [("使用狀態", COVER_HEAD[s["mode"]] if s["mode"] != "stop" else "資料不足，暫停", "warn" if s["mode"] == "stop" else ""), ("因模型可新增", f"{max((x['addable'] for x in cap_state().values()), default=0):.0%}", ""),
-             ("資料品質", q["text"].replace(" 項過", ""), ""), ("模型信心", m["text"], "")]
-    st.markdown(DK.head(meta, title, sub, facts, "" if s["mode"] == "stop" else seed, sealed, s["mode"] == "stop") + cockpit(), unsafe_allow_html=True)
+        sub = f"{ui.esc(s['why'])}。" + ("" if s["mode"] == "wait" else record_line(h)) + (f"最集中在{ui.esc(tl['top_sector'])}（{tl['top_n']} 檔）。" if tl["top_n"] >= 3 else "") + "模型還沒通過前瞻驗證，只供研究。"
+    st.markdown(DK.head(meta, title, sub, (), "" if s["mode"] == "stop" else seed, sealed, s["mode"] == "stop", hero_three(h, s["mode"] == "stop")), unsafe_allow_html=True)
+
+
+def hero_three(h: str, late: bool = False) -> str:
+    """v3.56.0 頁首右邊的三格圖：因模型可新增多少、幾天後換名單、今天的資料走到哪裡。"""
+    return LX.three(safe_value(lambda: LX.money(cap_state().get(h))) or "", safe_value(cycle_tile, h) or "", safe_value(flow_tile, late) or "")
+
+
+def cycle_tile(h: str) -> str:
+    """換名單倒數：每 5 個交易日換一次；從名單日算到最近一個已收盤的交易日。"""
+    from kosto import loop as LP_
+    n = 5
+    d0, now = pd.Timestamp(latest(h).get("date")), pd.Timestamp(now_tpe()).tz_localize(None)
+    end = now.normalize() if now.hour >= 14 else now.normalize() - pd.Timedelta(days=1)
+    k = min(n, len(LP_.trading_days(str((d0 + pd.Timedelta(days=1)).date()), str(end.date()))) if end > d0 else 0)
+    nx = str(d0.date())
+    for _ in range(n):
+        nx = LP_.next_trading(nx)
+    x = pd.Timestamp(nx)
+    return LX.cycle(k, n, f"{x:%m/%d}（{'一二三四五六日'[x.weekday()]}）", x.date() == now.date(), x.date() < now.date())
+
+
+def flow_tile(late: bool = False) -> str:
+    dd = B.meta.get("data_dates") or {}
+    seal = str((safe_value(seal_info) or {}).get("official") or "")
+    return LX.flow(freshness.steps(now_tpe(), data_day(B), {"institutional": dd.get("institutional"), "margin": dd.get("margin")}, seal), late)
+
+
+def seal_info() -> dict:
+    from kosto import sealtime as ST
+    return ST.seal_status(RES) if RES else {}
+
+
+def glance(h: str):
+    """v3.56.0 名單的兩張圖：分數和風險放在同一張圖、這幾檔的共同點。"""
+    rs = safe_value(board_rows, h) or []
+    if len(rs) < 3:
+        return
+    bn = PT.swing(np.asarray(B.a["BENCH"], float), H_DAYS[h]).get("bad")
+    a = PV.two(LX.plane(rs, H_DAYS[h], bn), LX.plane(rs, H_DAYS[h], bn, 340, 320, 13))
+    st.markdown(LX.pair(LX.card("分數和風險放在一起看", "越左上越好", a), LX.card("這幾檔像不像", "同產業幾檔、四個面向平均", LX.common(rs, FA.share(latest(h).get("weights") or {})))), unsafe_allow_html=True)
 
 
 def record_line(h: str) -> str:
@@ -863,7 +928,7 @@ def seal_of(lt: dict) -> tuple[str, bool]:
 
 def cockpit() -> str:
     """第一屏的四格：能不能加買、大盤、上線以來的成績、接下來。"""
-    return DK.tiles([x for x in (safe_value(f) for f in (tile_gate, tile_market, tile_live, tile_auto)) if x]) + (safe_value(tile_next) or "")
+    return DK.tiles([x for x in (safe_value(f) for f in (tile_market, tile_live, tile_auto)) if x]) + (safe_value(tile_next) or "")
 
 
 def tile_auto() -> str:
@@ -874,7 +939,6 @@ def tile_auto() -> str:
 def tile_history() -> str:
     """還沒有上線以後的成績時，先放真的跑過的歷史：最近一年，一天一條線。"""
     from kosto import history_page as HP
-    from kosto import proof_view as PV
     r = HP.real()
     if not r:
         return ""
@@ -892,9 +956,8 @@ def tile_gate() -> str:
 def tile_market() -> str:
     """大盤一格：指數、半年走勢、離年線、站上季線的家數比例、外資 5 日、融資 10 日。"""
     tx, ix, (df, _), kv = taiex_now(), index_series(), market_frame(BID), []
-    b = np.asarray(B.a["MKT_DAILY"], float)[-1][-1]
-    if np.isfinite(b) and 0 <= b <= 1:
-        kv.append(("站上季線", f"{b:.0%}"))
+    b = float(np.asarray(B.a["MKT_DAILY"], float)[-1][-1])
+    b = b if np.isfinite(b) and 0 <= b <= 1 else None
     if "foreign" in df and df["foreign"].notna().any():
         f5 = float(df["foreign"].tail(5).sum())
         kv.append(("外資 5 日", f"<span style='color:{ui.color_of(f5)}'>{f5:+,.0f} 億</span>"))
@@ -903,7 +966,7 @@ def tile_market() -> str:
     tq = tx_quote(f"{now_tw():%Y%m%d%H%M}")
     if tq and ui.ok(tq.get("last")):
         kv.append((f"台指期{tq['session']}", SY.quote_txt(tq['last'], tq['chg'], 0)))
-    return DK.tile("大盤", DK.market(tx["px"], ui.chg(tx["chg"], px=tx["px"], digits=0), ix[-120:], taiex_dev(), kv), "盤勢", "./insight") if tx else ""
+    return DK.tile("大盤", LX.market(tx["px"], ui.chg(tx["chg"], px=tx["px"], digits=0), ix[-120:], taiex_dev(), b, kv), "盤勢", "./insight") if tx else ""
 
 
 def tile_live() -> str:
@@ -931,7 +994,7 @@ def _lag_days(day) -> list[str]:
     """資料日之後、到今天應有資料日為止，中間少了哪幾個交易日。"""
     from kosto import loop as LP_
     try:
-        exp = freshness.expected_data_day(now_tpe().tz_localize(None))
+        exp = freshness.final_day(now_tpe().tz_localize(None))
         return LP_.trading_days(pd.Timestamp(day) + pd.Timedelta(days=1), exp)
     except Exception:  # noqa: BLE001
         return []
@@ -971,6 +1034,7 @@ def answer_cells() -> tuple[list, bool]:
 
 
 H_DAYS = {"short": 5, "mid": 20, "long": 60}
+H_ZH2 = {"short": "短", "mid": "中", "long": "長"}
 
 
 def why_section():
@@ -979,9 +1043,7 @@ def why_section():
     with st.container(key="kq_bar"):                                      # v3.52.0 市場、持有天數、圖例同一列
         c1, c2, c3 = st.columns([1, 1, 3.4], vertical_alignment="center")
     mk = c1.segmented_control("市場", ["台股", "美股", "ETF"], default="台股", key="fq_mk", label_visibility="collapsed") or "台股"
-    h = c2.segmented_control("持有天數", list(H_DAYS), format_func=lambda x: f"{H_DAYS[x]} 日", default="mid", key="fq_h", label_visibility="collapsed") or "mid"
-    if mk == "台股":
-        c3.markdown(DK.legend(), unsafe_allow_html=True)
+    h = c2.segmented_control("持有天數", list(H_DAYS), format_func=lambda x: f"{H_ZH2[x]} {H_DAYS[x]} 日", default="mid", key="fq_h", label_visibility="collapsed") or "mid"
     if mk == "美股":
         rows = FP.us_reference(UE.research())
         f = lambda x: "–" if x is None else f"{x:+.2f}"                                          # noqa: E731
@@ -1006,6 +1068,7 @@ def why_section():
         st.caption("總報酬已含配息、也已扣基金內扣費用，不再另外扣一次；配息率不能代替報酬。追蹤差異、買賣價差、折溢價、前幾大持股集中度在「ETF」頁分開列，沒有資料的欄位留空。")
         return
     list_board(h, legend=False)
+    safe_block("分數與風險", glance, h)
 
 
 def pool_of(h: str) -> tuple[str, int]:
@@ -1073,13 +1136,14 @@ def list_board(h: str, legend: bool = True):
     pair = {"short": "mid", "mid": "short"}.get(h) if FP.same_config(CFG0) else None      # 短線和中線用同一組分數：同一檔出現兩次，不代表多一個理由
     oth, mine = {p["ticker"] for p in latest(pair).get("picks") or []} if pair else set(), set(held_tickers())
     zh = HZ[pair].split("(")[0].split("（")[0] if pair else ""
-    st.markdown((DK.legend() if legend else "") + DK.board([{**r, "held": r["t"] in mine, "other": r["t"] in oth} for r in rs], other_zh=zh, **board_kw(h)), unsafe_allow_html=True)
+    kw = {k: v for k, v in board_kw(h).items() if k != "proof"}
+    st.markdown(LX.board([{**r, "held": r["t"] in mine, "other": r["t"] in oth} for r in rs], other_zh=zh, **kw), unsafe_allow_html=True)
 
 
 def proof_section(h: str):
     """每一面的份量與可信度：模型占多少分、歷史上有沒有用、在前 30% 的那一群有沒有比較好。"""
     x = safe_value(facet_proof, BID) or {}
-    st.markdown(DK.proof_table((x.get("h") or {}).get(h) or {}, HZ[h].split("(")[0].split("（")[0], H_DAYS[h], x), unsafe_allow_html=True)
+    st.markdown(LX.card("前 30% 的那一群，過去有沒有比較好", "同一套規則套回以前每一個換股日", LX.proof((x.get("h") or {}).get(h) or {}, HZ[h].split("(")[0].split("（")[0], H_DAYS[h], x)), unsafe_allow_html=True)
 
 
 def _note_setup(h: str):
@@ -1102,7 +1166,7 @@ def _note_card(j: int, r: dict, bv: float, k: int, hold: int, h: str = "mid", re
     x = NT.numbers(B, j)
     w = NT.write({**x, "bvol": bv}, r, k, hold, NT.next_events(B, data_day(B), r["ticker"]))
     (close, ch), pl = last_close(j), None if review else plan_of(j, h)
-    return {"px": ui.price(close), "chg": ui.chg(ch, px=close), "spark": x["spark"][-60:], "detail": r["detail"], "missing": r["n_missing"], "state": r["state"], "thesis": w["thesis"], "wrong": w["wrong"], "next": w["next"],
+    return {"px": ui.price(close), "chg": ui.chg(ch, px=close), "pct": float(ch) if ui.ok(ch) else None, "spark": x["spark"][-60:], "detail": r["detail"], "missing": r["n_missing"], "state": r["state"], "thesis": w["thesis"], "wrong": w["wrong"], "next": w["next"],
             "tag": safe_value(PT.of, B, j, H_DAYS[h], float(CFG0["research"]["capital"])), "chart": PL.note_mini(x), "levels": tuple(ui.price(v) for v in (pl.buy_low, pl.buy_high, pl.chase, pl.alert)) if pl is not None else None}
 
 
@@ -1337,7 +1401,7 @@ def research_stale() -> bool:
     """研究資料比應有的交易日落後 1 個交易日以上（用台股交易日曆）。"""
     try:
         from kosto import loop as _LP
-        exp = pd.Timestamp(freshness.expected_data_day(now_tpe().tz_localize(None)))
+        exp = pd.Timestamp(freshness.final_day(now_tpe().tz_localize(None)))
         return len(_LP.trading_days(str((data_day(B) + pd.Timedelta(days=1)).date()), str(exp.date()))) >= 1 if data_day(B) < exp else False
     except Exception:  # noqa: BLE001
         return False
@@ -1850,9 +1914,9 @@ def page_head(k: str) -> tuple[str | None, str | None]:
     """要跟著資料狀態改寫的標題與前言（沒有就用 openers 的原文）。"""
     d = data_day(B)
     if k == "picks":
-        return f"{d:%m/%d} 的名單", (f"資料過期，今日排名暫停。這份是 {d:%m/%d} 收盤後選出的，只供回顧；價位收在第四章「價位回顧」。" if paused() else None)
+        return f"{d:%m/%d} 的名單", (f"{pause_word()}這份是 {d:%m/%d} 收盤後選出的，只供回顧；價位收在第四章「價位回顧」。" if paused() else None)
     if k == "score" and paused():
-        return None, f"資料過期，這裡是 {d:%m/%d} 的名次。基本面、營收、籌碼、技術、國際連動分族計分；沒有通過歷史留出測試，只排名次，不寫勝率。"
+        return None, f"{pause_word()}這裡是 {d:%m/%d} 的名次。基本面、營收、籌碼、技術、國際連動分族計分；沒有通過歷史留出測試，只排名次，不寫勝率。"
     return None, None
 
 
@@ -1884,7 +1948,7 @@ def page_number(k: str) -> tuple[str, str, str] | None:
         return str(len(SU.SUBGROUPS)), "個族群", "從材料到整櫃伺服器"
     if k == "picks":
         n = len(latest("mid").get("picks") or [])
-        return str(n), "檔", "中線名單" + ("（已暫停）" if paused() else "")
+        return str(n), "檔", "中線名單" + ("（已暫停）" if paused() and not data_wait() else "")
     if k == "score":
         from kosto import composite as CM
         n = sum(len(x) for x in CM.family_index(B, "mid").values())
@@ -1948,7 +2012,7 @@ def header(world: bool = True):
         ti, le = safe_value(page_head, cur) or (None, None)
         st.markdown(OPN.html(cur, num=LS.number(*nv) if nv else "", title=ti, lead=le, dept=zone_of(cur)), unsafe_allow_html=True)
     if cur in PAUSE_NOTE and paused():
-        st.markdown(f"<div class='kq-pause'><b>資料截至 {data_day(B):%m/%d}</b><span>{PAUSE_NOTE[cur]}</span></div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='kq-pause'><b>{f'{now_tpe():%m/%d} 的資料整理中，這是 {data_day(B):%m/%d} 的定版' if data_wait() else f'資料截至 {data_day(B):%m/%d}'}</b><span>{PAUSE_NOTE[cur]}</span></div>", unsafe_allow_html=True)
     if cur != "home":
         header_tail(cur, live)
 
@@ -1958,7 +2022,7 @@ def header_tail(cur: str, live: bool = False):
     if live:                                                            # v3.49.6 提示到期看門狗：回到前景、離線、逾時都先撤下
         import streamlit.components.v1 as components
         components.html(ui.EXPIRY_JS, height=0)
-    if cur in YAHOO_PAGES and not NS.source_ok("yahoo") and not st.session_state.get("kq_src_hide"):
+    if cur in YAHOO_PAGES and (cur != "home" or live) and not NS.source_ok("yahoo") and not st.session_state.get("kq_src_hide"):      # v3.56.0 首頁只有盤中打開價位區時才提醒
         st.markdown("<div class='kq-muted' style='margin:-2px 0 8px'>分時小圖、美股與國際行情目前關閉：這些資料來自 Yahoo，尚未確認使用條款。"
                     "要使用請到 <a href='./health' target='_self'>系統狀態 → 資料來源授權</a> 開啟。</div>", unsafe_allow_html=True)
     with st.container(key="kq_fl" if cur not in ("home", "health", "guide") else "kq_fl0"):       # v3.51.0 手機只在首頁常駐；其他頁有急漲急跌才出現，把第一屏留給內容
@@ -2739,7 +2803,7 @@ def stock_view(j, h="mid", key="sv", review: bool = False):
     c1, c2, c3 = st.columns([1.05, 1.25, 1])
     if paused() and not review:                                         # v3.50.0 資料過期：價位停用，圖上也不畫買進區與警戒價
         p = None
-        c1.markdown(ui.panel("交易計畫", "<div class='kq-muted'>資料過期，今天不給買進區、追價上限與警戒價。等下一次每日研究。</div>"), unsafe_allow_html=True)
+        c1.markdown(ui.panel("交易計畫", f"<div class='kq-muted'>{pause_word()}不給買進區、追價上限與警戒價，等下一次每日研究。</div>"), unsafe_allow_html=True)
     else:
         c1.markdown(ui.panel(f"交易計畫（{HZ[h]}）" + ("・回顧" if review else ""), plan_html(p, h)), unsafe_allow_html=True)
     c2.markdown(ui.panel("籌碼動向｜三大法人・融資券・大戶", chips_html(chips(BID, j))), unsafe_allow_html=True)
@@ -3250,7 +3314,7 @@ def page_picks():
         if not off:
             _picks_body(h, lt)
             return
-        st.markdown(f"<div class='kq-warn'><b>這一頁是 {d} 收盤後的樣子，不是今天的建議。</b>資料過期時不要照價位或動作下單；等下一次每日研究（{ui.esc(next_run_text())}）。</div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='kq-warn'><b>這一頁是 {d} 收盤後的樣子，不是今天的建議。</b>不要照舊的價位或動作下單；等下一次每日研究（{ui.esc(next_run_text())}）。</div>", unsafe_allow_html=True)
         _picks_body(h, lt, review=True)
 
 
@@ -3277,12 +3341,12 @@ def picks_head(h: str, lt: dict, off: bool):
     n = ((live_data(BID) or {}).get("lists") or {}).get(h) or {}
     rec = (f"上線後到期 {n['comparable']} 份，扣成本平均{'贏' if n['m_net'] >= 0 else '輸'} 0050 {abs(100 * n['m_net']):.1f} 個百分點、勝率 {n.get('m_net_win', 0):.0%}。" if n.get("comparable") and ui.ok(n.get("m_net"))
            else "上線後還沒有到期的名單。")                                # 驗效報告裡短線落後 0050：選期間的地方就要看得到，不用跑去驗證頁
-    sub = (f"資料過期，今日排名暫停。這份是 {data_day(B):%m/%d} 收盤後選出的，只供回顧。" if off else "") + rec + (f"最集中在{ui.esc(tl['top_sector'])}（{tl['top_n']} 檔）。" if tl["top_n"] >= 2 else "")
-    title = f"{pd.Timestamp(lt['date']):%m/%d} 的{zh}名單（回顧）" if off and lt.get("date") else DK.headline(tl, rs, zh, FA.share(lt.get("weights") or {}))
+    sub = (pause_word() if off else "") + rec + (f"最集中在{ui.esc(tl['top_sector'])}（{tl['top_n']} 檔）。" if tl["top_n"] >= 2 else "")
+    wait = off and data_wait()
+    title = f"{pd.Timestamp(lt['date']):%m/%d} 的{zh}名單（回顧）" if off and not wait and lt.get("date") else LX.headline(rs, zh)
     gt = ((hblock(h) or {}).get("validation") or {}).get("gates")          # 驗效報告：長線只過 5／8。選期間的時候就要看得到
-    hist = [("歷史門檻", f"{int(gt['通過'].sum())}／{len(gt)}", "warn" if int(gt["通過"].sum()) < len(gt) else "")] if gt is not None and len(gt) else []
-    facts = [("使用狀態", "回顧" if off else COVER_HEAD[front_gate()["mode"]], "warn" if off else ""), ("因模型可新增", f"{g.get('addable') or 0:.0%}", ""), *hist, ("前瞻證據", evidence_text(h).replace("待證 ", ""), "")]
-    st.markdown(DK.head([f"持有 {H_DAYS[h]} 個交易日", f"名單 {pd.Timestamp(lt['date']):%m/%d}" if lt.get("date") else "", safe_value(seal_text, lt) or "", "分數來源：正式模型 B0"], title, sub, facts, *seal_of(lt), off), unsafe_allow_html=True)
+    sub += f"歷史門檻過 {int(gt['通過'].sum())}／{len(gt)}，前瞻證據 {ui.esc(evidence_text(h).replace('待證 ', ''))}。" if gt is not None and len(gt) else ""
+    st.markdown(DK.head([f"持有 {H_DAYS[h]} 個交易日", f"名單 {pd.Timestamp(lt['date']):%m/%d}" if lt.get("date") else "", safe_value(seal_text, lt) or "", "分數來源：正式模型 B0"], title, sub, (), *seal_of(lt), off and not wait, hero_three(h, off and not wait)), unsafe_allow_html=True)
 
 
 def brief_rows(h: str, lt: dict) -> list[dict]:
@@ -3359,7 +3423,7 @@ def brief_section(h: str, lt: dict, off: bool = False):
         st.info("沒有符合條件的標的。空手也是一種結果，不會硬湊。")
         return
     list_board(h)
-    st.markdown(ui.section("在同池前 30% 的那一群，過去有沒有比較好", "同一套規則套回每一個換股日，看後來比同池平均多或少多少"), unsafe_allow_html=True)
+    safe_block("分數與風險", glance, h)
     safe_block("歷史對照", proof_section, h)
     with st.expander("標出我已經有的股票", expanded=False):
         if "held_in" not in st.session_state:
@@ -3865,7 +3929,7 @@ def page_live():
                     except Exception:  # noqa: BLE001
                         pass
             if paused():
-                code, txt = "none", "資料過期，停用"
+                code, txt = "none", ("今天的資料整理中" if data_wait() else "資料過期，停用")
             elif live:
                 code, txt = planlib.live_status(px, pl, role, lu)
             elif pl and ui.ok(bq.get("px_last") if not ui.ok(px) else px) and (bq.get("px_last") if not ui.ok(px) else px) <= pl.alert:
@@ -3984,7 +4048,7 @@ def verdict_for(t, h, live_px=np.nan, bq=None):
         q = rk.loc[t]
         if not q["valid"]:
             return "na", f"{d} 被風控排除", f"原因：{q['why']}"
-        return "na", f"{d} 第 {int(q['rank'])} 名", ("當時在名單內" if t in picks else f"當時不在前 {KH(h)} 名") + "；資料過期，今天不排名、不給價位"
+        return "na", f"{d} 第 {int(q['rank'])} 名", ("當時在名單內" if t in picks else f"當時不在前 {KH(h)} 名") + "；" + ("今天的資料整理中，不給價位" if data_wait() else "資料過期，今天不排名、不給價位")
     pl = plan_today(j, h, bq)
     px = live_px if ui.ok(live_px) else last_close(j)[0]
     lu = px if bq and bq.get("lock") == "up" else np.nan
@@ -4234,7 +4298,7 @@ def page_stock():
     pl = plan_today(j, best or "mid", bq)
     if paused():
         inn = [HZ[h].split("(")[0].split("（")[0] for h in HZ if t in [p["ticker"] for p in latest(h)["picks"]]]
-        msg = (f"<b>資料截至 {data_day(B):%m/%d}，今日排名暫停。</b>" + (f"當時在{'、'.join(inn)}名單內。" if inn else "當時不在任何一份名單內。")
+        msg = (f"<b>{pause_word()}</b>" + (f"當時在{'、'.join(inn)}名單內。" if inn else "當時不在任何一份名單內。")
                + f"下面的走勢、籌碼與估值都是當時的數字，只供回顧；下一次：{ui.esc(next_run_text())}。")
     elif model_cap() <= 0:                                              # v3.50.0 上限 0%：名次、價位、證據三句話，沒有「可以買」
         inn = [HZ[h].split("(")[0].split("（")[0] for h in HZ if vs[h][1].startswith("名單第")]
@@ -4625,7 +4689,7 @@ def data_strip(keys=("price", "institutional", "margin", "valuation", "revenue",
         late = k in ("institutional", "margin", "valuation", "etf", "mkt") and base and v < base
         txt = v[5:] if len(v) == 10 else (v[:4] + "/" + v[5:] if len(v) == 7 else v)
         chips.append(f"<span class='kq-chip{' late' if late else ''}'>{DD_LABEL.get(k, k)} {txt}</span>")
-    exp = freshness.expected_data_day(pd.Timestamp.now(tz="Asia/Taipei"))
+    exp = freshness.final_day(pd.Timestamp.now(tz="Asia/Taipei"))
     warn = ""
     if pd.Timestamp(base) < exp:
         warn = (f"<div class='kq-warn'>分析依據 {pd.Timestamp(base):%m/%d} 收盤；最新交易日應為 {exp:%m/%d}，"
@@ -8535,8 +8599,9 @@ def page_guide():
     """v3.50.0 重寫：先看狀態、再看名單；沒有前瞻證據以前，因模型新增的部位上限是 0。舊版那句「不買 0050 報酬比較高」沒有真實資料支持，已刪除。"""
     header()
     steps = [
-        ("收盤後｜看名單", "交易日 15:13 起每 30 分鐘檢查新資料；法人到齊先更新一次，23:00 後定版。", [
-            "總覽第一行是資料日期。寫「今日排名暫停」就先停在這裡，去看系統狀態。",
+        ("收盤後｜看名單", "證交所公布就更新：收盤價約 15:00、法人約 16:30、融資券約 21:30，23:00 後定版。", [
+            "頁首右邊四個點是今天的資料走到哪裡。還沒走完之前，看到的是前一個交易日的定版；過了隔天 00:30 還沒有，才會寫「今日排名暫停」。",
+            "總分滿分 100：50 是同池平均，100 是每一項都第一。不是上漲機率。四根柱是技術、基本、估值、籌碼各贏過同池多少。",
             "「今日選股」的名單與理由：分數從哪幾面來、帶數字的理由、要注意的事。",
             "標「新進」是這次才進榜，標「續抱」是名次還在門檻內。名次只是同一天、同一池的相對強弱。"]),
         ("開盤前｜看國際盤", "08:00–09:00。", [
@@ -8553,7 +8618,7 @@ def page_guide():
             "大盤急跌時看「盤勢儀表板」。歷史上急跌當天很少是最低點，分批、不重壓。"]),
     ]
     st.markdown("<div class='kq-day'>" + "".join(f"<div><div class='tm'>{tm}</div><h3>{title.split('｜')[1]}</h3><p class='k'>{sub}</p><ul>{''.join(f'<li>{x}</li>' for x in pts)}</ul></div>"
-                                                 for tm, (title, sub, pts) in zip(("15:13", "08:00", "09:00", "之後"), steps)) + "</div>", unsafe_allow_html=True)
+                                                 for tm, (title, sub, pts) in zip(("收盤", "08:00", "09:00", "之後"), steps)) + "</div>", unsafe_allow_html=True)
     st.markdown(ui.section("先看狀態，再看名單", "總覽最上面只會出現這三種其中一種"), unsafe_allow_html=True)
     st.markdown("<div class='kq-sts'><div class='stop'><b>今日排名暫停</b><p>資料過期、封存中斷或檢查沒過。不排名、不給價位，只能回顧當時的名單。</p></div>"
                 "<div class='observe'><b>只供觀察</b><p>資料是新的，但前瞻證據還不夠。可以看、可以記錄，因模型新增的部位上限是 0%。</p></div>"
@@ -11146,16 +11211,11 @@ def page_daily():
 
 
 def daily_teaser() -> str:
-    """總覽裡的開盤報入口：有當天的報就放頭條，沒有就說怎麼產生。"""
+    """首頁一行：今天的開盤報標題（v3.56.0 收成一行；還沒出刊就不占位置，上面的分頁進得去）。"""
     try:
         rep = morning_now()                                               # v3.50.0 過期或待證時，名單與動作已經撤下
-        if rep:
-            hl = [str(x) for x in (rep.get("headline") or [])][:3]
-            t, lead = (hl[0] if hl else "今天的開盤報"), "；".join(hl[1:]) or "美股收盤、台股可能怎麼開、今天的重點。"
-            go = "讀今天的開盤報"
-        else:
-            t, lead, go = "今天的開盤報還沒出刊", "用最新的美股收盤、期貨與新聞，馬上編一份：今天的態度、三個觀盤重點、接下來的重要時間。", "現在就編一份"
-        return "<div style='margin-top:44px'>" + OPN.html("daily", extra=f"<p class='go'><a href='./daily' target='_self'>{go}</a></p>", title=t, lead=lead, dept="開盤報") + "</div>"
+        hl = [str(x) for x in ((rep or {}).get("headline") or [])][:1]
+        return f"<p class='kd-nx'><b>開盤報</b><span style='white-space:normal'>{ui.esc(hl[0])}　<a href='./daily' target='_self'>讀全文</a></span></p>" if hl else ""
     except Exception:  # noqa: BLE001
         return ""
 
@@ -11668,7 +11728,7 @@ def vstatus_data(bid: str, day: str) -> dict:
         ph = None
     since = au.get("live_since")
     days = int((pd.DatetimeIndex(B.days) >= pd.Timestamp(since)).sum()) if since else None                    # v3.50.0 真正的交易日數，不含國定假日
-    exp = freshness.expected_data_day(now_tpe().tz_localize(None))
+    exp = freshness.final_day(now_tpe().tz_localize(None))
     v = VS.status(data_day(B), exp, sm, wins, ph, since, days, signal_date=B.sig_dates[-1])   # v3.49.2：資料日與換股日分開
     def _recent(e):                                                      # 只提示 14 天內的事件（歷史事件留在驗證報告）
         try:
@@ -12220,7 +12280,7 @@ def decide_card(r: dict, o: dict, model: dict) -> str:
     foot = (f"<div class='kq-dfoot'>{fb}"
             f"<div class='kq-kv'><span>加分最多</span><b>{ui.esc(pro)}</b></div>"
             f"<div class='kq-kv'><span>扣分最多</span><b>{ui.esc(con)}</b></div>"
-            + ("<div class='kq-kv'><span>追價上限、停損參考</span><b>資料過期，暫停</b></div>" if paused() else
+            + ("<div class='kq-kv'><span>追價上限、停損參考</span><b>不給價位，等今天定版</b></div>" if data_wait() else "<div class='kq-kv'><span>追價上限、停損參考</span><b>資料過期，暫停</b></div>" if paused() else
                f"<div class='kq-kv'><span>追價上限（次日開盤）</span><b>{_fmt_px(r.get('ceiling'))}</b></div>"
                f"<div class='kq-kv'><span>停損參考：月線／−7%</span><b>{_fmt_px(r.get('stop_ma20'))}／{_fmt_px(r.get('stop_7'))}</b></div>")
             + f"<div class='kq-kv'><span>60 日線｜20 日線乖離</span><b>{_fmt_px(r.get('ma60'))}｜{ui.pct(r.get('bias20'), 1)}</b></div></div>")
@@ -13274,29 +13334,27 @@ def start_section():
 def page_home():
     header()
     safe_block("今日狀態", today_status)                                 # v3.52.0 一句結論＋四格
-    if paused():                                                         # 過期：名單收起來，標明是回顧，免得和「今日排名暫停」互相打架
+    if paused() and not data_wait():                                     # 過期：名單收起來，標明是回顧，免得和「今日排名暫停」互相打架
         with st.expander(f"{data_day(B):%m/%d} 當時的名單與理由（回顧，不是今天的名單）", expanded=False):
             safe_block("為什麼選它", why_section)
     else:
-        safe_block("為什麼選它", why_section)                            # 名單總表：分數從哪幾面來、理由、要注意什麼
-    header_tail("home", market_phase() in ("盤中", "盤前試撮"))
-    if paused():                                                         # v3.50.0 過期就收起來，標明是回顧；裡面不留價位
-        with st.expander(f"{data_day(B):%m/%d} 當時的族群熱度與台美連動（回顧）", expanded=False):
-            safe_block("價位與族群", home_dashboard)
-    else:
-        safe_block("價位與族群", home_dashboard)                         # v3.31 即時價位、族群熱度、台美連動
-    safe_block("現在盤勢", home_live_strip)                              # v3.22 現在盤勢（盤中即時）
+        safe_block("為什麼選它", why_section)                            # v3.56.0 名單一檔一列；分數與風險的位置圖、這幾檔的共同點
+    st.markdown(cockpit() + daily_teaser(), unsafe_allow_html=True)     # 大盤、過去一年、自動驗效、接下來的大事、開盤報一行
+    now_open = market_phase() in ("盤中", "盤前試撮")
+    header_tail("home", now_open)
+    with st.expander(f"{data_day(B):%m/%d} 當時的族群熱度與台美連動（回顧）" if paused() else "盤中價位、族群熱度、台美連動", expanded=now_open and not paused()):       # v3.56.0 盤中才自動打開；其他時間收起來，首頁先看名單
+        if not NS.source_ok("yahoo") and not now_open:
+            st.caption("分時小圖、美股與國際行情目前關閉：這些資料來自 Yahoo，尚未確認使用條款。要用請到「系統狀態 → 資料來源授權」開啟。")
+        safe_block("價位與族群", home_dashboard)                         # v3.31 即時價位、族群熱度、台美連動；過期時裡面不留價位
+        safe_block("現在盤勢", home_live_strip)                          # v3.22 現在盤勢（盤中即時）
     if NS.source_ok("yahoo"):
         with st.expander("台美同步走勢（最近 24 小時）", expanded=False):
             safe_block("台美同步走勢", sync_section, True)
-    c1, c2 = st.columns([3, 2], gap="large")
-    with c1:
-        st.markdown(ui.section("跌深反彈的績優股", "品質過關、跌深、開始反彈；<a href='./rebound' target='_self'>完整清單與歷史檢驗</a>"), unsafe_allow_html=True)
+    with st.expander("跌深反彈的績優股", expanded=False):
+        st.markdown("<div class='kq-muted'>品質過關、跌深、開始反彈；<a href='./rebound' target='_self'>完整清單與歷史檢驗</a></div>", unsafe_allow_html=True)
         safe_block("跌深反彈績優股", rebound_section, True)
-    with c2:
-        st.markdown(ui.section("模型驗證現況", "驗證還有沒有在持續、最近的結果"), unsafe_allow_html=True)
+    with st.expander("模型驗證現況", expanded=False):
         safe_block("模型驗證現況", lambda: st.markdown(vstatus_card(True), unsafe_allow_html=True))
-    st.markdown(daily_teaser(), unsafe_allow_html=True)                 # v3.33 開盤報入口
     with st.expander("買了要承擔什麼（成本、集中度、買不到的情況）", expanded=False):
         safe_block("買了要承擔什麼", risk_section)
     with st.expander("第一次使用：照 ①→④ 的順序看（資料、核心、名單、美股）", expanded=False):

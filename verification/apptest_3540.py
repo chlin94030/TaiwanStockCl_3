@@ -91,7 +91,7 @@ def main() -> dict:
         assert "內部互抵" in tab(at, "三個期間合起來")
         out["重新競爭"] = {"試過": sum(z["tried"] for z in rc["h"].values()), "擋下": sum(z["blocked_designs"]["blocked"] for z in rc["h"].values())}
         # 成本與晃動：三個地方同一個數字，也等於公式
-        rk = lambda s: {t: re.sub(r"<[^>]+>", "", m) for t, m in re.findall(r"stock\?s=([0-9A-Z]+)(?:(?!<details class='r'>).)*?<p class=rk>(.*?)</p>", s, re.S)}                       # noqa: E731
+        rk = lambda s: {t: re.sub(r"<[^>]+>", "", m) for t, m in re.findall(r"<details class='lx-r'>.*?<span>([0-9A-Z]+)　(?:(?!<details class='lx-r'>).)*?<p class=rk>(.*?)</p>", s, re.S)}                       # noqa: E731
         _, x = page("home")
         h1 = rk(x)
         _, x = page("picks")

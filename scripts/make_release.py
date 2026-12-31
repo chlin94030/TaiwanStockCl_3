@@ -13,7 +13,7 @@ _spec = importlib.util.spec_from_file_location("kosto_release", ROOT / "kosto" /
 R = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(R)
 
-RUN = re.compile(r"^(app|cli|daily)\.py$|^kosto/.+\.(py|json|csv|txt)$|^scripts/fresh_check\.py$|^config/(research_registry|history_variants|contract_release)\.jsonl$|^config/sources\.json$|^config/daily/closures\.json$")
+RUN = re.compile(r"^(app|cli|daily|autopilot)\.py$|^kosto/.+\.(py|json|csv|txt)$|^scripts/fresh_check\.py$|^config/(research_registry|history_variants|contract_release)\.jsonl$|^config/sources\.json$|^config/daily/closures\.json$")
 SKIP = {"kosto/release.json"}
 
 

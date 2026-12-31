@@ -56,21 +56,21 @@ def main() -> dict:
     try:
         t0 = time.time()
         at, x, u = page("home")
-        n = x.count("<details class='r'>")                                                                         # 3.52.0 名單總表：一檔一列
-        assert "class='kd-hd" in x and "class='kd-ts n4'" in x and n >= 3 and not u                               # 一句結論、四格、名單；一張照片都沒有
+        n = x.count("<details class='lx-r'>")                                                                         # 3.52.0 名單總表：一檔一列
+        assert "class='kd-hd" in x and "class='kd-ts n3'" in x and n >= 3 and not u                               # 一句結論、四格、名單；一張照片都沒有
         out["home"] = {"檔數": n}
         for h in ("short", "long"):                                                                                # 換持有天數，名單照片跟著換
             next(g for g in at.button_group if g.key == "fq_h").set_value([h])
             at.run()
-            assert not at.exception and "class='kd-bd'" in text_of(at)
+            assert not at.exception and "<section class='lx'>" in text_of(at)
         stale = "今日排名暫停" in x                                                                                   # 示範資料停在過去：全站要說清楚而且不給動作
-        assert stale and "研究資料只到" in x and "回顧" in x and "照計畫執行" not in x and x.count("class='c k-tech") == n
+        assert stale and "研究資料只到" in x and "回顧" in x and "照計畫執行" not in x and x.count("class='lx-5'") == n
         at, x, u = page("picks")
-        assert not u and x.count("<details class='r'>") >= 3
+        assert not u and x.count("<details class='lx-r'>") >= 3
         labels = [t.label for t in at.tabs]
         assert labels[:3] == ["名單與理由", "並排比較", "整合候選"] and "回顧" in labels[3], labels
         head = "".join(str(m.value) for t in at.tabs[:3] for m in t.markdown)
-        assert "kd-bd" in head and "kq-cmp" in head and "kq-vs" in head and "KX" in head and not re.search("建議買進區|追價上限 <|可以買", head)
+        assert "<section class='lx'>" in head and "kd-bd" in head and "kq-cmp" in head and "kq-vs" in head and "KX" in head and not re.search("建議買進區|追價上限 <|可以買", head)
         _, x, _ = page("health")
         assert "kq-dqs" in x and "資料品質" in x and "模型信心" in x and "待證" in x and "異地備份" in x and "offsite_backup.jsonl" in x
         at, x, _ = page("validate")

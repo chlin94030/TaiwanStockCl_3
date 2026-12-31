@@ -172,10 +172,14 @@ def upgraded(prev_res: dict) -> bool:
 def defer_extras(res: dict, now_hour: int | None = None) -> bool:
     """v3.28：排程（或 App 自動補跑）觸發、今天的資料還沒到齊、台北 14～23 點 → 先不算選用研究（約 1 小時），
     讓 16:00 補法人、21:00 補融資券的那幾次不用排隊等；資料到齊的那一次再算（名單不受影響）。"""
-    if os.getenv("KOSTO_DEFER_EXTRAS") != "1":
-        return False
     import datetime as dt
-    h = now_hour if now_hour is not None else dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).hour
+    now = dt.datetime.now(dt.timezone(dt.timedelta(hours=8)))
+    h = now_hour if now_hour is not None else now.hour
+    if os.getenv("KOSTO_DEFER_EXTRAS") != "1":
+        # v3.56.0：上傳新版、手動執行也一樣。下午 1 點以後今天的收盤價還沒進來就開始算一兩個小時的選用研究，會把今天的更新整個擋住
+        from kosto.sessions import is_open
+        day = str((res.get("data_status") or {}).get("price") or (res.get("protocol") or {}).get("last_date") or "")[:10]
+        return os.getenv("KOSTO_DEFER_EXTRAS") == "0" and now_hour is None and 13 <= h < 21 and is_open(now.replace(tzinfo=None)) and day < now.strftime("%Y-%m-%d")
     return not (res.get("data_status") or {}).get("complete", True) and 14 <= h < 23
 
 
@@ -980,8 +984,29 @@ def write_status(cfg, path, extra=None):
     old = json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
     if "research" not in st and "research" in old:
         st["research"] = old["research"]
+    say = ""
+    if os.getenv("RUN_STARTED"):                           # v3.56.0 接力：今天還缺什麼、同一樣東西連續幾輪沒補到；還要等就請 GitHub 開下一輪去守
+        try:
+            FC = fresh_check()
+            now = FC.dt.datetime.now(FC.TPE)
+            hol = FC.local_holidays(now.year) | FC.local_holidays(now.year - 1)
+            st["relay"] = FC.tally(st, old.get("relay"), now, hol)
+            say = FC.handoff(st, now, hol) if st.get("complete") else ""
+        except Exception as e:  # noqa: BLE001                                 接力只是多一層保險，失敗就等定時觸發
+            say = f"接力沒有成功：{type(e).__name__}: {str(e)[:80]}"
     p.write_text(json.dumps(st, ensure_ascii=False, indent=1), encoding="utf-8")
+    if say:
+        log(say)
     return st
+
+
+def fresh_check():
+    """scripts/fresh_check.py（只用標準函式庫，流程檔的 init 也直接跑它）。"""
+    import importlib.util
+    s = importlib.util.spec_from_file_location("kosto_fresh_check", Path(__file__).resolve().parent / "scripts" / "fresh_check.py")
+    m = importlib.util.module_from_spec(s)
+    s.loader.exec_module(m)
+    return m
 
 
 def cmd_progress(a, cfg):

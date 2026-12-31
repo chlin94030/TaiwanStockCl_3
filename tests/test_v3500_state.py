@@ -106,7 +106,7 @@ def test_reviewable_needs_fresh_quotes_and_a_model_that_passed():
     hub = type("H", (), {"health": lambda self: {"best_age": 3, "fresh_share": 1.0, "last_trade_ts": None}})
     for cap, want in ((0.0, "observe"), (.05, "review")):
         env = {"pd": pd, "RES": {"data_status": {"final": True}}, "B": None, "market_phase": lambda: "盤中", "quote_hub": hub, "freshness": F, "data_day": lambda b: pd.Timestamp("2026-12-24"),
-               "now_tpe": lambda: T("2026-12-28 10:00"), "model_cap": lambda cap=cap: cap}
+               "now_tpe": lambda: T("2026-12-28 10:00"), "model_cap": lambda cap=cap: cap, "data_wait": lambda: False}        # 3.56.0：今天的資料是不是還在整理
         g = fn("front_gate", env)["front_gate"]()
         assert g["mode"] == want and ("檢查點" in g["why"]) == (cap == 0)
         env["data_day"] = lambda b: pd.Timestamp("2026-12-23")
