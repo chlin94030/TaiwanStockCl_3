@@ -1,0 +1,66 @@
+﻿編號,來源,位置,問題,修正,怎麼驗,影響,狀態
+1,RC21 P0-1,kosto/rc20_ledger.py,"買進用估計成本，費用較高時透支（人工案例 −1,567.61 元）",買進前用同一套成本試算、縮股數，付得起才買；每批最低現金寫進結果,tests/test_v3550_p0.py：審查者案例＋36 組隨機市場現金都 ≥ 0,舊的歷史成績要全部重跑（規格 RC21-355-1）,完成
+2,RC21 P0-1、審查 B,kosto/rc20_ledger.py,文件寫整股，其實是零股；兩者成本不同,lot＝1 零股（價差兩倍）、lot＝1000 整張分開；賣出每天最多 5% 均量，超過分天賣,同上；敏感度表兩種都列,零股成本比以前高,完成
+3,RC21 P0-2,kosto/rc20_validate.py、kosto/tradedays.py,整年資料不見，外層仍標成完整,獨立交易日曆：2019～2026 逐日核對，其他年份用規則；內層與外層都要完整,tests/test_v3550_p0.py：拿掉 2025 年或 5 天都會變成不完整,不完整的年度不再計入,完成
+4,RC21 P0-3,kosto/bundle.py、kosto/rc20.py、kosto/rc20_snapshot.py,放了合法共識檔，盈餘意外仍寫死不能跑,有合法快照就產生逐日因子，189 組全部開放；沒有就只擋那 126 組,人工共識檔：63 組變 189 組；B0 的因子一個位元不變,只在有資料時改變,完成，等資料
+5,RC21 P0-4,kosto/rc20_events.py,取最晚收到的共識，舊版本會蓋掉新的；估計日在公告之後也收,三個時間都早於公告；取估計日最新的；不合格的寫原因,審查者的兩個反例：2.0／2.0（以前 1.0／9.0）,只在有資料時改變,完成
+6,RC21 P0-5,kosto/rc20_daily.py、kosto/shadow.py、kosto/sealtime.py、kosto/rc21_forward.py,影子帳把選到的股票放大成 100%，回測卻留現金；兩本帳不能比,封存時鎖進股票、0050、現金的真正比例與股數；前瞻走同一個逐單引擎,同一組計畫，前瞻帳和歷史引擎逐日差 < 0.000002；改名單就變成沒有合格封存,舊的影子線另外保留原口徑,完成
+7,RC21 P0-6,kosto/rc20.py nested,平手時用全期換手當仲裁，看到了驗收年,只用內層那幾年真的成交多少,tests/test_v3550_p0.py,外層結果可能不同,完成
+8,RC21 P0-6,kosto/rc20_replay.py known,隔離看原訂出場日；延後賣出的只隔 2 天就拿去訓練,看那一檔真正賣掉的日子再加 5 個交易日,延賣到第 10 天的案例：第 12 天不能用、第 15 天才能用,學習型權重會變一點,完成
+9,RC21 P1,kosto/rc20_replay.py,連假時把三個市場都沒變當成沒有衝擊；估計期不足也算,三個市場都沒更新才跳過；每檔要有 120 個有效日,tests/test_v3540_arena.py,盤前線才用到,完成
+10,RC21 4.2～4.5,kosto/rc21_walk.py、rc21_stats.py、rc21_report.py、rc21.py,部署前沒有真正的歷史驗效,"五個起點逐日盲走、A 帳與 B 帳分開、七種持有天數、六種市場、5,000 次抽日、1,000 組同類隨機籃、事件、校準、不重疊、區塊重抽、八道關卡","tests/test_v3550_walk.py：慢算法核對 1,000 筆、未來改掉過去名單不變、隨機籃確實同產業",新增頁面「歷史驗效」,完成；真實資料包部署後第一晚自動跑
+11,RC21 4.1,kosto/rc21_legacy.py、docs/v3550/real/,以前的真實報告沒有拿來驗,"24 條真實淨值、6,584 份到期名單、1,401 個交易日：七種持有天數、六種市場、5,000 次抽日、去掉最好幾份、成本加倍、年初選冠軍、五條避險規則",verification/rc21_real.py 不匯入專案程式重算，0 項不符,結論：近三年短線與中線輸 0050,完成
+12,RC21 4.4、第 5 節,kosto/longhist.py、autopilot.yml backfill,歷史從 2017 年起，只湊得到一個完整外層年度,另外的資料夾與 Release，從 2013 年補起；先抽 8 天、6 季試抓寫 source_probe.json,tests/test_v3550_autopilot.py：不碰正式資料、來源失敗會記錄,補完後可以有四到五個外層年度,程式完成；要在 GitHub 上跑約一晚
+13,RC21 5.1,kosto/rc20_weights.py SUB、kosto/signals20.py,沒有共識就整個停住,季節性 EPS 意外＋月營收跳升，另外 126 組、另外登錄 R21-CKS,tests/test_v3550_p0.py,名字和 N 分開,完成
+14,RC21 5.2、審查 B,kosto/build.py、kosto/longhist.py,來源回半份資料會蓋掉完整的,家數比 60 天內最近一次少一成以上先不收，連三次都一樣才當真；財報同一季變少就保留舊的,tests/test_v3550_autopilot.py,—,完成
+15,RC21 第 6 節,cli.py、kosto/rc20_daily.py fast,登錄線放在選用研究裡，時間不夠就不見,快線移到核心流程，先算、先封存、先發布；缺哪一組寫哪一組,tests/test_v3550_autopilot.py；示範流程 32／32 組,—,完成
+16,RC21 第 6 節,kosto/rc20_daily.py gates,重播、提案、審查綁在同一個 20 日,三道閘門分開：5 日、20 日、每季,模擬三個半月：重播每 5 日一次、不重複,重播變密，提案沒有變多,完成
+17,RC21 第 6 節,kosto/receipts.py lines_row,外部收件檔不包含登錄線,另外一份只能新增的收件檔，內容是 32 組的雜湊,tests/test_v3550_autopilot.py,—,完成
+18,RC21 第 6 節,autopilot.py、kosto/autopilot.py、autopilot.yml,App 關掉就沒有人盯,看門狗：漏跑補跑（一天三次）、補不起來開一張 Issue、好了自動關；每次執行記原因、第幾次、輸入指紋,18 組情境：跨夜、連假、夏令時間、壞檔、重複觸發,—,完成；要貼上 workflow 檔才會啟動
+19,使用者需求,kosto/autopilot.py drift、sane、review、control,沒有漂移監測、結果回復與自動降級,覆蓋率與預測力離自己的歷史多遠；結果壞了整組退回；紅線自動退回登錄模型,tests/test_v3550_autopilot.py,只往回退，不會自動換上新模型,完成
+20,審查 B,kosto/rc20.py nested、fixed_track,固定權重也要等兩年訓練,三種時間軸＋固定權重軌（從第一個母池日開始）,demo：固定權重 2022 年起就有外層,—,完成
+21,審查 B,kosto/rc20_validate.py cpcv,缺少有清除與隔離的組合交叉驗證,10 份取 2 份、9 條路徑、依持有天數清除,塞進訊號會抓到、亂數抓不到,—,完成
+22,審查 B,kosto/rc20.py pool_ew、ex_tsmc,輸給 0050 時不知道是輸給台積電還是選股沒用,加同母池等權、0050 扣掉台積電兩個診斷對照,—,診斷用，不參加挑選,完成
+23,審查 B,kosto/breaker.py,成本吃掉比例在毛利為負時算錯；各期間窗口一樣,毛利 ≤ 0 就不算；窗口依期間 12／24／48,tests/test_v3540_daily.py,—,完成
+24,審查 B,kosto/rc20_weights.py league,只有一兩個主題有證據時會全押,35% 上限一直有效，其餘留現金,以前 100% 押一個主題，現在最多 35%,可能多留現金,完成
+25,審查 B,kosto/rc20_daily.py propose,5 個百分點上限只有寫、沒有用,程式算出 step_pp；超過＝NEW_MODEL_REQUIRED，要登錄成新線,tests/test_v3540_daily.py,—,完成
+26,審查 B,kosto/atlas.py、kosto/proof_view.py,iPhone、iPad 細節,輸入框 16px、讓開瀏海與底部橫條、觸控 44px、分頁籤可左右滑,模擬 iPhone／iPad 四種寬度；實機仍待測,—,程式完成
+27,自查,kosto/phases.py、kosto/bundle.py,3.44 起換股日固定從研究起點數，「平移」只是拿掉最後幾天，四個平移是同一組換股日,直接指定起點；五個起點合起來剛好每個交易日一次,tests/test_v3550_p0.py,3.44～3.54.0 的換股日敏感度、五種換股日共識、挑戰者五起點門檻都要重跑,完成
+28,自查,kosto/signals20.py sc_rev、sc_quiet,供應鏈同業平均算進後來才上市的公司,只算當時掛牌、20 天內有交易的公司,截斷重建：286 格不同變 0 格,九主題等權那條線會變一點；B0 沒用到,完成
+29,自查,kosto/remote.py upload_asset,先刪舊檔再傳新檔，斷線就兩份都沒有,先傳完暫名、核對大小、再換名,tests/test_v3550_autopilot.py,—,完成
+30,使用者需求,app.py、kosto/history_page.py、kosto/autopilot_page.py、kosto/atlas.py,頁面要再精進,兩個新頁面；逐日刻度與二十四小時鐘面；頁首底紋換成真實歷史刻度；分頁籤、卡片、段名、深色與列印全面重做,22 頁＋手機＋平板截圖,—,完成
+31,自查,kosto/loop.py _ref_open,上傳券商成交明細時，參考開盤價拿「第幾個交易日」去查「第幾個訊號日」，查到別天的價格,看盤資料包逐日開盤價優先；更早的訊號日用當天開收比反推；都沒有就標無法對照,tests/test_v3550_p0.py test_fill_reference_open_is_that_days_open,3.49.1～3.54.0「實績」頁的實測滑價不能用，要重新上傳對一次；選股與回測沒用到這個函式,完成
+32,使用者 12/30,scripts/fresh_check.py、cli.py write_status、autopilot.py feed,收盤價、法人、融資券、封存各要等 GitHub 再觸發一次；GitHub 會晚到或漏掉,觸發到一次就在 GitHub 上守到公布，做完自己請下一輪；連續四輪補不到就停手,tests/test_v3560.py；verification/relay_sim.py；假 GitHub 端到端跑過,收盤後更新比較快；GitHub 機器每天多空等約 2～9 小時,程式完成；真的 GitHub 一整天還沒看到
+33,使用者 12/30,kosto/remote.py asset_mark、app.py research_stamp,App 用沒帶權杖的 GitHub API 問有沒有新資料，每個 IP 一小時 60 次，雲端共用 IP 常常問不到,改看下載網址轉到哪一份，不占額度；資料包與結果檔都換了才讀,tests/test_v3560.py（假的 HTTP 回應）,不會新資料配舊名單,程式完成；雲端實際情形待證
+34,使用者 12/30,kosto/freshness.py final_day／stage／steps、app.py,18:00 一到就說「今日排名暫停」，那時融資券還沒公布,收盤到隔天 00:30 是「整理中」；過了 00:30 還沒有才是「落後」,兩張截圖的時間點各一個測試,整理中照看前一天的定版，買賣價位一律收起來,完成
+35,使用者 12/30,cli.py defer_extras,上傳新版會先跑一兩小時選用研究，擋住今天的更新,今天的收盤價還沒進來就先不跑選用研究,tests/test_v3560.py,選用研究晚一輪,完成
+36,使用者 12/30,kosto/facets.py points、kosto/lens.py、kosto/deck.py,37 分看不出滿分幾分,畫面分數 = 50 + 100 × 原始分數；50 是同池平均,verification/score_map.py：整個母池重排，名次一檔不變,只換顯示；選股、權重、席次不變,完成
+37,使用者 12/30,app.py、kosto/lens.py,首頁太擠，看不出重點,名單一檔一列；分數與風險、共同點、過去有沒有用改成圖；其餘收進摺疊,verification/page_density.py；144 組寬度,首頁字數少 45%；今日選股的字數沒有變少,完成
+38,使用者截圖,kosto/lens.py CSS,雲端的「Manage app」蓋住手機下方按鈕,有那顆按鈕時底部導覽往上讓開,注入同名元件的瀏覽器測試,—,程式完成；實體 iPhone 待測
+39,自查（發版前）,cli.py write_status,接力用了沒匯入的名字，錯誤又被「失敗就等定時觸發」吞掉，等於永遠不會接下一輪；只測邏輯看不出來,改用標準函式庫；加一個真的呼叫它的測試，和「用到卻沒定義的名字」逐檔檢查,兩項新測試放回修正前都會失敗,沒抓到的話第 32 項形同沒做,完成
+40,自查,app.py paused,狀態判斷本身出錯時會當成沒事，照樣顯示名單,判斷失敗就當作暫停,tests/test_v3560.py,只會更保守,完成
+41,自查,kosto/facets.py,滿分 100 第一版照「這一檔缺幾項」放大，缺資料的股票分數虛高、名次會變,每一檔用同一把尺，缺的那一項算同池中間,tests/test_v3560.py,—,完成
+42,自查,kosto/freshness.py steps,頁首兩個地方的資料日期可能不同,以手上最新的資料日為準,tests/test_v3560.py,只有日曆與資料不一致時才看得到,完成
+43,使用者 1/1,kosto/keys.py、ui.section、ui.bullets、openers.py、app.page_keys,每一頁解釋文字太多，看不出重點,每頁最上面三個重點；灰色說明超過 46 字自動收成一行；內容一個字都沒刪,tests/test_v3570.py；verification/text_budget.py（390 px 逐頁量）,只換顯示,完成
+44,使用者 1/1,kosto/read.py window／chart／trend,名單旁的 60 日線圖沒有數字、沒有刻度,左邊價格、右邊漲跌 %、下面日期、標最高最低、附 0050；列上寫漲跌與區間,tests/test_v3570.py：兩邊刻度互相對得上,只換顯示,完成
+45,使用者 1/1,kosto/read.py lost／ruler、kosto/scorebook.py,87 分是什麼、差的 13 分是什麼看不懂,寫明是加權平均的同池百分位；把差的分數拆到每個因子；列出以前同樣分數的股票後來怎樣,扣分加起來＝100−分數；歷史對照用當時的權重、同日同池相減,歷史對照要等真實資料跑過才有真實數字,程式完成；真實數字待證
+46,使用者 1/1、真實 12/31,kosto/rc20_weights.py R22、rc20_daily.py、rc21_walk.fresh(max_sector)、chain.cap_group,三份名單幾乎一樣、一半以上在航運,首頁並排顯示重複與集中；登錄六條試驗線（分工、同產業最多 2 檔）；正式模型不動,tests/test_v3570.py；登錄表；兩種看法成對比較,B0 逐位元不變,程式完成；真實成績待證
+47,使用者 1/1,kosto/us/leaders.py、leadview.py、data/us_pools.json、scripts/us_round7.py,美股名單太冷門,母池改成標普 500、那斯達克 200、費半；先寫規則再測 36 種,真實資料 2004～2026：0／36 過多重檢定；同日名單和研究程式 12 格全同,畫面第一句是先看 ETF,完成；沒有證據能贏指數
+48,使用者 1/1,kosto/slides.py、show.py、clip.py、cli.py morning,開盤報資訊太多,八個重點一張表 → 可播放可朗讀的簡報 → 每天自動產生 38 秒短影片,tests/test_v3570.py：每張最多三點、影片不含個股,影片只講市場，不放名單,程式完成；GitHub 上實際畫一次待證
+49,使用者 1/1,kosto/glyphs.py、screenview.py,找標的各策略頁不夠圖像化,36 種策略各一張示意圖；準不準散布圖；評分卡、價位階梯、逐條件比較,tests/test_v3570.py：每一種都有圖、偏空方向轉正,定義與回測沒有動,完成
+50,使用者 1/1,kosto/pulse.py、hotview.py、place.py、learn.py,產業鏈只有資安有特別分析；不懂科技的人看不懂,每日重算族群熱度並輪動特別分析；輸入代號看它在第幾層、重要性、獨特性、相關性,tests/test_v3570.py：之後的價格不影響當天熱度；38 格都有白話說明,不進選股模型,完成
+51,使用者 1/1,kosto/ask.py、verification/real_1231.py,使用者的五個觀察（追漲、抗跌、趨勢或拉回、營收、集中）沒有地方回答,每天用因子歷史證據與到期席次回答，方向會跟著資料翻,tests/test_v3570.py：正反兩種資料都測；分組只用前一天,不改模型,完成
+52,自查（跑之前）,docs/v3.57.0_protocol.md,R22 第一版用了三個拿今天產業分類回算歷史的因子,看到任何台股結果以前先換掉，寫進協定,協定第一次修正；提交時間,避免前視,完成
+53,自查（跑之前）,kosto/gatekeeper.py,守門擋下 R22-M、L、LP：跨市場沒重現的因子超過 15%,改權重，不放寬規則,協定第二次修正,三條線的權重因此改過一次,完成
+54,自查（真實報告）,kosto/chain.py cap_group,同產業上限原本用官方產業別；資料來源把上市電子股幾乎都寫成「電子工業」，等於電子股合計最多 2 檔,改用產業鏈位置分組,協定第三次修正；tests/test_v3570.py,還沒在真實台股跑過就修,完成
+55,自查,kosto/us/leaders.py one_class,GOOG 與 GOOGL 同時入選，同一家公司占兩個名額,同公司只留成交額大的那一種，36 組整份重跑,協定第 2.7 節，兩次結果都留著,0／36 不變,完成
+56,自查,kosto/place.py,「重要性」第一版只算下游，晶圓代工只有 5／37 格，看起來不重要,改成直接往來幾格（供貨＋購買），另外寫停擺時往下幾格受影響,tests/test_v3570.py,只換說明,完成
+57,自查,app.py rebound_section,平均只差 0.0 個百分點也寫「歷史支持」,差不到 0.2 個百分點就寫「等於沒有」；只會降級,畫面與程式,不進選股模型,完成
+58,自查,kosto/keys.py,已經收在摺疊裡的長文又被收一次，變成兩層,摺疊裡的不再收,tests/test_v3570.py（放回修正前會失敗）,只換顯示,完成
+59,自查（選擇性證據）,docs/v3.57.0_protocol.md 第 1 節、kosto/ask.py PAST、app.py TRIO_WHY,登錄 R22 時只寫了有利的旁證：沒寫同產業上限以前三次都沒過，也沒寫「不暴漲」「成長合理價」「營收驚喜」加進 8 檔短線名單時每年少 19.3、3.7、1.5～6.8 個百分點；畫面因此把「短線不要追」說得太滿,協定補揭露（規則、權重、日期不動）；問答卡每張加一行「只買 8 檔的測試」，結論相反就直接寫相反；首頁切到研究線時寫出代價,tests/test_v3570.py：數字逐一和舊協定的那一列核對；相反時一定要寫在同一張卡,不改規則；說法改成沒有定論,完成
+60,自查（逐頁寬度）,kosto/hotview.py、kosto/keys.py,平板寬度 768 px 與手機 360 px，熱度名次圖的字只剩 8～9.5 px,多一個中間尺寸的圖；窄螢幕的摺疊框留白縮小,verification/ui_width.py：24 頁 × 6 種寬度,只換顯示,完成
+61,自查（第二輪減字）,kosto/keys.py chapters、kosto/priceview.py、app.py 各分頁,"第一輪只量每頁打開時的那一個分頁；藏在後面的舊內容沒有改，「價位參考」手機要滑 17,053 px、「模型體檢」27,410 px",每個分頁第一段攤開，後面每一段收成一行題目；價位參考改成八檔共用一把尺,verification/text_budget.py --tabs：110 個分頁逐一點開量，長句與頁長都有上限；tests/test_v3570.py：收起來的內容一個字都沒少,只換顯示,完成
+62,自查,kosto/arena_page.py daily,「每天封存」那張表只認 R20-、R21- 開頭，新登錄的 R22 會一直顯示 0 份,登錄表裡有的線都算,tests/test_v3570.py（放回修正前會失敗）,封存與結算本身沒有漏，只有這張表少算,完成
+63,自查,app.py _picks_body,資料過期時，「價位回顧」仍列出舊的警戒價與買進區,過期就一律不給價位，只留當時的名單變動,verification/apptest_3570.py,只會更保守,完成
+64,自查,kosto/ask.py CSS,問答卡剛好四張時，手機上前兩張疊在一起,兩欄的規則只在寬螢幕生效,tests/test_v3570.py；verification/tab_width.py 逐分頁檢查重疊,只換顯示,完成
+65,自查（最後一輪看圖）,kosto/screenview.py、kosto/us/leadview.py、kosto/slides.py、kosto/priceview.py、app.py flash_tiles_html,手機的線型清單照今天漲跌排，那一欄卻不見了；美股名單沒有欄名，手機看不到 60 日漲跌；開盤報的消息列只寫「三則消息」；沒有資料時快訊頁放 12 張空卡片；1024 px 有兩張圖的字只剩 8 px,補回欄位與欄名；直接寫最前面那則新聞；沒有資料改成一行；圖依欄寬換尺寸,tests/test_v3570.py；verification/ui_width.py,只換顯示,完成

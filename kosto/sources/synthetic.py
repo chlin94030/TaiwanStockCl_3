@@ -13,6 +13,8 @@ NOTHING produced here is a statement about the real market.
 """
 from __future__ import annotations
 
+import os
+
 import numpy as np
 import pandas as pd
 
@@ -53,7 +55,18 @@ def _regimes(n, rng):
     return np.array(seq[:n])
 
 
+def chain_codes(rng, n: int) -> tuple[list[int], dict[str, int]]:
+    """v3.57.0 產業鏈版示範資料用的代號：產業鏈地圖裡的公司全部放進來，其餘隨機；數字一樣全部是合成的。"""
+    from .. import supply as S
+    sec = {"L1": 0, "L2": 0, "L3": 0, "L4": 0, "L5": 1, "L6": 1, "L7": 1, "L8": 2, "L9": 13}
+    layer = {t: sec[d["layer"]] for d in S.SUBGROUPS.values() for t, _ in d["members"]}
+    known = sorted({int(t) for t in layer} | {int(t) for th in S.THEMES for t, _ in th.get("members", [])})
+    rest = [c for c in rng.choice(np.arange(1101, 9960), size=2 * n, replace=False).tolist() if c not in set(known)]
+    return sorted([*known, *rest[: max(0, n - len(known))]])[:n], layer
+
+
 def generate(n_stocks=600, start="2017-01-02", end="2026-10-23", seed=7):
+    """KOSTO_DEMO_CHAIN=1：代號換成產業鏈地圖裡有的公司（看產業鏈頁面用）；沒設就和以前逐位元相同。"""
     rng = np.random.default_rng(seed)
     cal = _calendar(start, end, rng)
     T, N = len(cal), n_stocks
@@ -62,10 +75,16 @@ def generate(n_stocks=600, start="2017-01-02", end="2026-10-23", seed=7):
     turn = np.array([PHASES[p][2] for p in reg]); mgro = np.array([PHASES[p][3] for p in reg])
 
     # ---- static stock attributes
-    codes = sorted(rng.choice(np.arange(1101, 9960), size=N, replace=False))
+    layer: dict[str, int] = {}
+    if os.getenv("KOSTO_DEMO_CHAIN") == "1":
+        codes, layer = chain_codes(rng, N)
+    else:
+        codes = sorted(rng.choice(np.arange(1101, 9960), size=N, replace=False))
     tickers = np.array([f"{c:04d}" for c in codes])
     board = np.where(rng.random(N) < 0.55, "TWSE", "TPEX")
     sector = rng.integers(0, len(SECTORS), N)
+    for j, t in enumerate(tickers):
+        sector[j] = layer.get(str(t), sector[j])
     beta = np.clip(rng.normal(1.0, 0.25, N), 0.3, 1.8)
     isig = rng.uniform(0.011, 0.028, N)
     mcap0 = np.exp(rng.normal(np.log(12e9), 1.5, N)); mcap0[:3] = [8e12, 2e12, 1.2e12]

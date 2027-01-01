@@ -4,7 +4,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .. import ui
+from .. import keys, ui
 from . import model as M
 from . import names as NM
 
@@ -450,13 +450,15 @@ def etf_starter_html(R: dict, B: dict | None) -> str:
         tr = etf_trend(B, t)
         trend = (f"<span class='kq-tag {'g' if tr['above200'] else 'gold'}'>{'多頭' if tr['above200'] else '跌破 200 日線'}</span>"
                  if tr else "")
-        tw = f"<div class='kq-muted'>台股同類（台幣買）：{ui.esc(i['tw'])}</div>" if i["tw"] else ""
-        alt = f"<div class='kq-muted'>同類替代：{ui.esc(i['alt'])}</div>" if i["alt"] else ""
+        same = "；".join(x for x in (f"同類替代：{ui.esc(i['alt'])}" if i["alt"] else "", f"台股同類（台幣買）：{ui.esc(i['tw'])}" if i["tw"] else "") if x)
+        c = s.get("corr0050")                                            # v3.57.0 長句改成兩根長條：平均一年賺多少、最慘跌過多少；其餘數字收起來
+        bar = (f"<div class='ul-sb'><span>平均一年</span><i><u class='p' style='width:{min(100, max(2, 500 * s['cagr'])):.0f}%'></u></i><b>{ui.pct(s['cagr'], 1)}</b>"
+               f"<span>最慘跌過</span><i><u class='n' style='width:{min(100, 100 * abs(s['mdd'])):.0f}%'></u></i><b>{ui.pct(s['mdd'], 0)}</b></div>").replace(">-", ">−")
         out.append(f"<div class='kq-step'><div class='no'>{no}</div><div class='bd'>"
                    f"<div class='hd'><a href='./us?u={t}' target='_self'><b>{ui.esc(etf_label(t))}</b></a> {ui.esc(i['zh'])}"
-                   f"<span class='kq-tag'>{ui.esc(NM.ROLE_ZH[role].split('（')[0])}</span>{trend}</div>"
+                   f"<span class='kq-tag'>{ui.esc(NM.ROLE_ZH[role].split('（')[0])}</span>{trend}" + (f"<span class='kq-tag'>和 0050 相關 {c:.2f}</span>" if c is not None else "") + "</div>"
                    + (f"<div class='why'><b>{ui.esc(head)}</b></div>" if head else "")
-                   + f"<div class='why'>{ui.esc(etf_reason(t, s, tr))}</div>{alt}{tw}</div></div>")
+                   + bar + keys.fold(ui.esc(etf_reason(t, s, tr)) + (f"<br>{same}" if same else ""), "完整數字與同類 ETF") + "</div></div>")
     out.append("</div>")
     return "".join(out)
 

@@ -6,6 +6,7 @@ import streamlit as st
 
 from . import arena_view as V
 from . import deck as DK
+from . import keys as KY
 from . import proof_view as P
 from .arena_page import card, put
 from .arena_view import e, pc, sg
@@ -72,7 +73,7 @@ def render(s: dict | None, f: dict | None, intra: dict | None, res: dict | None,
         log_tab(s, res)
 
 
-SCHEDULE = [["盤中", "每 30 分鐘", "已封存名單的暫估漲跌；不進統計、不改名單"], ["收盤後", "資料一到就更新", "法人、融資券到齊後重算名單"], ["23:00 以後", "正式封存", "32 組名單、權重與真正配置一起上鎖，另外存一份讓 GitHub 記時間"], ["資料定版後", "對答案", "每份名單在 1、3、5、10、20、40、60 個交易日各結清一次"],
+SCHEDULE = [["盤中", "每 30 分鐘", "已封存名單的暫估漲跌；不進統計、不改名單"], ["收盤後", "資料一到就更新", "法人、融資券到齊後重算名單"], ["23:00 以後", "正式封存", "40 組名單、權重與真正配置一起上鎖，另外存一份讓 GitHub 記時間"], ["資料定版後", "對答案", "每份名單在 1、3、5、10、20、40、60 個交易日各結清一次"],
             ["每 5 個交易日", "完整歷史重播", "全部模型重新競爭；五個起點逐日盲走、5,000 次抽日、1,000 組隨機籃"], ["每 20 個交易日", "重新最佳化權重", "只產生提案；一次最多動 5 個百分點，超過就當成新模型重新登錄"], ["每季", "升降級審查", "六關全過才建議升級，仍要你同意；觸到紅線會自動退回登錄的模型"], ["隨時", "看門狗", f"漏了就補，一天最多 {MAX_TRY} 次；補不起來才開一張 Issue，好了自動關"]]
 
 
@@ -130,11 +131,16 @@ def forward_tab(f: dict, synthetic: bool) -> None:
 LV = {0: "正常", 1: "留意", 2: "警告", 3: "要處理"}
 
 
+def _first(head: list, rows: list, num: tuple, n: int = 6) -> str:
+    """最要緊的 n 列先看，其他收成一行（v3.57.0）。"""
+    return P.table(head, rows[:n], num) + (KY.fold(P.table(head, rows[n:], num), f"其他 {len(rows) - n} 列") if len(rows) > n else "")
+
+
 def drift_tab(s: dict) -> None:
     d = s.get("drift") or {}
     if d.get("rows"):
         rows = sorted(d["rows"], key=lambda r: (-r["level"], -abs(r["weight"])))[:18]
-        put(card(f"模型漂移：{LV[d.get('level', 0)]}", d.get("text") or "", P.table(["因子", "權重", "覆蓋率", "最近 13 期 IC", "以前", "差幾個標準差", "狀態"], [[f"{e(r.get('name') or r['factor'])}<small>{P.ZH[r['h']][:2]}・{e(r['factor'])}</small>", pc(abs(r["weight"]), 1), pc(r["coverage"]), "–" if r["ic_now"] is None else sg(r["ic_now"], 3), "–" if r["ic_past"] is None else sg(r["ic_past"], 3), "–" if r["z"] is None else sg(r["z"], 1), LV[r["level"]]] for r in rows], (1, 2, 3, 4, 5))
+        put(card(f"模型漂移：{LV[d.get('level', 0)]}", d.get("text") or "", _first(["因子", "權重", "覆蓋率", "最近 13 期 IC", "以前", "差幾個標準差", "狀態"], [[f"{e(r.get('name') or r['factor'])}<small>{P.ZH[r['h']][:2]}・{e(r['factor'])}</small>", pc(abs(r["weight"]), 1), pc(r["coverage"]), "–" if r["ic_now"] is None else sg(r["ic_now"], 3), "–" if r["ic_past"] is None else sg(r["ic_past"], 3), "–" if r["z"] is None else sg(r["z"], 1), LV[r["level"]]] for r in rows], (1, 2, 3, 4, 5))
                  + "<p class='nt'>只看權重最大的因子。資料突然少一截、或預測力比自己的歷史差很多，就會亮起來；重疊的標籤已經折算，不會把同一件事算很多次。</p>"))
     else:
         put(card("模型漂移", "", "<p class='nt'>每日結算後會算：資料覆蓋率、最近的預測力、名單換手。</p>"))
@@ -142,7 +148,7 @@ def drift_tab(s: dict) -> None:
     if rv:
         r = rv[0]
         rows = [[f"{e(x['name'])}<small>{P.ZH[x['h']]}</small>", f"{x['passed']}／{x['of']}", e("、".join(t["name"] for t in x["tests"] if not t["ok"]) or "全部通過"), e(x["action"])] for x in sorted(r["rows"], key=lambda q: -q["passed"])]
-        put(card(f"{r['quarter']} 升降級審查", f"建議升級：{'、'.join(r['promote']) or '沒有'}；停止新封存：{'、'.join(r['stop']) or '沒有'}。建議不等於替換，要你同意才會換。", P.table(["線", "過幾關", "還差什麼", "建議"], rows, (1,))))
+        put(card(f"{r['quarter']} 升降級審查", f"建議升級：{'、'.join(r['promote']) or '沒有'}；停止新封存：{'、'.join(r['stop']) or '沒有'}。建議不等於替換，要你同意才會換。", _first(["線", "過幾關", "還差什麼", "建議"], rows, (1,))))
     else:
         put(card("每季升降級審查", "", "<p class='nt'>第一次結算以後的第一個安靜時段會做第一次；之後每季第一個交易日後做一次。六關：歷史盲走、長歷史滾動、前瞻份數、前瞻贏 0050、下檔不比現行差、規格沒改過。</p>"))
 

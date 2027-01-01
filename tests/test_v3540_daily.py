@@ -20,7 +20,7 @@ def test_registry_and_code_say_the_same_thing():
         assert reg[r["variant_id"]] == r
     assert D.allowed() == set(D.LINES)
     st = {x["id"]: x for x in gatekeeper.review(load_registry()) if x["id"] in D.LINES}
-    assert {k for k, x in st.items() if x["promotable"]} == {"R20-CORE", "R20-CK", "R20-C", "R20-K", "R20-NINE", "R20-DEV", "R21-CKS"}        # 權重寫死、過得了上限的才有資格談升級
+    assert {k for k, x in st.items() if x["promotable"]} == {"R20-CORE", "R20-CK", "R20-C", "R20-K", "R20-NINE", "R20-DEV", "R21-CKS", "R22-S", "R22-SM", "R22-M", "R22-L", "R22-LP"}        # 權重寫死、過得了上限的才有資格談升級（v3.57.0 分工線也是寫死的）
     assert all(st[k]["state"] == "unverified" for k in ("R20-OPEN", "R20-FREE", "R20-MS"))
     assert all(reg[k]["forward_start_date"] == D.since(k) and reg[k]["preregistered_at"] < reg[k]["forward_start_date"] for k in D.LINES)
 
@@ -30,7 +30,7 @@ def test_old_registry_rows_were_only_appended_to():
     ids = [json.loads(x)["variant_id"] for x in rows if not x.startswith("#")]
     i = ids.index("R20-CORE")
     assert ids[i: i + 12] == [*D.NINE, "W2.fix", "W4.fix", "RC20.grid"]                             # v3.55.0 之後只往後加
-    assert set(ids[i + 12:]) == {"R21-B0R", "R21-CKS", "R21-DN", "RC21.fix", "RC21.grid", "RC21.walk"}
+    assert set(ids[i + 12:]) == {"R21-B0R", "R21-CKS", "R21-DN", "RC21.fix", "RC21.grid", "RC21.walk", "R22-S", "R22-SM", "R22-M", "R22-L", "R22-LP", "R22-B2", "US-R7"}      # v3.57.0 往後加六條分工線
 
 
 # ------------------------------------------------------------------ 什麼時候重跑、提案

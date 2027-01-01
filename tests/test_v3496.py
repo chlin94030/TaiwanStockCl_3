@@ -36,7 +36,7 @@ def _load(name):
 
 def test_version():
     from kosto import __version__
-    assert __version__ == "3.56.0"
+    assert __version__ == "3.57.0"
 
 
 # ================================================================ 帳戶

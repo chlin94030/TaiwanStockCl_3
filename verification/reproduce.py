@@ -158,6 +158,16 @@ def rc20_here():
     return py("-I", "verification/rc20_recompute.py")
 
 
+def relay():
+    """守候接力整晚模擬：固定亂數、只用標準函式庫，重算要和隨附的表一字不差。"""
+    f = ROOT / "docs" / "v3560" / "relay.csv"
+    old = f.read_bytes()
+    ok, _ = py("verification/relay_sim.py", "2000", str(f))
+    same = f.read_bytes() == old
+    f.write_bytes(old)
+    return ok and same, "28 列重算相同" if same else "重算結果不同"
+
+
 def pack():
     """交付檔案索引裡寫的每一個檔都真的在。"""
     d = ROOT / "docs" / "v3510"
@@ -175,6 +185,12 @@ if __name__ == "__main__":
     if not (ROOT / "artifacts" / "bundle.npz").is_file():
         step("產生示範資料並跑完一次每日研究（約 5～8 分鐘，只有第一次）", lambda: py("cli.py", "demo", "--stocks", "300", "--seed", "7"))
     step("真實因子表推估各組權重（12/24 報告），重算與隨附檔相同", real_rc20)
+    step("3.57.0 新測試（減字、有刻度的圖、分工與產業上限、美股龍頭、簡報、產業鏈、資料怎麼說）", lambda: tests("tests/test_v3570.py"))
+    step("使用者 12/31 報告：名單有多像、航運有沒有比較強、追漲與拉回（不讀 App 的程式）", lambda: py("-I", "verification/real_1231.py"))
+    step("3.56.0 新測試（守候接力、滿分 100、名單與圖）", lambda: tests("tests/test_v3560.py"))
+    step("守候接力整晚模擬（正式程式、假時鐘；合成的公布時間）", relay)
+    step("真實逐席：分數高的後來有沒有比較好", lambda: py("-I", "verification/seat_real.py"))
+    step("滿分 100 的換算與母池分布", lambda: py("-I", "verification/score_map.py", tail=2))
     step("3.55.0 新測試（六項缺陷、逐日盲走、自動驗效）", lambda: tests("tests/test_v3550_*.py"))
     step("真實歷史報告：不匯入本專案重算", lambda: py("-I", "verification/rc21_real.py"))
     step("3.54.0 新測試（缺陷反例、帳本、權重、檢定、未來不變性、每日流程）", lambda: tests("tests/test_v3540_*.py"))

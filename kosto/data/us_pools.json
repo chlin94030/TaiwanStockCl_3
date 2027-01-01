@@ -1,0 +1,822 @@
+{
+"built": "2027-01-01",
+"ndx": {
+"name": "那斯達克 100",
+"asof": "2026-12-21",
+"n": 101,
+"source": "Nasdaq 2026-12-11 新聞稿（年度調整，12-21 生效）與公開整理的完整名單",
+"url": "https://www.nasdaq.com/press-release/nasdaq-announces-annual-reconstitution-nasdaq-100-indexr-2026-12-12",
+"tickers": [
+"AAPL",
+"ABNB",
+"ADBE",
+"ADI",
+"ADP",
+"ADSK",
+"AEP",
+"ALAB",
+"AMAT",
+"AMD",
+"AMGN",
+"AMZN",
+"ANT",
+"APP",
+"ARM",
+"ASML",
+"AVGO",
+"AXON",
+"BKNG",
+"BKR",
+"CCEP",
+"CDNS",
+"CEG",
+"CMCSA",
+"COST",
+"CPRT",
+"CRWD",
+"CSCO",
+"CSX",
+"CTAS",
+"DASH",
+"DDOG",
+"EXC",
+"FANG",
+"FAST",
+"FER",
+"FTNT",
+"GEHC",
+"GILD",
+"GM",
+"GOOG",
+"GOOGL",
+"HLT",
+"HON",
+"HONA",
+"IDXX",
+"INTC",
+"INTU",
+"ISRG",
+"KDP",
+"KLAC",
+"KMB",
+"LIN",
+"LITE",
+"LRCX",
+"MAR",
+"MDLN",
+"MDLZ",
+"MELI",
+"META",
+"MNST",
+"MPWR",
+"MRNA",
+"MRVL",
+"MSFT",
+"MSTR",
+"MU",
+"NBIS",
+"NFLX",
+"NVDA",
+"NXPI",
+"ORLY",
+"PANW",
+"PAYX",
+"PCAR",
+"PDD",
+"PEP",
+"PLTR",
+"PYPL",
+"QCOM",
+"REGN",
+"RKLB",
+"ROP",
+"ROST",
+"SBUX",
+"SHOP",
+"SNDK",
+"SNPS",
+"SPCX",
+"STX",
+"TER",
+"TMUS",
+"TRI",
+"TSLA",
+"TTWO",
+"TXN",
+"VRTX",
+"WDAY",
+"WDC",
+"WMT",
+"XEL"
+]
+},
+"ngx": {
+"name": "那斯達克次世代 100（第 101～200 大）",
+"asof": "2026-12-28",
+"n": 103,
+"source": "Invesco QQQJ 持股（追蹤次世代 100 指數）",
+"url": "https://companiesmarketcap.com/invesco-nasdaq-next-gen-100-etf/holdings/",
+"tickers": [
+"ZS",
+"BIIB",
+"NTRA",
+"EBAY",
+"NTAP",
+"ESLT",
+"RVMD",
+"OKTA",
+"INSM",
+"MCHP",
+"ODFL",
+"ILMN",
+"UAL",
+"STLD",
+"ROIV",
+"FLEX",
+"VRSN",
+"ARGX",
+"DXCM",
+"RPRX",
+"CASY",
+"DLTR",
+"VRSK",
+"CTSH",
+"FISV",
+"ON",
+"CRWV",
+"EXPE",
+"ULTA",
+"FOXA",
+"LSCC",
+"FFIV",
+"FWONK",
+"UTHR",
+"GH",
+"CDW",
+"ALNY",
+"INCY",
+"ZM",
+"MDB",
+"ENTG",
+"VTRS",
+"WWD",
+"RGLD",
+"SKHY",
+"PTC",
+"CHTR",
+"JBHT",
+"FTAI",
+"AFRM",
+"TEAM",
+"CBRS",
+"EVRG",
+"TLN",
+"GEN",
+"SSNC",
+"TSCO",
+"CHKP",
+"EXE",
+"SWKS",
+"RIVN",
+"LNT",
+"MTSI",
+"NDSN",
+"MEDP",
+"SMCI",
+"GFS",
+"CRDO",
+"CHRW",
+"BBIO",
+"NBIX",
+"EXEL",
+"ONC",
+"ICLR",
+"FSLR",
+"ASND",
+"ECHO",
+"ZBRA",
+"BSP",
+"JAZZ",
+"HAS",
+"TSEM",
+"KYMR",
+"DOCU",
+"FOX",
+"FROG",
+"LECO",
+"APA",
+"LOGI",
+"MANH",
+"COKE",
+"WSE",
+"SMMT",
+"NWSA",
+"BNTX",
+"HTHT",
+"VNOM",
+"SAIL",
+"NWS",
+"ARXS",
+"WMG",
+"SYM",
+"FWONA"
+]
+},
+"sox": {
+"name": "費城半導體",
+"asof": "2026-11-06",
+"n": 30,
+"source": "公開整理的成分股名單",
+"url": "https://research.titanfx.com/",
+"tickers": [
+"ADI",
+"ALAB",
+"AMAT",
+"AMD",
+"ARM",
+"ASML",
+"AVGO",
+"COHR",
+"CRDO",
+"ENTG",
+"GFS",
+"INTC",
+"KLAC",
+"LRCX",
+"LSCC",
+"MCHP",
+"MPWR",
+"MRVL",
+"MTSI",
+"MU",
+"NVDA",
+"NXPI",
+"ON",
+"Q",
+"QCOM",
+"SITM",
+"TER",
+"TSEM",
+"TSM",
+"TXN"
+]
+},
+"note": "沒有「那斯達克 200」這個官方指數；App 用那斯達克 100 加次世代 100，合起來是那斯達克最大的約 200 家非金融公司。名單每季調整，App 以這份快照為準，過期會寫出日期。",
+"names": {
+"ADP": {
+"zh": "ADP",
+"desc": "企業薪資與人資外包",
+"sector": "工業"
+},
+"AEP": {
+"zh": "美國電力",
+"desc": "電力公司",
+"sector": "公用事業"
+},
+"ALNY": {
+"zh": "Alnylam",
+"desc": "RNA 干擾藥物",
+"sector": "醫療保健"
+},
+"ANT": {
+"zh": "Anthropic",
+"desc": "AI 模型（2026 年上市）",
+"sector": "資訊科技"
+},
+"APA": {
+"zh": "APA",
+"desc": "石油開採",
+"sector": "能源"
+},
+"ARGX": {
+"zh": "argenx",
+"desc": "自體免疫藥物（荷蘭）",
+"sector": "醫療保健"
+},
+"ARXS": {
+"zh": "Arxis",
+"desc": "國防電子零組件（2026 年上市）",
+"sector": "工業"
+},
+"ASND": {
+"zh": "Ascendis",
+"desc": "內分泌藥物（丹麥）",
+"sector": "醫療保健"
+},
+"BBIO": {
+"zh": "BridgeBio",
+"desc": "罕見病藥物",
+"sector": "醫療保健"
+},
+"BIIB": {
+"zh": "百健",
+"desc": "神經科學藥物",
+"sector": "醫療保健"
+},
+"BKR": {
+"zh": "貝克休斯",
+"desc": "油田服務、燃氣渦輪",
+"sector": "能源"
+},
+"BNTX": {
+"zh": "BioNTech",
+"desc": "mRNA 藥物（德國）",
+"sector": "醫療保健"
+},
+"BSP": {
+"zh": "Bending Spoons",
+"desc": "收購並經營 App（義大利，2026 年上市）",
+"sector": "資訊科技"
+},
+"CASY": {
+"zh": "Casey's",
+"desc": "便利商店與加油站",
+"sector": "必需消費"
+},
+"CBRS": {
+"zh": "Cerebras",
+"desc": "晶圓級 AI 晶片（2026 年上市）",
+"sector": "資訊科技"
+},
+"CDW": {
+"zh": "CDW",
+"desc": "企業資訊設備通路",
+"sector": "資訊科技"
+},
+"CHRW": {
+"zh": "羅賓遜全球物流",
+"desc": "貨運承攬",
+"sector": "工業"
+},
+"CHTR": {
+"zh": "特許通訊",
+"desc": "有線電視與寬頻",
+"sector": "通訊服務"
+},
+"COKE": {
+"zh": "可口可樂裝瓶",
+"desc": "美國最大可口可樂裝瓶商",
+"sector": "必需消費"
+},
+"CPRT": {
+"zh": "Copart",
+"desc": "事故車線上拍賣",
+"sector": "工業"
+},
+"CSX": {
+"zh": "CSX",
+"desc": "鐵路貨運",
+"sector": "工業"
+},
+"CTAS": {
+"zh": "Cintas",
+"desc": "企業制服租賃",
+"sector": "工業"
+},
+"CTSH": {
+"zh": "高知特",
+"desc": "資訊服務外包",
+"sector": "資訊科技"
+},
+"DLTR": {
+"zh": "Dollar Tree",
+"desc": "一元商店",
+"sector": "必需消費"
+},
+"DOCU": {
+"zh": "DocuSign",
+"desc": "電子簽名",
+"sector": "資訊科技"
+},
+"DXCM": {
+"zh": "德康醫療",
+"desc": "連續血糖監測",
+"sector": "醫療保健"
+},
+"EBAY": {
+"zh": "eBay",
+"desc": "網路拍賣",
+"sector": "非必需消費"
+},
+"ECHO": {
+"zh": "EchoStar",
+"desc": "衛星與無線頻譜",
+"sector": "通訊服務"
+},
+"ESLT": {
+"zh": "Elbit",
+"desc": "國防電子（以色列）",
+"sector": "工業"
+},
+"EVRG": {
+"zh": "Evergy",
+"desc": "電力公司",
+"sector": "公用事業"
+},
+"EXC": {
+"zh": "Exelon",
+"desc": "電力與瓦斯配送",
+"sector": "公用事業"
+},
+"EXE": {
+"zh": "Expand 能源",
+"desc": "天然氣開採",
+"sector": "能源"
+},
+"EXEL": {
+"zh": "Exelixis",
+"desc": "癌症藥物",
+"sector": "醫療保健"
+},
+"EXPE": {
+"zh": "Expedia",
+"desc": "線上訂房",
+"sector": "非必需消費"
+},
+"FANG": {
+"zh": "響尾蛇能源",
+"desc": "頁岩油開採",
+"sector": "能源"
+},
+"FAST": {
+"zh": "Fastenal",
+"desc": "工業零件通路",
+"sector": "工業"
+},
+"FISV": {
+"zh": "Fiserv",
+"desc": "金融支付系統",
+"sector": "金融"
+},
+"FLEX": {
+"zh": "偉創力",
+"desc": "電子代工、資料中心電源",
+"sector": "資訊科技"
+},
+"FOX": {
+"zh": "福斯",
+"desc": "新聞與體育頻道（B 股）",
+"sector": "通訊服務"
+},
+"FOXA": {
+"zh": "福斯",
+"desc": "新聞與體育頻道（A 股）",
+"sector": "通訊服務"
+},
+"FROG": {
+"zh": "JFrog",
+"desc": "軟體發布平台",
+"sector": "資訊科技"
+},
+"FTAI": {
+"zh": "FTAI 航空",
+"desc": "飛機引擎租賃與維修",
+"sector": "工業"
+},
+"FWONA": {
+"zh": "一級方程式賽車",
+"desc": "F1 賽事（A 股）",
+"sector": "通訊服務"
+},
+"FWONK": {
+"zh": "一級方程式賽車",
+"desc": "F1 賽事（C 股）",
+"sector": "通訊服務"
+},
+"GEHC": {
+"zh": "GE 醫療",
+"desc": "醫學影像設備",
+"sector": "醫療保健"
+},
+"GH": {
+"zh": "Guardant Health",
+"desc": "癌症液態切片檢測",
+"sector": "醫療保健"
+},
+"HAS": {
+"zh": "孩之寶",
+"desc": "玩具與桌遊",
+"sector": "非必需消費"
+},
+"HLT": {
+"zh": "希爾頓",
+"desc": "飯店",
+"sector": "非必需消費"
+},
+"HONA": {
+"zh": "漢威聯合航太",
+"desc": "飛機零組件（自漢威聯合分拆）",
+"sector": "工業"
+},
+"HTHT": {
+"zh": "華住",
+"desc": "中國連鎖飯店",
+"sector": "非必需消費"
+},
+"ICLR": {
+"zh": "ICON",
+"desc": "臨床試驗外包（愛爾蘭）",
+"sector": "醫療保健"
+},
+"IDXX": {
+"zh": "IDEXX",
+"desc": "寵物檢驗",
+"sector": "醫療保健"
+},
+"ILMN": {
+"zh": "因美納",
+"desc": "基因定序設備",
+"sector": "醫療保健"
+},
+"INCY": {
+"zh": "Incyte",
+"desc": "癌症與免疫藥物",
+"sector": "醫療保健"
+},
+"INSM": {
+"zh": "Insmed",
+"desc": "罕見病藥物",
+"sector": "醫療保健"
+},
+"JAZZ": {
+"zh": "Jazz 製藥",
+"desc": "睡眠與癌症藥物",
+"sector": "醫療保健"
+},
+"JBHT": {
+"zh": "J.B. Hunt",
+"desc": "卡車與聯運貨運",
+"sector": "工業"
+},
+"KDP": {
+"zh": "Keurig Dr Pepper",
+"desc": "飲料、咖啡機",
+"sector": "必需消費"
+},
+"KMB": {
+"zh": "金百利克拉克",
+"desc": "衛生紙、尿布",
+"sector": "必需消費"
+},
+"KYMR": {
+"zh": "Kymera",
+"desc": "蛋白質降解新藥",
+"sector": "醫療保健"
+},
+"LECO": {
+"zh": "林肯電氣",
+"desc": "焊接設備",
+"sector": "工業"
+},
+"LNT": {
+"zh": "Alliant 能源",
+"desc": "電力公司",
+"sector": "公用事業"
+},
+"LOGI": {
+"zh": "羅技",
+"desc": "滑鼠、鍵盤、視訊鏡頭（瑞士）",
+"sector": "資訊科技"
+},
+"LSCC": {
+"zh": "萊迪思",
+"desc": "低功耗 FPGA 晶片",
+"sector": "資訊科技"
+},
+"MANH": {
+"zh": "Manhattan",
+"desc": "倉儲物流軟體",
+"sector": "資訊科技"
+},
+"MDLN": {
+"zh": "Medline",
+"desc": "醫療耗材通路",
+"sector": "醫療保健"
+},
+"MDLZ": {
+"zh": "億滋",
+"desc": "餅乾、巧克力",
+"sector": "必需消費"
+},
+"MEDP": {
+"zh": "Medpace",
+"desc": "臨床試驗外包",
+"sector": "醫療保健"
+},
+"MNST": {
+"zh": "Monster",
+"desc": "能量飲料",
+"sector": "必需消費"
+},
+"MRNA": {
+"zh": "莫德納",
+"desc": "mRNA 疫苗與藥物",
+"sector": "醫療保健"
+},
+"NBIX": {
+"zh": "Neurocrine",
+"desc": "神經科學藥物",
+"sector": "醫療保健"
+},
+"NDSN": {
+"zh": "諾信",
+"desc": "精密點膠設備",
+"sector": "工業"
+},
+"NTAP": {
+"zh": "NetApp",
+"desc": "企業儲存設備",
+"sector": "資訊科技"
+},
+"NTRA": {
+"zh": "Natera",
+"desc": "基因檢測",
+"sector": "醫療保健"
+},
+"NWS": {
+"zh": "新聞集團",
+"desc": "報紙與房地產網站（B 股）",
+"sector": "通訊服務"
+},
+"NWSA": {
+"zh": "新聞集團",
+"desc": "報紙與房地產網站（A 股）",
+"sector": "通訊服務"
+},
+"ODFL": {
+"zh": "Old Dominion",
+"desc": "零擔貨運",
+"sector": "工業"
+},
+"ONC": {
+"zh": "百濟神州",
+"desc": "癌症藥物",
+"sector": "醫療保健"
+},
+"ORLY": {
+"zh": "奧萊利",
+"desc": "汽車零件零售",
+"sector": "非必需消費"
+},
+"PAYX": {
+"zh": "Paychex",
+"desc": "中小企業薪資代辦",
+"sector": "工業"
+},
+"PCAR": {
+"zh": "Paccar",
+"desc": "重型卡車",
+"sector": "工業"
+},
+"PTC": {
+"zh": "PTC",
+"desc": "工業設計軟體",
+"sector": "資訊科技"
+},
+"Q": {
+"zh": "Qnity 電子",
+"desc": "半導體材料（自杜邦分拆）",
+"sector": "資訊科技"
+},
+"RGLD": {
+"zh": "Royal Gold",
+"desc": "金礦權利金",
+"sector": "原物料"
+},
+"ROIV": {
+"zh": "Roivant",
+"desc": "新藥開發平台",
+"sector": "醫療保健"
+},
+"ROP": {
+"zh": "Roper",
+"desc": "各行業專用軟體",
+"sector": "資訊科技"
+},
+"ROST": {
+"zh": "Ross",
+"desc": "折扣服飾零售",
+"sector": "非必需消費"
+},
+"RPRX": {
+"zh": "Royalty Pharma",
+"desc": "藥品權利金",
+"sector": "醫療保健"
+},
+"RVMD": {
+"zh": "Revolution Medicines",
+"desc": "癌症新藥",
+"sector": "醫療保健"
+},
+"SAIL": {
+"zh": "SailPoint",
+"desc": "身分管理資安",
+"sector": "資訊科技"
+},
+"SITM": {
+"zh": "SiTime",
+"desc": "MEMS 時脈晶片",
+"sector": "資訊科技"
+},
+"SKHY": {
+"zh": "SK 海力士 ADR",
+"desc": "記憶體、HBM（韓國）",
+"sector": "資訊科技"
+},
+"SMMT": {
+"zh": "Summit",
+"desc": "癌症新藥",
+"sector": "醫療保健"
+},
+"SSNC": {
+"zh": "SS&C",
+"desc": "金融業軟體",
+"sector": "工業"
+},
+"STLD": {
+"zh": "Steel Dynamics",
+"desc": "鋼鐵",
+"sector": "原物料"
+},
+"SYM": {
+"zh": "Symbotic",
+"desc": "倉儲機器人",
+"sector": "工業"
+},
+"TSCO": {
+"zh": "Tractor Supply",
+"desc": "農牧用品零售",
+"sector": "非必需消費"
+},
+"TSEM": {
+"zh": "高塔半導體",
+"desc": "特殊製程與矽光子代工（以色列）",
+"sector": "資訊科技"
+},
+"UAL": {
+"zh": "聯合航空",
+"desc": "航空",
+"sector": "工業"
+},
+"ULTA": {
+"zh": "Ulta 美妝",
+"desc": "美妝零售",
+"sector": "非必需消費"
+},
+"UTHR": {
+"zh": "聯合治療",
+"desc": "肺動脈高壓藥物",
+"sector": "醫療保健"
+},
+"VNOM": {
+"zh": "Viper 能源",
+"desc": "石油礦權",
+"sector": "能源"
+},
+"VRSK": {
+"zh": "Verisk",
+"desc": "保險數據",
+"sector": "工業"
+},
+"VRSN": {
+"zh": "威瑞信",
+"desc": "網域名稱註冊",
+"sector": "資訊科技"
+},
+"VTRS": {
+"zh": "暉致",
+"desc": "學名藥",
+"sector": "醫療保健"
+},
+"WMG": {
+"zh": "華納音樂",
+"desc": "唱片與版權",
+"sector": "通訊服務"
+},
+"WSE": {
+"zh": "Wise",
+"desc": "跨國匯款（英國，2026 年轉到美國掛牌）",
+"sector": "金融"
+},
+"WWD": {
+"zh": "Woodward",
+"desc": "飛機與燃氣渦輪控制元件",
+"sector": "工業"
+},
+"XEL": {
+"zh": "Xcel 能源",
+"desc": "電力公司",
+"sector": "公用事業"
+},
+"ZBRA": {
+"zh": "斑馬技術",
+"desc": "條碼與掃描設備",
+"sector": "資訊科技"
+},
+"ZM": {
+"zh": "Zoom",
+"desc": "視訊會議",
+"sector": "資訊科技"
+}
+}
+}

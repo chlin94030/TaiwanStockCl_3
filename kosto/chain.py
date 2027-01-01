@@ -217,3 +217,21 @@ def label(ticker: str, sector: str = "") -> dict:
 
 def labels(tickers, sectors) -> list[dict]:
     return [label(t, s) for t, s in zip(tickers, sectors)]
+
+
+# ------------------------------------------------------------------ v3.57.0 「同一個產業」怎麼算
+UMBRELLA = ("電子工業", "其他電子類", "其他電子業", "化學生技醫療", "綜合", "其他業", "其他")      # 資料來源有時只給這種大類：台積電、廣達、世芯都叫「電子工業」，拿來算集中度沒有意義
+
+
+def cap_group(ticker: str, sector: str) -> str:
+    """同產業上限（R22）用的分組：電子股用產業鏈位置（例：電子中游-半導體），其他用官方產業別（例：航運業）。"""
+    g = str(label(str(ticker), str(sector)).get("group") or "")
+    return g if g.startswith("電子") else str(sector or g or "其他")
+
+
+def industry(ticker: str, sector: str) -> str:
+    """畫面上寫的產業：官方產業別太籠統時，改寫產業鏈名稱（半導體、電腦週邊、印刷電路板…）。"""
+    if str(sector) not in UMBRELLA:
+        return str(sector)
+    c = str(label(str(ticker), str(sector)).get("chain") or "")
+    return c if c and c != "其他" else str(sector)

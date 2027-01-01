@@ -59,6 +59,7 @@ def universe_table(fetch: bool = True, log=print) -> pd.DataFrame:
     u = u.drop_duplicates("sym")
     u["ndx"] = u["sym"].isin(NM.NDX_NOW)
     u["sox"] = u["sym"].isin(NM.SOX_NOW)
+    u["ngx"] = u["sym"].isin(NM.NGX_NOW)
     u["cyber"] = u["sym"].isin(NM.CYBER_NOW)
     u["power"] = u["sym"].isin(NM.POWER_NOW)
     u["sector"] = [NM.sector_zh(s) if s else NM.EXTRA_SECTOR.get(t, "其他") for t, s in zip(u["sym"], u["sector_en"])]
@@ -147,7 +148,7 @@ def build(P: dict | None = None, info: pd.DataFrame | None = None, prev: dict | 
                          "r252": r(252), "hi52": Cs.iloc[-1] / Cs.iloc[-252:].max(), "ma50": Cs.iloc[-1] / Cs.iloc[-50:].mean() - 1,
                          "ma200": Cs.iloc[-1] / Cs.iloc[-200:].mean() - 1, "vol60": vol60,
                          "adv60": DV.iloc[-60:].mean(), "in_u": u_all})
-    summ = summ.join(info[[c for c in ["sector", "sub", "zh", "desc", "name_en", "sp500", "ndx", "sox", "cyber", "power"] if c in info]], how="left")
+    summ = summ.join(info[[c for c in ["sector", "sub", "zh", "desc", "name_en", "sp500", "ndx", "sox", "ngx", "cyber", "power"] if c in info]], how="left")
     log_hist = list((prev or {}).get("picks_log", []))
     for h, p in picks.items():
         if not any(x["date"] == p["date"] and x["h"] == h for x in log_hist):
@@ -161,7 +162,13 @@ def build(P: dict | None = None, info: pd.DataFrame | None = None, prev: dict | 
         comp["etf"] = UC.etf_build(C, etf)
     except Exception as e:  # noqa: BLE001
         comp = {"error": f"{type(e).__name__}: {e}"}
-    B = {"version": VERSION, "asof": str(day.date()), "composite": comp, "built": pd.Timestamp.now(tz="Asia/Taipei").strftime("%Y-%m-%d %H:%M"),
+    try:                                                             # v3.57.0 指數龍頭（docs/v3.57.0_protocol.md 第 2 節）
+        from . import leaders as LD
+        lead = LD.today(Cs, Vs, RAW[stocks], info, (prev or {}).get("leaders"))
+        llog = LD.log(lead, {"RAW": RAW}, (prev or {}).get("leaders_log"))
+    except Exception as e:  # noqa: BLE001
+        lead, llog = {"error": f"{type(e).__name__}: {e}"}, list((prev or {}).get("leaders_log") or [])
+    B = {"version": VERSION, "asof": str(day.date()), "composite": comp, "leaders": lead, "leaders_log": llog, "built": pd.Timestamp.now(tz="Asia/Taipei").strftime("%Y-%m-%d %H:%M"),
          "tickers": stocks, "etfs": etf, "info": info, "summary": summ, "factor_rank": fr, "factor_value": fv,
          "scores": scores, "universe": u_all, "umask": um, "picks": picks, "picks_log": log_hist,
          "reference": {h: list(v) for h, v in REFERENCE.items()}, "watch": list(WATCH),
@@ -191,11 +198,11 @@ def mask(B: dict, key: str) -> pd.Series:
     base = um.get("all", B["universe"]).reindex(tk).fillna(False).astype(bool)
     if key in um:
         return um[key].reindex(tk).fillna(False).astype(bool)
-    if key in ("ndx", "sox", "cyber", "power"):
+    if key in ("ndx", "sox", "ngx", "cyber", "power"):
         if key in B["info"]:
             flag = B["info"][key].reindex(tk).fillna(False).astype(bool)
         else:   # 舊資料包沒有這個欄位 → 直接用名單
-            lst = {"ndx": NM.NDX_NOW, "sox": NM.SOX_NOW, "cyber": NM.CYBER_NOW, "power": NM.POWER_NOW}[key]
+            lst = {"ndx": NM.NDX_NOW, "sox": NM.SOX_NOW, "ngx": NM.NGX_NOW, "cyber": NM.CYBER_NOW, "power": NM.POWER_NOW}[key]
             flag = pd.Series([t in lst for t in tk], index=tk)
         return base & flag
     return base
@@ -260,6 +267,9 @@ def candidates(B: dict, n: int = 30) -> list[str]:
     for h, p in B["picks"].items():
         out += p["names"]
         out += [t for t, r in sorted((p.get("rank") or {}).items(), key=lambda x: x[1])[:n]]
+    for x in ((B.get("leaders") or {}).get("pools") or {}).values():                  # v3.57.0 指數龍頭：四種看法都抓報價
+        for y in x["views"].values():
+            out += [t for t in y["names"] if t not in NM.ETFS]
     if not any(p.get("rank") for p in B["picks"].values()):        # v3.4 資料包
         s = B["scores"]
         for h in B["reference"]:

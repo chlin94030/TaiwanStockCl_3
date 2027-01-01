@@ -22,7 +22,8 @@ SEED = 20261230
 STATES = ("上漲・平靜", "上漲・震盪", "盤整・平靜", "盤整・震盪", "下跌・平靜", "下跌・震盪")
 SIMPLE = {"MOM": {"t_mom120x20": 1.0}, "LOWVOL": {"t_lowvol": 1.0}}
 NAMES = {"MOM": "只看動能", "LOWVOL": "只看低波動"}
-MAIN = ("B0R", "CORE", "RC20.C1K0X0N0", "RC20.C0K1X0N0", "RC20.C1K1X0N0", "FIX.EW9", "FIX.DEV", "OPEN.LEAGUE", "SPEC.ORTHO", "MOM", "LOWVOL")
+MAIN = ("B0R", "CORE", "RC20.C1K0X0N0", "RC20.C0K1X0N0", "RC20.C1K1X0N0", "FIX.EW9", "FIX.DEV", "OPEN.LEAGUE", "SPEC.ORTHO", "MOM", "LOWVOL",
+        "B0R.C2", "FIX.R22S", "FIX.R22SM", "FIX.R22M", "FIX.R22L", "FIX.R22LP")                                                    # v3.57.0 分工與同產業上限；分工線只在自己的期間出現
 
 
 def states(br: np.ndarray, at: np.ndarray) -> np.ndarray:
@@ -157,8 +158,8 @@ def draws(rng, bucket: np.ndarray, n: int) -> np.ndarray:
     return z
 
 
-def fresh(A, h: str, scores: list, mem: list, i: int, no_new=None) -> np.ndarray:
-    """A 帳：這一天從零開始買的前八名（不看手上有什麼）。流動性與漲停後不追的規則和正式名單相同。"""
+def fresh(A, h: str, scores: list, mem: list, i: int, no_new=None, max_sector: int | None = None) -> np.ndarray:
+    """A 帳：這一天從零開始買的前八名（不看手上有什麼）。流動性與漲停後不追的規則和正式名單相同。max_sector＝同一個產業最多幾檔（分組見 kosto/chain.cap_group；從高分往下挑，滿了就跳過）。"""
     s, idx = scores[i], mem[i]
     if s is None or not len(idx):
         return np.zeros(0, int)
@@ -166,7 +167,17 @@ def fresh(A, h: str, scores: list, mem: list, i: int, no_new=None) -> np.ndarray
     if no_new is not None:
         ok &= ~no_new[i, idx]
     o = np.argsort(-np.where(ok, s, -np.inf), kind="stable")[: int(ok.sum())]
-    return idx[o[: A.K]]
+    if not max_sector:
+        return idx[o[: A.K]]
+    cnt, pk = {}, []
+    for j in idx[o].tolist():
+        g = int(A.cap_ix[j])
+        if cnt.get(g, 0) < max_sector:
+            cnt[g] = cnt.get(g, 0) + 1
+            pk.append(j)
+        if len(pk) >= A.K:
+            break
+    return np.array(pk, int)
 
 
 def lineup(A, h: str, ids=MAIN, first: int | None = None) -> dict:
@@ -218,7 +229,7 @@ def run(A, phase: int = 0, n_ctrl: int = 1000, ids=MAIN, hs=HS, log=lambda *_: N
                 s = e["scores"][i]
                 if s is None:
                     continue
-                pk = fresh(A, h, e["scores"], mem, i, (e.get("kw") or {}).get("no_new"))
+                pk = fresh(A, h, e["scores"], mem, i, (e.get("kw") or {}).get("no_new"), (e.get("kw") or {}).get("max_sector"))
                 at = np.searchsorted(idx, pk)
                 b = F.basket(i, pk)
                 r = {"phase": phase, "i": i, "date": sig[i], "entry": days[F.entry[i]], "state": int(st[i]), "h": h, "model": k, "n": len(pk), "filled": int(F.fill[i, pk].sum()), "relaxed": int(loose[at].sum()) if len(pk) else 0}

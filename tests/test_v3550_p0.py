@@ -214,7 +214,7 @@ def test_registry_keeps_old_rows_and_adds_the_new_lines():
     rows = {json.loads(s)["variant_id"]: json.loads(s) for s in (Path(__file__).parents[1] / "config" / "research_registry.jsonl").read_text(encoding="utf-8").splitlines() if s.startswith("{")}
     for r in D.registry_rows():
         assert rows[r["variant_id"]] == r
-    assert len(D.expected()) == 32 and sum(x.split("|")[0] in D.NINE for x in D.expected()) == 23
+    assert len([x for x in D.expected() if not x.startswith("R22-")]) == 32 and len(D.expected()) == 40 and sum(x.split("|")[0] in D.NINE for x in D.expected()) == 23
     assert rows["R21-CKS"]["forward_start_date"] == "2026-12-31" and rows["R21-B0R"]["spec"] == "RC21-355-1"
 
 

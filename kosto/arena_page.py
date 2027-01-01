@@ -121,53 +121,58 @@ def horizon(rc: dict, h: str, names: dict, zh: dict, LINES: dict) -> None:
         put(f"<p class='nt' style='margin:0 0 14px!important'>「開發期重選（寫死）」的權重看過 {V.e(d['from'])} 以前的真實資料，所以只看之後的 {d['n']} 個交易日：{V.sg(100 * d['sum'])}%，現行模型 {V.sg(100 * d['sum_b0r'])}%，0050 {V.sg(100 * d['sum_0050'])}%。{'不到一年，看不出高下。' if d['n'] < 245 else ''}</p>")
     put(card("權重放在哪裡", "九個主題各占多少。每個主題都可以是 0。", V.heat(W, cols)),
         card(f"「{name_of(lead)}」最看重什麼" if (W.get(lead) or {}).get("factors") or (W.get(lead) or {}).get("importance") else "「全部因子重選」最看重什麼", "最新一次重估的權重；歷史上每一季都重估一次。", V.factors(W.get(lead) if (W.get(lead) or {}).get("factors") or (W.get(lead) or {}).get("importance") else W.get("OPEN.LEAGUE"), zh)), cls="ar-2 w")
-    put(card("每個主題，用在哪裡才有用", "同一個主題分別拿去選股、決定進出、判斷大盤風險、分配資金，四種用途分開算。", V.matrix(z.get("contrib"))))
     put(card("扣成本後的淨值與回撤", "", ui.resp(*(V.curves(z.get("curves"), list(dict.fromkeys(["B0R", "0050", "CORE", lead if lead != "CORE" else prim])), *wh) for wh in ((1160, 280), (324, 190))))))
-    put(card("照著選，下一年真的比較好嗎", "每一年只用前三年的成績挑，凍結以後拿下一年驗。這是在驗「這套挑法」，不是驗最後那組權重。", V.outer(z["nested"].get("嚴格：至少三年訓練"))))
-    put(card("一年付掉多少成本", "", V.costs(rows, list(dict.fromkeys(["B0R", "CORE", prim, lead, "SPEC.ORTHO", "OPEN.FREE"])))),
-        card("大跌的時候", "", V.crises({**(z.get("stress") or {}), "crises": ((z.get("stress") or {}).get("crises") or [])[:3]})), cls="ar-2")
-    with st.expander("進場門檻、母池、水位、分錢、少換股：一次只換一層"):
-        put(V.layers(z.get("layers")))
-    with st.expander("拿掉一項會差多少；兩個訊號一起出現有沒有更好"):
-        ab = (z.get("ablation") or {}).get("rows") or []
-        put("<div class='ar-h' role='heading' aria-level='4'>核心＋籌碼＋KOSTO：逐項拿掉</div>", V.effects([r for r in ab if r["model"] != "OPEN.LEAGUE"], lambda r: f"{V.e(zh.get(r['drop'], r['drop']))}<small>權重 {V.sg(r['weight'])}</small>", value="adds"), "<p class='nt'>往右＝這一項有貢獻，拿掉會變差。</p>",
-            "<div class='ar-h' role='heading' aria-level='4'>全部因子重選：整個主題拿掉再重選一次</div>", V.effects([r for r in ab if r["model"] == "OPEN.LEAGUE"], lambda r: V.e(THEME_ZH[r["drop"]]), value="adds"))
-        cr = (z.get("cross") or {}).get("rows") or []
-        put("<div class='ar-h' role='heading' aria-level='4'>事先寫好的七個交互作用，比兩個單項各放一半好多少</div>", V.effects(cr, lambda r: V.e(r["name"]) + f"<small>{'一起校正後成立' if r['ok'] else '看不出一起出現有額外的好處'}</small>"))
-        g = (z.get("grid") or {}).get("rows") or []
-        if g:
-            put("<div class='ar-h' role='heading' aria-level='4'>籌碼、KOSTO、美股衝擊兩兩相加</div>", ui.table(["組合", "份量", "合起來多出來的（百分點／年）", "比最強單項好多少"], [[r["pair"], r["level"], V.sg(100 * r["I"], 2), V.sg(100 * r["over_best"], 2)] for r in g], left=(0, 1)))
-    with st.expander("真的是籌碼和 KOSTO 的功勞嗎：打亂、晚一期、偷看"):
-        put(V.placebo(z.get("placebo")))
-    with st.expander("上漲、震盪、危機各贏在哪裡；防守有沒有用"):
-        sr = (z.get("states") or {}).get("rows") or []
-        if sr:
-            zs, by = list(dict.fromkeys(r["state"] for r in sr)), {(r["id"], r["state"]): r for r in sr}
-            sh = {r["state"]: r["share"] for r in sr}
-            put("<div class='ar-h' role='heading' aria-level='4'>每種市場裡，比現行模型多多少（百分點／年）</div>", ui.table(["模型", *[f"{s} {sh[s]:.0%}" for s in zs]], [[V.e(V.SHORT.get(k, n)), *[V.sg(100 * by[(k, s)]["vs_b0r"]) if (k, s) in by and by[(k, s)]["days"] >= 60 else "天數太少" for s in zs]] for k, n in dict((r["id"], r["name"]) for r in sr if r["id"] != "B0R").items()], left=(0,)), "<p class='nt'>百分比是那種日子占多少。市場狀態只用當天以前的 0050 判斷。某一種日子不到 60 天就不列。</p>")
-        df = [r for r in ((z.get("defense") or {}).get("rows") or []) if r["ok"]]
-        put("<div class='ar-h' role='heading' aria-level='4'>調到同樣波動以後，回撤和最差的日子有沒有比較小</div>", ui.table(["模型", "成長差（百分點／年）", "下界", "回撤", "現行模型回撤", "最差 5% 日", "現行模型"], [[V.e(V.SHORT.get(r["id"], r["name"])), V.sg(100 * r["diff"]), V.sg(100 * r["lo"]), V.pc(r["mdd"]), V.pc(r["mdd_b0r"]), f"{100 * r['es5']:.1f}%", f"{100 * r['es5_b0r']:.1f}%"] for r in df], left=(0,)) if df else "<p>沒有一個參賽者同時做到：成長最多少 1 個百分點、回撤更小、最差的日子更輕。</p>")
-    with st.expander("成本加重、賣不掉、量變少、資金放大"):
-        hd, tr = V.harsh(z.get("stress"))
-        put("<div class='ar-h' role='heading' aria-level='4'>每年報酬（對數百分點）在各種壓力下剩多少</div>", ui.table(hd, tr, left=(0,)) if tr else "")
-        cp = (z.get("capacity") or {}).get("rows") or []
-        if cp:
-            cp = [r for r in cp if r["participation"] <= .011]
-            ms, by = list(dict.fromkeys(r["id"] for r in cp)), {(r["capital"], r["id"]): r for r in cp}
-            cell = lambda r: f"{V.sg(100 * r['log_yr'])}　成本 {100 * r['cost_yr']:.1f}%　閒置 {V.pc(r['idle'])}"                                   # noqa: E731
-            put("<div class='ar-h' role='heading' aria-level='4'>資金放大以後，每年剩多少</div>", ui.table(["資金", *[V.e(V.SHORT.get(m, name_of(m))) for m in ms]], [[f"{c / 1e4:,.0f} 萬", *[cell(by[(c, m)]) for m in ms]] for c in dict.fromkeys(r["capital"] for r in cp)], left=(0,)), "<p class='nt'>一筆最多買掉 20 日均量的 1%，買不完的留現金。放寬到 5% 的結果在報告 ZIP 的 capacity.csv。</p>")
-        lk = z.get("luck") or {}
-        if lk:
-            put("<div class='ar-h' role='heading' aria-level='4'>和亂選比</div>", f"<p>同一份股票池、同樣規則，亂數選股 {lk['n']} 次：中間那一次每年 {V.sg(100 * lk['median'])}，好運的一成在 {V.sg(100 * lk['p90'])} 以上。" + "、".join(f"{V.e(name_of(k) if k != '0050' else '0050')}贏過 {v:.0%}" for k, v in lk["rank"].items()) + "。</p>")
-    with st.expander(f"全部 {len(rows) - 1} 個參賽者與沒過的原因"):
-        put(ui.table(["參賽者", "類別", "每年報酬", "比現行模型", "最差的下界", "回撤", "最差 5% 日", "每年成本", "內層", "沒過的原因"], [[V.e(r["name"]), V.e(r["group"]), V.sg(100 * r["log_yr"]), V.sg(100 * r["b0r_diff"]) if r.get("b0r_diff") is not None else "–", V.sg(100 * r["lower"]) if r.get("lower") is not None else "–", V.pc(r["mdd"]), f"{100 * r['es5']:.1f}%", f"{100 * r['cost_yr']:.1f}%",
-             "過" if r.get("inner_ok") else "–" if r.get("inner_ok") is None else "沒過", V.e(r.get("why") or "")] for r in rows], left=(0, 1, 9)))
-        b = z["blocked_designs"]
-        st.caption(f"審查者的網格共 {b['all']} 組，跑了 {b['run']} 組，{b['blocked']} 組因缺資料沒有跑：{b['why']}。")
     if R.get("B0R") and names is not None:
         tx = V.agree((rc.get("today") or {}), names, h, LINES)
         put(card("今天有幾條線選到同一檔", f"名單日 {(rc.get('today') or {}).get('asof', '—')}。研究名單，不是買進清單。", tx))
 
+    with st.container(key=f"kq_more_ar_{h}"):                                 # v3.57.0 一個期間先看三張圖，其他收成一行一題
+        st.markdown("<p class='ky-mh'>想看更多</p>", unsafe_allow_html=True)
+        with st.expander("每個主題，用在哪裡才有用"):
+            put(card("每個主題，用在哪裡才有用", "同一個主題分別拿去選股、決定進出、判斷大盤風險、分配資金，四種用途分開算。", V.matrix(z.get("contrib"))))
+        with st.expander("照著選，下一年真的比較好嗎"):
+            put(card("照著選，下一年真的比較好嗎", "每一年只用前三年的成績挑，凍結以後拿下一年驗。這是在驗「這套挑法」，不是驗最後那組權重。", V.outer(z["nested"].get("嚴格：至少三年訓練"))))
+        with st.expander("一年付掉多少成本；大跌的時候"):
+            put(card("一年付掉多少成本", "", V.costs(rows, list(dict.fromkeys(["B0R", "CORE", prim, lead, "SPEC.ORTHO", "OPEN.FREE"])))),
+                card("大跌的時候", "", V.crises({**(z.get("stress") or {}), "crises": ((z.get("stress") or {}).get("crises") or [])[:3]})), cls="ar-2")
+        with st.expander("進場門檻、母池、水位、分錢、少換股：一次只換一層"):
+            put(V.layers(z.get("layers")))
+        with st.expander("拿掉一項會差多少；兩個訊號一起出現有沒有更好"):
+            ab = (z.get("ablation") or {}).get("rows") or []
+            put("<div class='ar-h' role='heading' aria-level='4'>核心＋籌碼＋KOSTO：逐項拿掉</div>", V.effects([r for r in ab if r["model"] != "OPEN.LEAGUE"], lambda r: f"{V.e(zh.get(r['drop'], r['drop']))}<small>權重 {V.sg(r['weight'])}</small>", value="adds"), "<p class='nt'>往右＝這一項有貢獻，拿掉會變差。</p>",
+                "<div class='ar-h' role='heading' aria-level='4'>全部因子重選：整個主題拿掉再重選一次</div>", V.effects([r for r in ab if r["model"] == "OPEN.LEAGUE"], lambda r: V.e(THEME_ZH[r["drop"]]), value="adds"))
+            cr = (z.get("cross") or {}).get("rows") or []
+            put("<div class='ar-h' role='heading' aria-level='4'>事先寫好的七個交互作用，比兩個單項各放一半好多少</div>", V.effects(cr, lambda r: V.e(r["name"]) + f"<small>{'一起校正後成立' if r['ok'] else '看不出一起出現有額外的好處'}</small>"))
+            g = (z.get("grid") or {}).get("rows") or []
+            if g:
+                put("<div class='ar-h' role='heading' aria-level='4'>籌碼、KOSTO、美股衝擊兩兩相加</div>", ui.table(["組合", "份量", "合起來多出來的（百分點／年）", "比最強單項好多少"], [[r["pair"], r["level"], V.sg(100 * r["I"], 2), V.sg(100 * r["over_best"], 2)] for r in g], left=(0, 1)))
+        with st.expander("真的是籌碼和 KOSTO 的功勞嗎：打亂、晚一期、偷看"):
+            put(V.placebo(z.get("placebo")))
+        with st.expander("上漲、震盪、危機各贏在哪裡；防守有沒有用"):
+            sr = (z.get("states") or {}).get("rows") or []
+            if sr:
+                zs, by = list(dict.fromkeys(r["state"] for r in sr)), {(r["id"], r["state"]): r for r in sr}
+                sh = {r["state"]: r["share"] for r in sr}
+                put("<div class='ar-h' role='heading' aria-level='4'>每種市場裡，比現行模型多多少（百分點／年）</div>", ui.table(["模型", *[f"{s} {sh[s]:.0%}" for s in zs]], [[V.e(V.SHORT.get(k, n)), *[V.sg(100 * by[(k, s)]["vs_b0r"]) if (k, s) in by and by[(k, s)]["days"] >= 60 else "天數太少" for s in zs]] for k, n in dict((r["id"], r["name"]) for r in sr if r["id"] != "B0R").items()], left=(0,)), "<p class='nt'>百分比是那種日子占多少。市場狀態只用當天以前的 0050 判斷。某一種日子不到 60 天就不列。</p>")
+            df = [r for r in ((z.get("defense") or {}).get("rows") or []) if r["ok"]]
+            put("<div class='ar-h' role='heading' aria-level='4'>調到同樣波動以後，回撤和最差的日子有沒有比較小</div>", ui.table(["模型", "成長差（百分點／年）", "下界", "回撤", "現行模型回撤", "最差 5% 日", "現行模型"], [[V.e(V.SHORT.get(r["id"], r["name"])), V.sg(100 * r["diff"]), V.sg(100 * r["lo"]), V.pc(r["mdd"]), V.pc(r["mdd_b0r"]), f"{100 * r['es5']:.1f}%", f"{100 * r['es5_b0r']:.1f}%"] for r in df], left=(0,)) if df else "<p>沒有一個參賽者同時做到：成長最多少 1 個百分點、回撤更小、最差的日子更輕。</p>")
+        with st.expander("成本加重、賣不掉、量變少、資金放大"):
+            hd, tr = V.harsh(z.get("stress"))
+            put("<div class='ar-h' role='heading' aria-level='4'>每年報酬（對數百分點）在各種壓力下剩多少</div>", ui.table(hd, tr, left=(0,)) if tr else "")
+            cp = (z.get("capacity") or {}).get("rows") or []
+            if cp:
+                cp = [r for r in cp if r["participation"] <= .011]
+                ms, by = list(dict.fromkeys(r["id"] for r in cp)), {(r["capital"], r["id"]): r for r in cp}
+                cell = lambda r: f"{V.sg(100 * r['log_yr'])}　成本 {100 * r['cost_yr']:.1f}%　閒置 {V.pc(r['idle'])}"                                   # noqa: E731
+                put("<div class='ar-h' role='heading' aria-level='4'>資金放大以後，每年剩多少</div>", ui.table(["資金", *[V.e(V.SHORT.get(m, name_of(m))) for m in ms]], [[f"{c / 1e4:,.0f} 萬", *[cell(by[(c, m)]) for m in ms]] for c in dict.fromkeys(r["capital"] for r in cp)], left=(0,)), "<p class='nt'>一筆最多買掉 20 日均量的 1%，買不完的留現金。放寬到 5% 的結果在報告 ZIP 的 capacity.csv。</p>")
+            lk = z.get("luck") or {}
+            if lk:
+                put("<div class='ar-h' role='heading' aria-level='4'>和亂選比</div>", f"<p>同一份股票池、同樣規則，亂數選股 {lk['n']} 次：中間那一次每年 {V.sg(100 * lk['median'])}，好運的一成在 {V.sg(100 * lk['p90'])} 以上。" + "、".join(f"{V.e(name_of(k) if k != '0050' else '0050')}贏過 {v:.0%}" for k, v in lk["rank"].items()) + "。</p>")
+        with st.expander(f"全部 {len(rows) - 1} 個參賽者與沒過的原因"):
+            put(ui.table(["參賽者", "類別", "每年報酬", "比現行模型", "最差的下界", "回撤", "最差 5% 日", "每年成本", "內層", "沒過的原因"], [[V.e(r["name"]), V.e(r["group"]), V.sg(100 * r["log_yr"]), V.sg(100 * r["b0r_diff"]) if r.get("b0r_diff") is not None else "–", V.sg(100 * r["lower"]) if r.get("lower") is not None else "–", V.pc(r["mdd"]), f"{100 * r['es5']:.1f}%", f"{100 * r['cost_yr']:.1f}%",
+                 "過" if r.get("inner_ok") else "–" if r.get("inner_ok") is None else "沒過", V.e(r.get("why") or "")] for r in rows], left=(0, 1, 9)))
+            b = z["blocked_designs"]
+            st.caption(f"審查者的網格共 {b['all']} 組，跑了 {b['run']} 組，{b['blocked']} 組因缺資料沒有跑：{b['why']}。")
 
 def combined(rc: dict) -> None:
     sl = rc.get("sleeves") or {}
@@ -186,7 +191,7 @@ def daily(rc: dict, hs: list, names: dict, LINES: dict, lines: list | None, prop
     ds = [since(k) for k in LINES]
     when = "、".join(f"{ds.count(d)} 條從 {d[5:].replace('-', '/')} 起算" for d in sorted(set(ds)))
     t = rc.get("today") or {}
-    rs = [r for r in lines or [] if str(r.get("key", "")).startswith(("R20-", "R21-"))]
+    rs = [r for r in lines or [] if r.get("key") in LINES]                    # v3.57.0 以前只認 R20-、R21- 開頭，新登錄的線會一直顯示 0 份
     kind = lambda k: "權重寫死" if fixed_weights(k) else "規則寫死，每季重估；對照組，不是候選" if k == "R21-B0R" else "規則寫死，每季重估；要升級得先凍結成新代號"
     tb = [[V.e(LINES[k][2]), "、".join(ZH_H[h] for h in LINES[k][1]), *[str(sum(int(r.get(c) or 0) for r in rs if r["key"] == k)) for c in ("sealed", "comparable", "independent", "proven")], kind(k)] for k in LINES]
     put(card("登錄的線，每天封存", f"{when}，每天和現行模型用同一套規則封存：23:00 以後、開盤以前、不能覆寫，GitHub 另外記收件時間。到期、不重疊的份數夠了才比較。", ui.table(["線", "期間", "已封存", "已到期可比", "不重疊", "能證明早於開盤", "性質"], tb, left=(0, 1, 6))))

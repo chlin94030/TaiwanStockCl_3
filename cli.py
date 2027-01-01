@@ -244,7 +244,7 @@ def publish_receipt(res: dict) -> None:
 
 
 def publish_lines_receipt(res: dict) -> None:
-    """v3.55.0（RC21 第 6 節）登錄線的收件檔：正式封存的收件檔不包含這 32 組，另外放一個只能新增的檔，內容是每一組名單與真正配置的雜湊。"""
+    """v3.55.0（RC21 第 6 節）登錄線的收件檔：正式封存的收件檔不包含這 40 組（v3.57.0 起；之前是 32 組），另外放一個只能新增的檔，內容是每一組名單與真正配置的雜湊。"""
     from kosto import receipts as RC
     from kosto.remote import SEALS_TAG, token_from_env, upload_once
     row = RC.lines_row((res.get("auto") or {}).get("lines"), str((res.get("protocol") or {}).get("last_date", "")))
@@ -1138,6 +1138,8 @@ def cmd_morning(a, cfg):
         log(f"開盤前預測封存：{'正式' if seals[-1]['formal'] else '不進評分（' + seals[-1]['why'] + '）'}，{len(seals[-1]['stocks'])} 檔，累計 {len(seals)} 份")
     except Exception as e:  # noqa: BLE001
         log(f"開盤前預測封存略過：{e}")
+    from kosto import clip                                             # v3.57.0 每日短影片（只講市場，不放名單）；放進同一個檔，做不出來只寫原因
+    rep["video"] = clip.attach(M.observe(rep), ART / "morning.mp4", log)
     (ART / "morning.json").write_text(M.dumps(rep), encoding="utf-8")
     if hist is not None:
         (ART / "morning_hist.json").write_text(M.dumps(hist), encoding="utf-8")

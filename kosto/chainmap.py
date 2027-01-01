@@ -77,7 +77,7 @@ CSS = """<style>
 .cm-cust{display:flex;flex-wrap:wrap;gap:4px 26px}.cm-cust span{font-size:13.5px;line-height:1.6}
 .cm-leg{font-size:12px;color:var(--muted);margin:2px 0 8px}
 .cm-step{display:flex;gap:10px;align-items:flex-start;margin:4px 0}.cm-step .k{flex:0 0 26px;height:26px;border-radius:50%;background:var(--accent);
- color:#111;font-weight:700;text-align:center;line-height:26px;font-size:13px}.cm-step .t{flex:1;font-size:13.5px;line-height:1.5}
+ color:var(--on);font-weight:700;text-align:center;line-height:26px;font-size:13px}.cm-step .t{flex:1;font-size:13.5px;line-height:1.5}
 .cm-bar{display:inline-block;height:10px;border-radius:3px;vertical-align:middle}
 .cm-svg text{font-family:'Noto Sans TC',sans-serif}
 @media (max-width:760px){.cm-layer,.cm-layer.np{grid-template-columns:76px minmax(0,1fr);gap:10px 14px}.cm-layer.np{grid-template-columns:1fr}.cm-layer .kq-im{width:76px}.cm-chips{grid-column:1/-1}

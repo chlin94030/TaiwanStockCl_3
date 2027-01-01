@@ -1,0 +1,12 @@
+﻿編號,來源,位置,問題,修正,怎麼驗,影響,狀態
+32,使用者 12/30,scripts/fresh_check.py、cli.py write_status、autopilot.py feed,收盤價、法人、融資券、封存各要等 GitHub 再觸發一次；GitHub 會晚到或漏掉,觸發到一次就在 GitHub 上守到公布，做完自己請下一輪；連續四輪補不到就停手,tests/test_v3560.py；verification/relay_sim.py；假 GitHub 端到端跑過,收盤後更新比較快；GitHub 機器每天多空等約 2～9 小時,程式完成；真的 GitHub 一整天還沒看到
+33,使用者 12/30,kosto/remote.py asset_mark、app.py research_stamp,App 用沒帶權杖的 GitHub API 問有沒有新資料，每個 IP 一小時 60 次，雲端共用 IP 常常問不到,改看下載網址轉到哪一份，不占額度；資料包與結果檔都換了才讀,tests/test_v3560.py（假的 HTTP 回應）,不會新資料配舊名單,程式完成；雲端實際情形待證
+34,使用者 12/30,kosto/freshness.py final_day／stage／steps、app.py,18:00 一到就說「今日排名暫停」，那時融資券還沒公布,收盤到隔天 00:30 是「整理中」；過了 00:30 還沒有才是「落後」,兩張截圖的時間點各一個測試,整理中照看前一天的定版，買賣價位一律收起來,完成
+35,使用者 12/30,cli.py defer_extras,上傳新版會先跑一兩小時選用研究，擋住今天的更新,今天的收盤價還沒進來就先不跑選用研究,tests/test_v3560.py,選用研究晚一輪,完成
+36,使用者 12/30,kosto/facets.py points、kosto/lens.py、kosto/deck.py,37 分看不出滿分幾分,畫面分數 = 50 + 100 × 原始分數；50 是同池平均,verification/score_map.py：整個母池重排，名次一檔不變,只換顯示；選股、權重、席次不變,完成
+37,使用者 12/30,app.py、kosto/lens.py,首頁太擠，看不出重點,名單一檔一列；分數與風險、共同點、過去有沒有用改成圖；其餘收進摺疊,verification/page_density.py；144 組寬度,首頁字數少 45%；今日選股的字數沒有變少,完成
+38,使用者截圖,kosto/lens.py CSS,雲端的「Manage app」蓋住手機下方按鈕,有那顆按鈕時底部導覽往上讓開,注入同名元件的瀏覽器測試,—,程式完成；實體 iPhone 待測
+39,自查（發版前）,cli.py write_status,接力用了沒匯入的名字，錯誤又被「失敗就等定時觸發」吞掉，等於永遠不會接下一輪；只測邏輯看不出來,改用標準函式庫；加一個真的呼叫它的測試，和「用到卻沒定義的名字」逐檔檢查,兩項新測試放回修正前都會失敗,沒抓到的話第 32 項形同沒做,完成
+40,自查,app.py paused,狀態判斷本身出錯時會當成沒事，照樣顯示名單,判斷失敗就當作暫停,tests/test_v3560.py,只會更保守,完成
+41,自查,kosto/facets.py,滿分 100 第一版照「這一檔缺幾項」放大，缺資料的股票分數虛高、名次會變,每一檔用同一把尺，缺的那一項算同池中間,tests/test_v3560.py,—,完成
+42,自查,kosto/freshness.py steps,頁首兩個地方的資料日期可能不同,以手上最新的資料日為準,tests/test_v3560.py,只有日曆與資料不一致時才看得到,完成

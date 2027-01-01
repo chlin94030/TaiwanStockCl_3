@@ -108,7 +108,8 @@ def main() -> dict:
         import subprocess
         import tempfile
         fl = res.get("fastlane") or {}
-        assert fl.get("ok") and fl["have"] == fl["expected"] == 32, fl                                                                     # 每日快線：32 組一組都不少
+        from kosto.rc20_daily import expected as fast_all
+        assert fl.get("ok") and fl["have"] == fl["expected"] == len(fast_all()), fl                                                       # 每日快線：登錄的每一組都不少（v3.57.0 起 40 組）
         stf = Path(tempfile.mkdtemp()) / "status.json"
         stf.write_text(json.dumps({"research": {"data_date": "2026-10-23"}, "seal": {"official": "2026-10-23"}, "fast": {**fl, "date": "2026-10-23"}}), encoding="utf-8")
         env = {**os.environ, "PYTHONPATH": str(ROOT), "KOSTO_ALLOW_MIXED": "1", "KOSTO_STATUS": str(stf)}

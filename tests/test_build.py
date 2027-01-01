@@ -106,8 +106,8 @@ def test_state_merge_and_repo_detection(tmp_path, monkeypatch):
         {"done": {"a": ["1", "2", "3"], "b": ["9"]}, "x": 1}
     g = tmp_path / ".git"
     g.mkdir()
-    (g / "config").write_text('[remote "origin"]\n\turl = https://github.com/yangty/kosto-lab.git\n')
+    (g / "config").write_text('[remote "origin"]\n\turl = https://github.com/my-account/kosto-lab.git\n')
     monkeypatch.setattr(setup_page, "ROOT", tmp_path)
     monkeypatch.delenv("GITHUB_REPO", raising=False)
-    assert setup_page.detect_repo("", "") == ("yangty/kosto-lab", "自動偵測")
+    assert setup_page.detect_repo("", "") == ("my-account/kosto-lab", "自動偵測")
     assert setup_page.detect_repo("me/x", "") == ("me/x", "secrets")

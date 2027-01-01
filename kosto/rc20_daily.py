@@ -35,18 +35,25 @@ LINES = {  # 代號：(參賽者, 期間, 名稱, 上一代, 說明)。權重寫
     "R21-B0R": ("B0R", W.HZ, "現行模型（修正資料、同一本帳）", "B0", "對照組：現行權重與規則，搬到修正後的資料和逐單帳本。前瞻組合帳的每一條線都和它比；不是候選"),
     "R21-CKS": ("RC21.C1K1X0S1", W.HZ, "核心＋籌碼＋KOSTO＋替代意外", "R20-CK", "沒有市場共識時的獨立替代線：季節性 EPS 意外與月營收跳升各半，份量和原本的盈餘意外一樣；不是那 126 組的真共識"),
     "R21-DN": ("B0R.DN", W.HZ, "現行模型＋大跌減半", "R21-B0R", "名單和現行一樣，只在 0050 近 60 日跌超過 5% 時把個股減半、其餘留現金。24 條真實淨值上，最大回撤中位數少 3.6 個百分點、年化少 0.8 個百分點，是五條避險規則裡代價最小的（看過歷史才選的，所以要重新累積前瞻）"),
+    "R22-S": ("FIX.R22S", ("short",), "短線・便宜又有成長，不追高", "B0", "5 日期間真正有用的因子：成長合理價、營收驚喜、不追熱門、殖利率、短期反轉、近 20 日無暴漲；同產業最多 2 檔"),
+    "R22-SM": ("FIX.R22SM", ("short",), "短線・追強勢（使用者的看法）", "B0", "20 日動能、接近 20 日新高、同細產業動能、量能放大、投信買超；同產業最多 2 檔。歷史成績有前視（同細產業用今天的分類），只看前瞻"),
+    "R22-M": ("FIX.R22M", ("mid",), "中線・營收變好＋接近新高", "B0", "成長合理價、營收驚喜、接近一年新高、營收加速、殖利率、近 20 日無暴漲；同產業最多 2 檔"),
+    "R22-L": ("FIX.R22L", ("long",), "長線・營收變好＋趨勢", "B0", "營收驚喜、成長合理價、接近一年新高、殖利率、營收加速、外資持股變化；同產業最多 2 檔"),
+    "R22-LP": ("FIX.R22LP", ("long",), "長線・同上，等拉回（使用者的看法）", "R22-L", "和 R22-L 只差 25%：營收加速與外資持股換成近 5 日拉回，回答等回測再買有沒有比較好；同產業最多 2 檔"),
+    "R22-B2": ("B0R.C2", W.HZ, "現行名單，同產業最多 2 檔", "R21-B0R", "只改集中度，別的都和現行一樣"),
 }
 NINE = tuple(k for k in LINES if k.startswith("R20-"))
 SINCE = rc20.SINCE
 SINCE21, SPEC20 = "2026-12-31", "RC20-354-1"                               # RC21 新增的三條隔天才開始；原本九條的登錄資料不改
+SINCE22, SPEC21 = "2027-01-04", "RC21-355-1"                               # v3.57.0 六條分工線：2027-01-01 登錄，下一個交易日開始
 
 
 def since(k: str) -> str:
-    return SINCE21 if k.startswith("R21-") else SINCE
+    return SINCE22 if k.startswith("R22-") else SINCE21 if k.startswith("R21-") else SINCE
 
 
 def expected() -> list[str]:
-    """每天一定要有的「線｜期間」：原本九條 23 組，加上 RC21 三條 9 組。少一組就要在自動驗效頁寫原因。"""
+    """每天一定要有的「線｜期間」：原本九條 23 組，RC21 三條 9 組，RC22 六條 8 組。少一組就要在自動驗效頁寫原因。"""
     return [f"{k}|{h}" for k, v in LINES.items() for h in v[1]]
 
 
@@ -68,6 +75,8 @@ def fixed_weights(key: str) -> dict | None:
     if ent == "CORE" or ent.startswith("RC20."):
         k = W.ZERO if ent == "CORE" else ent[5:]
         return {h: {f: round(v, 9) for f, v in dict(W.designs(h))[k]["coeff"].items()} for h in hz}
+    if ent.startswith("FIX.R22"):
+        return {h: dict(W.R22[ent[4:]][h]) for h in hz}
     if ent.startswith("RC21."):
         return {h: {f: round(v, 9) for f, v in dict(W.designs(h, "CKN", sub=True))[ent[5:]]["coeff"].items()} for h in hz}
     return None
@@ -78,8 +87,8 @@ def registry_rows(day: str = "2026-12-29") -> list[dict]:
     out = []
     for k, (ent, hz, nm, par, why) in LINES.items():
         w = fixed_weights(k)
-        out.append({"variant_id": k, "parent_id": par, "kind": "line", "role": "探索", "preregistered_at": day if k in NINE else "2026-12-30", "forward_start_date": since(k), "status": "active", "counts_toward_N": True, "h": hz[-1] if len(hz) == 1 else "all", "spec": SPEC20 if k in NINE else rc20.SPEC_ID, "entrant": ent,
-                    **({"weights": w} if w else {"rule": "現行 B0 的估計方法與規則，輸入換成 B1c 修正資料；成交走 kosto/rc20_ledger.py"} if ent.startswith("B0R") else {"rule": "每 13 個換股日重估；只用已結清再隔 5 個交易日的淨報酬標籤；公式見 kosto/rc20_weights.py"}), "doc": f"docs/{'v3.54.0' if k in NINE else 'v3.55.0'}_protocol.md 第 7 節：{nm}。{why}"})
+        out.append({"variant_id": k, "parent_id": par, "kind": "line", "role": "探索", "preregistered_at": day if k in NINE else "2027-01-01" if k.startswith("R22-") else "2026-12-30", "forward_start_date": since(k), "status": "active", "counts_toward_N": True, "h": hz[-1] if len(hz) == 1 else "all", "spec": SPEC20 if k in NINE else rc20.SPEC_ID if k.startswith("R22-") else SPEC21, "entrant": ent,
+                    **({"weights": w} if w else {"rule": "現行 B0 的估計方法與規則，輸入換成 B1c 修正資料；成交走 kosto/rc20_ledger.py" + ("；同一個產業最多 2 檔（電子股看產業鏈位置，其他看官方產業別：kosto/chain.cap_group）" if ent == "B0R.C2" else "")} if ent.startswith("B0R") else {"rule": "每 13 個換股日重估；只用已結清再隔 5 個交易日的淨報酬標籤；公式見 kosto/rc20_weights.py"}), "doc": f"docs/v3.57.0_protocol.md 第 1 節：{nm}。{why}" if k.startswith("R22-") else f"docs/{'v3.54.0' if k in NINE else 'v3.55.0'}_protocol.md 第 7 節：{nm}。{why}"})
     return out
 
 
@@ -106,9 +115,10 @@ def due(prev: dict | None, B) -> str | None:
 
 
 def lists_today(A, log=lambda *_: None) -> dict:
-    """九條線今天的名單（放進影子線封存）；每一席的權重＝名次加權。"""
+    """登錄線今天的名單（放進影子線封存）；每一席的權重＝名次加權。"""
     from .replay import linear_weights
-    can, out, extra = allowed(log), {}, {}
+    from . import scorebook
+    can, out, extra, book = allowed(log), {}, {}, {}
     for h in A.pool:
         need = {v[0] for k, v in LINES.items() if k in can and h in v[1]}
         E = rc20.entrants(A, h, light=True)
@@ -123,7 +133,11 @@ def lists_today(A, log=lambda *_: None) -> dict:
         pl, _ = A.plan(h, E["B0R"]["scores"], mem, **E["B0R"]["kw"])
         x = A.play(h, pl)
         extra[h]["_alarm"] = alarms(A, h, x)
-    return {"rows": out, "now": extra}
+        try:                                                                                        # v3.57.0 分數的歷史對照；只給畫面看，壞了不影響封存
+            book[h] = scorebook.build(A, h, E["B0R"], mem)
+        except Exception as e:  # noqa: BLE001
+            log(f"分數的歷史對照（{h}）沒算出來：{type(e).__name__}: {e}")
+    return {"rows": out, "now": extra, "book": book}
 
 
 def lists_fresh(A, log=lambda *_: None) -> dict:
@@ -137,9 +151,9 @@ def lists_fresh(A, log=lambda *_: None) -> dict:
         for k, (ent, hz, *_r) in LINES.items():
             if h not in hz or ent not in E or k not in can:
                 continue
-            js = fresh(A, h, E[ent]["scores"], mem, A.S - 1, (E[ent].get("kw") or {}).get("no_new"))
+            js = fresh(A, h, E[ent]["scores"], mem, A.S - 1, (E[ent].get("kw") or {}).get("no_new"), (E[ent].get("kw") or {}).get("max_sector"))
             q = lambda x, n: [round(float(x[-1, j]), n) for j in js]                                       # noqa: E731,B023
-            out.setdefault(k, {"since": SINCE21})[h] = {"picks": [A.M.tickers[j] for j in js], "w": [round(float(x), 9) for x in linear_weights(len(js))], "days": A.H[h], "acct": {"px": q(A.M.px, 4), "adv": q(A.M.adv, 0), "vol": q(A.M.vol, 6)}}
+            out.setdefault(k, {"since": max(SINCE21, since(k))})[h] = {"picks": [A.M.tickers[j] for j in js], "w": [round(float(x), 9) for x in linear_weights(len(js))], "days": A.H[h], "acct": {"px": q(A.M.px, 4), "adv": q(A.M.adv, 0), "vol": q(A.M.vol, 6)}}
     return out
 
 

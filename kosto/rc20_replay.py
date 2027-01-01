@@ -54,6 +54,9 @@ class Arena:
         self._ic: dict = {}
         self._dtop = np.asarray(B1.a["DTOP"], bool)
         self.sector = np.asarray(B1.a["SECTOR"]) if "SECTOR" in B1.a else np.unique(np.array([str(s) for s in B1.meta["sectors"]]), return_inverse=True)[1]
+        from .chain import cap_group
+        g = [cap_group(t, s) for t, s in zip(B1.tickers, B1.meta["sectors"])]                            # v3.57.0 同產業上限（只有 R22 用到）：官方產業別把一大半電子股都寫成「電子工業」，改用產業鏈位置
+        self.cap_ix = np.unique(np.array(g), return_inverse=True)[1]
         self.breaker_log: list = []
 
     # -------------------------------------------------------------- 資料
@@ -202,7 +205,7 @@ class Arena:
             elif max_sector:
                 cnt, pk = {}, []
                 for j in keep + new:
-                    g = int(self.sector[j])
+                    g = int(self.cap_ix[j])
                     if cnt.get(g, 0) < max_sector:
                         cnt[g] = cnt.get(g, 0) + 1
                         pk.append(j)

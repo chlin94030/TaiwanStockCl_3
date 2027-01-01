@@ -379,3 +379,31 @@ def test_steps_never_show_an_older_day_than_the_data_in_hand():
     assert {str(i["day"].date()) for i in x} == {"2026-10-23"} and all(i["done"] for i in x)
     y = F.steps(pd.Timestamp("2026-12-30 22:36"), "2026-12-29", {}, "2026-12-29")
     assert str(y[0]["day"].date()) == "2026-12-30" and not y[0]["done"]
+
+
+# ------------------------------------------------------------------ 送審前補上（3.56.0 的程式不變）：這兩項原本只在對照表寫「有測試」
+@pytest.mark.parametrize("day,hm,have,late", [("2026-12-30", "15:00", "2026-12-29", True), ("2026-12-30", "20:59", "2026-12-29", True), ("2026-12-30", "15:00", "2026-12-30", False),
+                                              ("2026-12-30", "12:59", "2026-12-29", False), ("2026-12-30", "21:00", "2026-12-29", False), ("2026-12-25", "15:00", "2026-12-24", False)])
+def test_a_manual_run_gives_way_until_todays_price_is_in(monkeypatch, day, hm, have, late):
+    """上傳新版或手動執行：交易日下午今天的收盤價還沒進來，就先不算一兩個小時的選用研究；進來了、太早、太晚、休市日都照常算。"""
+    import cli
+
+    class D(dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return at(day, hm)
+    monkeypatch.setenv("KOSTO_DEFER_EXTRAS", "0")
+    monkeypatch.setattr(dt, "datetime", D)
+    assert cli.defer_extras({"data_status": {"price": have, "complete": True}}) is late
+
+
+def test_when_the_state_cannot_be_judged_the_app_stays_paused():
+    import ast
+    src = (ROOT / "app.py").read_text(encoding="utf-8")
+    node = next(x for x in ast.parse(src).body if isinstance(x, ast.FunctionDef) and x.name == "paused")
+    out = {}
+    for name, gate in (("壞掉", lambda: 1 / 0), ("落後", lambda: {"mode": "stop"}), ("整理中", lambda: {"mode": "wait"}), ("可看", lambda: {"mode": "observe"})):
+        env = {"front_gate": gate}
+        exec(ast.get_source_segment(src, node), env)
+        out[name] = env["paused"]()
+    assert out == {"壞掉": True, "落後": True, "整理中": True, "可看": False}

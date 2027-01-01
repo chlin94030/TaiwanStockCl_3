@@ -60,8 +60,8 @@ SUBIND_ZH = {
 ZH: dict[str, tuple[str, str]] = {
     # ---- 科技巨頭
     "AAPL": ("蘋果", "iPhone、Mac、服務訂閱"), "MSFT": ("微軟", "Windows、Office、Azure 雲端、OpenAI 合作"),
-    "NVDA": ("輝達", "AI GPU 龍頭、整櫃 AI 伺服器"), "GOOGL": ("Alphabet（Google）A", "搜尋、YouTube、Google Cloud、TPU"),
-    "GOOG": ("Alphabet（Google）C", "同 GOOGL，無投票權股"), "AMZN": ("亞馬遜", "電商、AWS 雲端、自研 AI 晶片"),
+    "NVDA": ("輝達", "AI GPU 龍頭、整櫃 AI 伺服器"), "GOOGL": ("Google", "搜尋、YouTube、Google Cloud、TPU"),
+    "GOOG": ("Google C 股", "同 GOOGL，沒有投票權"), "AMZN": ("亞馬遜", "電商、AWS 雲端、自研 AI 晶片"),
     "META": ("Meta", "Facebook、Instagram、AI 資料中心"), "TSLA": ("特斯拉", "電動車、儲能、自駕、機器人"),
     "AVGO": ("博通", "客製 AI 晶片（ASIC）、網通晶片、VMware"), "ORCL": ("甲骨文", "資料庫、雲端、AI 資料中心"),
     "NFLX": ("Netflix", "串流影音"), "CRM": ("Salesforce", "企業客戶管理軟體"), "ADBE": ("Adobe", "Photoshop、設計軟體"),
@@ -230,6 +230,25 @@ TW_LINK_EXTRA = {                 # 只列市場普遍認定、公開報導較�
     "UMC": "聯電本尊（2303）", "ASX": "日月光投控本尊（3711）",
     "SPCX": "SpaceX：昇達科、華通、啟碁、敬鵬（有公開供應紀錄）",
 }
+
+
+def _pools() -> dict:
+    """v3.57.0 三份成分股快照（kosto/data/us_pools.json，附日期與來源）：那斯達克 100、次世代 100（第 101～200 大）、費半。"""
+    import json
+    from pathlib import Path
+    p = Path(__file__).resolve().parents[1] / "data" / "us_pools.json"
+    return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+
+
+POOLS = _pools()
+if POOLS:                                                                # 有快照就用快照，沒有就退回上面的舊名單
+    NDX_NOW, SOX_NOW = list(POOLS["ndx"]["tickers"]), list(POOLS["sox"]["tickers"])
+    for _t, _v in POOLS["names"].items():
+        ZH.setdefault(_t, (_v["zh"], _v["desc"]))
+        EXTRA_SECTOR.setdefault(_t, _v["sector"])
+NGX_NOW = list(POOLS["ngx"]["tickers"]) if POOLS else []
+SETS |= {"ngx": "那斯達克次世代 100"}
+EXTRAS += [t for t in dict.fromkeys([*NDX_NOW, *NGX_NOW, *SOX_NOW]) if t not in EXTRAS and t in EXTRA_SECTOR]      # 不在標普 500 的才會真的加進去（universe_table 會扣掉重複）
 
 
 def zh_name(t: str) -> str:

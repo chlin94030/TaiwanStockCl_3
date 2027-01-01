@@ -16,14 +16,20 @@ import pandas as pd
 UP, DOWN, FLAT = "#d3262f", "#12804a", "#8791a5"            # v3.49.9 白紙上的紅綠加深（對比 4.5 以上）；文字用 var(--up)／var(--dn)，深色主題另有亮版
 BULL, BEAR = "var(--gtx)", "var(--ytx)"                     # v3.52.0 狀態用語（偏多／偏空、外資搶／拋、受惠／受傷）用藍和琥珀；紅綠只留給漲跌
 
+from . import keys                                          # noqa: E402
 from .skin import PALETTE                                  # noqa: E402  v3.52.0 兩套色盤改放在 kosto/skin.py（版面規矩寫在那裡）
+
+
+def leadview_css() -> str:
+    from .us import leadview
+    return leadview.CSS
 
 
 def css(dark: bool = True) -> str:
     v = PALETTE[bool(dark)]
     root = ":root{" + "".join(f"--{k}:{c};" for k, c in v.items()) + "}"
-    from . import atlas, lens, mag, skin
-    return (skin.refine(CSS_BODY.replace("@@FONTS@@", "").replace("@@MAG@@", mag.CSS + "/*@@SKIN@@*/")).replace("/*@@SKIN@@*/", skin.CSS + atlas.css(bool(dark)) + lens.CSS)
+    from . import ask, atlas, glyphs, hotview, lens, mag, place, priceview, read, screenview, skin
+    return (skin.refine(CSS_BODY.replace("@@FONTS@@", "").replace("@@MAG@@", mag.CSS + "/*@@SKIN@@*/")).replace("/*@@SKIN@@*/", skin.CSS + atlas.css(bool(dark)) + lens.CSS + read.CSS + keys.CSS + leadview_css() + place.CSS + hotview.CSS + glyphs.CSS + screenview.CSS + ask.CSS + priceview.CSS)
             .replace("<style>", "<style>" + skin.FONTS + root + expiry_css(), 1))
 
 
@@ -888,11 +894,31 @@ def table(headers, rows, left=()) -> str:
 
 
 def panel(title, body_html) -> str:
-    return f"<div class='kq-panel'><h4>{esc(_DOC.sub('', _VER.sub('', str(title))))}</h4>{body_html}</div>"
+    return f"<div class='kq-panel'>{f'<h4>{esc(_DOC.sub("", _VER.sub("", str(title))))}</h4>' if title else ''}{body_html}</div>"
 
 
-def bullets(lines) -> str:
-    return "<ul>" + "".join(f"<li>{x}</li>" for x in lines) + "</ul>"
+def _cut(x: str, n: int = 60) -> str:
+    """v3.57.0 一點只留第一句；後面的收起來。句號要落在標籤外面才切，切不出來就原樣。"""
+    s = str(x)
+    if len(keys.seen(s)) <= n or "<details" in s or "<table" in s:
+        return s
+    d, tag = 0, False
+    for i, c in enumerate(s):
+        if c == "<":
+            tag = True
+            d += -1 if s[i + 1: i + 2] == "/" else 0 if re.match(r"<(br|img|hr)\b", s[i:]) else 1
+        elif c == ">":
+            tag = False
+        elif c in "。；" and not tag and d == 0 and len(keys.seen(s[:i])) >= 8 and len(keys.seen(s[i + 1:])) >= 12:
+            return s[:i] + "。" + keys.fold(s[i + 1:], "細節")
+    return s
+
+
+def bullets(lines, n: int = 4) -> str:
+    """條列重點。v3.57.0：超過 n 點，後面的收成一行；每一點先給第一句。"""
+    xs = [_cut(x) for x in lines]
+    li = lambda q: "<ul>" + "".join(f"<li>{x}</li>" for x in q) + "</ul>"                  # noqa: E731
+    return li(xs) if len(xs) <= n + 1 else li(xs[:n]) + keys.fold(li(xs[n:]), f"還有 {len(xs) - n} 點")
 
 
 def kv(rows) -> str:
@@ -917,6 +943,8 @@ _DOC = re.compile(r"[（(](?:v\d[\w.～、 ]*|docs/[^）)]*)[）)]|[，；、。
 def section(title, sub="") -> str:
     title = _DOC.sub("", _VER.sub("", str(title))).lstrip("★✓✕● ")                       # v3.49.9 標題不放符號、版本號與檔名（那是給開發者看的，寫在文件裡）
     sub = _DOC.sub("", str(sub)).strip("｜ ")
+    if len(keys.seen(sub)) > 34:                                          # v3.57.0 副標超過一行就收起來
+        return f"<div class='kq-h'><span class='t'>{esc(title)}</span>{keys.fold(sub)}</div>"
     return f"<div class='kq-h'><span class='t'>{esc(title)}</span><span class='s'>{sub}</span></div>"
 
 

@@ -155,6 +155,18 @@ def points(detail: list[dict] | None) -> dict:
     return out
 
 
+def pool_scores(B, weights: dict, rule: str, size: int) -> dict:
+    """同池每一檔現在的分數（滿分 100）：{代號: 分數}。算法和名單上的總分相同（frontpage.explain → points）。"""
+    from .optimize import pool_view
+    F, rl = list(B.factors), list(B.meta["rules"])
+    rk = np.asarray(B.a["RANKS"][rl.index(rule)][-1:])
+    v = pool_view(np.asarray(B.a["U"][-1:]), (rk >= 1) & (rk <= size), np.asarray(B.a["TRADE"][-1:], bool))
+    w = np.array([float((weights or {}).get(f, 0.0)) for f in F])
+    c = max(1.0, float(np.abs(w).sum()))
+    s = 50 + 100 * (np.asarray(v.Z[0]) @ w) / c
+    return {str(B.tickers[int(j)]): float(x) for j, x in zip(v.members[0], s)}
+
+
 def scored(share_: dict | None) -> list[str]:
     """模型真的有給係數的面向（依占分數多少排）。其餘只當參考。"""
     s = share_ or {}

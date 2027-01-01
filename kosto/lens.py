@@ -16,6 +16,7 @@ from . import deck as DK
 from . import facets as FA
 from . import mint as MT
 from . import pricetag as PT
+from . import read as RD
 
 esc, sg = DK.esc, DK.sg
 ONE = {"tech": "技術", "fund": "基本", "value": "估值", "chip": "籌碼"}
@@ -109,13 +110,19 @@ def sums(r: dict, share: dict | None = None) -> str:
     return f"<div class='lx-sum'><div class='bx'><s></s>{seg}</div><p><b>平均 50</b>{tx}<b class='z'>＝ {t:.0f} 分</b></p></div>"
 
 
+def _q60(r: dict) -> str:
+    """手機的列上沒有小走勢圖，改寫近 60 日漲跌多少。"""
+    x = r.get("win")
+    return f"<i class='q60 {RD.cls(x['ret'])}'>{x['n']} 日 {RD.pct(x['ret'], 0)}</i>" if x else ""
+
+
 def row(r: dict, kw: dict, ref: tuple) -> str:
     hot = FA.risk_word(r["pos"].get("calm")) == "高"
     q = bad(r)
     risk = f"<span class='rq{' hot' if hot else ''}' title='最近兩年任意抱 {kw.get('days') or ''} 天，二十次裡最差的那一次'>壞的 {kw.get('days') or ''} 天<b>−{abs(100 * q):.0f}%</b></span>" if q is not None else "<span class='rq'></span>"
     return (f"<details class='lx-r'><summary><span class='no'>{esc(r['rank'])}</span><div class='nm'><b>{esc(r['name'] or r['t'])}</b>{f'<em class=hv>已有</em>' if r.get('held') else ''}<span>{esc(r['t'])}　{esc(r['sector'])}</span>"
-            f"<span class='px'><b>{r.get('px') or '–'}</b>{_pct(r.get('pct'))}</span></div><div class='sp'>{DK.spark(r.get('spark'), 96, 34)}</div>{bars(r, ref)}<p class='wy'>{esc(why(r, ref))}</p>{risk}{ring(s100(r.get('pts')))}</summary>"
-            f"<div class='kd-bd in'>{sums(r)}{_five(r, ref)}<details class='lx-m'><summary>逐項數字、價位、什麼情況算看錯</summary>{DK._more(r, kw, False)}</details>"
+            f"<span class='px'><b>{r.get('px') or '–'}</b>{_pct(r.get('pct'))}</span></div><div class='sp'>{RD.trend(r.get('spark')) or DK.spark(r.get('spark'), 96, 34)}</div>{bars(r, ref)}<p class='wy'>{_q60(r)}{esc(why(r, ref))}</p>{risk}{ring(s100(r.get('pts')))}</summary>"
+            f"<div class='kd-bd in'><div class='rd-2'>{RD.figure(r.get('win'), str(r['name'] or r['t']))}<div>{sums(r)}{RD.lost_html(r)}</div></div>{_five(r, ref)}<details class='lx-m'><summary>逐項數字、價位、什麼情況算看錯</summary>{DK._more(r, kw, False)}</details>"
             f"<p class='go'><a href='./stock?s={esc(r['t'])}' target='_self'>看{esc(r['name'] or r['t'])}的完整診斷</a></p></div></details>")
 
 
@@ -124,9 +131,9 @@ def board(rs: list[dict], share: dict | None = None, **kw) -> str:
     if not rs:
         return ""
     ref = DK.refs(share)
-    hd = ("<div class='hd' aria-hidden='true'><span></span><span>股票</span><span class='sp'>近 60 日</span><span class='eqh'>四個面向贏過同池多少</span><span class='wy'>最主要的理由</span><span class='rq'>風險</span><span class='sc'>總分<small>滿分 100</small></span></div>")
-    nt = f"{'、'.join(FA.ZH[k] for k in ref)}畫成空心：模型沒有直接加分，只當參考。" if ref else ""
-    return (f"<section class='lx'>{hd}{''.join(row(r, kw, ref) for r in rs)}<p class='nt'>50 分＝同池平均，100 分＝每一項都第一。{nt}點一檔看理由。分數不是上漲機率，也不是買賣指示。</p></section>")
+    hd = ("<div class='hd' aria-hidden='true'><span></span><span>股票</span><span class='sp'>近 60 日漲跌</span><span class='eqh'>四個面向贏過同池多少</span><span class='wy'>最主要的理由</span><span class='rq'>風險</span><span class='sc'>總分<small>滿分 100</small></span></div>")
+    nt = "空心柱只當參考。" if ref else ""
+    return (f"<section class='lx'>{hd}{''.join(row(r, kw, ref) for r in rs)}<p class='nt'>50 分＝同池平均，100 分＝每一項都第一；不是上漲機率。{nt}</p></section>")
 
 
 # ------------------------------------------------------------------ 位置圖：分數 × 風險
@@ -168,7 +175,8 @@ def plane(rs: list[dict], days: int, bench: float | None = None, w: int = 560, h
     grid += "".join(f"<text class='a' x='{X(v):.1f}' y='{h - D + 18}' text-anchor='middle'>−{v:.0f}%</text>" for v in range(int(math.ceil(x0 / sx) * sx), int(x1) + 1, sx))
     mx, my = float(np.median([b for *_, b in z])), float(np.median(ys))
     zone = f"<rect class='z' x='{L}' y='{T}' width='{X(mx) - L:.1f}' height='{Y(my) - T:.1f}' rx='6'/><text class='zt' x='{L + 10}' y='{T + 18}'>分數較高、晃得較少</text>"
-    ref = f"<path class='r' d='M{X(-100 * bench):.1f} {T}V{h - D}'/><text class='rt' x='{X(-100 * bench) + 6:.1f}' y='{h - D - 8}'>0050</text>" if bench is not None and x0 <= -100 * bench <= x1 else ""
+    top = T + 28 if bench is not None and X(-100 * bench) < L + 10 + 9 * 12 + 6 else T                   # 0050 的虛線讓開左上角那行字
+    ref = f"<path class='r' d='M{X(-100 * bench):.1f} {top}V{h - D}'/><text class='rt' x='{X(-100 * bench) + 6:.1f}' y='{h - D - 8}'>0050</text>" if bench is not None and x0 <= -100 * bench <= x1 else ""
     p = [(X(b), Y(a), str(r["name"] or r["t"])) for r, a, b in z]
     lab = _place(p, w, h - D + 6, fs, L + 2)
     dots = "".join(f"<circle class='d' cx='{x:.1f}' cy='{y:.1f}' r='6.5'><title>{esc(s)}：總分 {a:.0f}，壞的 {days} 天 −{b:.0f}%</title></circle>" for (x, y, s), (_, a, b) in zip(p, z))
@@ -291,9 +299,10 @@ def market(px: float, chg: str, line, dist: float | None, breadth: float | None,
 
 
 CSS = """
+.cq2 { container-type:inline-size; } @container (max-width:500px) { .cq2 > .pv-w { display:none; } .cq2 > .pv-n { display:block; } }
 /* ================= v3.56.0 一眼看懂 ================= */
 .lx { container-type:inline-size; background:var(--panel); border:1px solid var(--edge); border-radius:16px; box-shadow:var(--float); margin:0 0 18px; overflow:hidden; } .stMarkdown .lx p, .stMarkdown .lx-cd p { margin:0 !important; }
-.lx .hd, .lx-r > summary { display:grid; grid-template-columns:26px minmax(120px,.9fr) 100px 232px minmax(0,1.5fr) 92px 62px; gap:0 20px; align-items:center; padding:0 22px; } .lx .hd { height:38px; font-size:12px; color:var(--muted); background:var(--panel2); border-bottom:1px solid var(--line); } .lx .hd .sc { text-align:center; line-height:1.25; } .stMarkdown .lx .hd small { display:block; font-size:11px !important; color:var(--faint); }
+.lx .hd, .lx-r > summary { display:grid; grid-template-columns:26px minmax(120px,.9fr) 108px 232px minmax(0,1.5fr) 92px 62px; gap:0 20px; align-items:center; padding:0 22px; } .lx .hd { height:38px; font-size:12px; color:var(--muted); background:var(--panel2); border-bottom:1px solid var(--line); } .lx .hd .sc { text-align:center; line-height:1.25; } .stMarkdown .lx .hd small { display:block; font-size:11px !important; color:var(--faint); }
 .lx-r { border-top:1px solid var(--line2); } .lx .hd + .lx-r { border-top:0; } .lx-r > summary { list-style:none; cursor:pointer; min-height:78px; padding-top:11px; padding-bottom:11px; transition:background .15s ease; } .lx-r > summary::-webkit-details-marker { display:none; } @media (hover:hover) { .lx-r > summary:hover { background:var(--hover); } } .lx-r[open] > summary { background:var(--panel2); }
 .lx-r .no { font-size:15px; font-weight:600; color:var(--faint); text-align:center; font-variant-numeric:tabular-nums; } .lx-r:nth-of-type(-n+3) .no { color:var(--accent); } .lx-r .nm { min-width:0; } .lx-r .nm > b { font-size:16.5px; font-weight:600; color:var(--strong); line-height:1.35; } .lx-r .nm .hv { font-style:normal; font-size:11px; margin-left:6px; padding:1px 6px; border-radius:5px; color:var(--accent); background:color-mix(in srgb,var(--b) 12%,transparent); } .lx-r .nm > span { display:block; font-size:12px; line-height:1.5; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .lx-r .px b { font-size:13.5px; font-weight:600; color:var(--text); margin-right:6px; font-variant-numeric:tabular-nums; }
 .lx-r .px i { font-style:normal; font-size:12.5px; font-variant-numeric:tabular-nums; } .lx-r .px .up { color:var(--up); } .lx-r .px .dn { color:var(--dn); }

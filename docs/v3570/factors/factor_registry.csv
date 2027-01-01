@@ -1,0 +1,528 @@
+﻿factor_id,formula_version,source_id,role,market,horizon,direction,lag_policy,denominator,missing_policy,parent_ids,code_ref,owner,effective_from,effective_to,module,function,weight_source,formula_fingerprint,used_for_ranking,used_for_research,used_for_risk,used_for_explain
+t_mom20,v1,tw_price,候選池,TW,mid/long,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:113,模型,3.44 以前,,kosto/factors.py,_t_mom20,沒有權重,f88c0b91e425,,是,,是
+t_mom60,v1,tw_price,候選池,TW,mid/long,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:117,模型,3.44 以前,,kosto/factors.py,_t_mom60,沒有權重,b51b6a143b31,,是,,是
+t_mom120x20,v1,tw_price,正式,TW,mid/long,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:121,模型,3.44 以前,,kosto/factors.py,_t_mom120,資料估計（每 6 個月）＋固定假說；見 effective_weights.csv,71f2390a8a0a,是,是,,是
+t_rs120,v1,tw_price,正式,TW,mid/long,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:125,模型,3.44 以前,,kosto/factors.py,_t_rs120,資料估計（每 6 個月）＋固定假說；見 effective_weights.csv,92c00552ad12,是,,,是
+t_rev5,v1,tw_price,候選池,TW,short,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:129,模型,3.44 以前,,kosto/factors.py,_t_rev5,沒有權重,befbc4567ef7,,是,,是
+t_ma_align,v1,tw_price,候選池,TW,short/mid/long,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:133,模型,3.44 以前,,kosto/factors.py,_t_ma_align,沒有權重,6ffbd6eef855,,是,,是
+t_above_ma60,v1,tw_price,候選池,TW,mid/long,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:141,模型,3.44 以前,,kosto/factors.py,_t_ma60,沒有權重,318c1041f00e,,是,,是
+t_high20,v1,tw_price,候選池,TW,short/mid,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:145,模型,3.44 以前,,kosto/factors.py,_t_high20,沒有權重,6e9d0a36c8c5,,是,,是
+t_high252,v1,tw_price,正式,TW,long,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:149,模型,3.44 以前,,kosto/factors.py,_t_high252,資料估計（每 6 個月）＋固定假說；見 effective_weights.csv,ea5a1711a835,是,是,,是
+t_kd,v1,tw_price,候選池,TW,short,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:153,模型,3.44 以前,,kosto/factors.py,_t_kd,沒有權重,ddc02d65fe8b,,是,,是
+t_macd,v1,tw_price,候選池,TW,short/mid,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:162,模型,3.44 以前,,kosto/factors.py,_t_macd,沒有權重,d75923fde4c1,,是,,是
+t_rsi_health,v1,tw_price,候選池,TW,short/mid,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:168,模型,3.44 以前,,kosto/factors.py,_t_rsi,沒有權重,bcb10317b3e1,,是,,是
+t_lowvol,v1,tw_price,候選池,TW,mid/long,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:177,模型,3.44 以前,,kosto/factors.py,_t_lowvol,沒有權重,59343c0f9811,,是,,是
+t_lowidio,v1,tw_price,正式,TW,mid/long,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:181,模型,3.44 以前,,kosto/factors.py,_t_lowidio,資料估計（每 6 個月）＋固定假說；見 effective_weights.csv,87b20e23407b,是,,,是
+t_vol_surge,v1,tw_price,候選池,TW,short,資料定,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:191,模型,3.44 以前,,kosto/factors.py,_t_vsurge,沒有權重,d52b97617638,,是,,是
+c_foreign5,v1,tw_institutional,候選池,TW,short/mid,+,T 日收盤後公布，T+1 開盤成交,20 日均量 × 5,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:200,模型,3.44 以前,,kosto/factors.py,_c_f5,沒有權重,25aecce081ea,,是,,是
+c_foreign20,b1c.r3,tw_institutional,候選池,TW,short/mid/long,+,T 日收盤後公布，T+1 開盤成交,20 日均量 × 20,B0：全母池百分位的中位數（0）；B1c 整天缺檔不補 0,,kosto/factors.py:204,模型,3.44 以前,,kosto/factors.py,_c_f20,沒有權重,b915db34663a,,是,,是
+c_trust5,v1,tw_institutional,候選池,TW,short/mid,+,T 日收盤後公布，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:208,模型,3.44 以前,,kosto/factors.py,_c_t5,沒有權重,6c39562f56f6,,是,,是
+c_trust20,b1c.r3,tw_institutional,候選池,TW,short/mid/long,+,T 日收盤後公布，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 整天缺檔不補 0,,kosto/factors.py:212,模型,3.44 以前,,kosto/factors.py,_c_t20,沒有權重,c88e899c2897,,是,,是
+c_dealer5,v1,tw_institutional,候選池,TW,short,資料定,T 日收盤後公布，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:216,模型,3.44 以前,,kosto/factors.py,_c_d5,沒有權重,dc6bd4467292,,是,,是
+c_inst60,b1c.r3,tw_institutional,候選池,TW,mid/long,+,T 日收盤後公布，T+1 開盤成交,發行股數,B0：全母池百分位的中位數（0）；B1c 天數不足不算,,kosto/factors.py:220,模型,3.44 以前,,kosto/factors.py,_c_i60,沒有權重,26987f4461ff,,是,,是
+c_inst_streak,b1c.r3,tw_institutional,候選池,TW,short/mid,+,T 日收盤後公布，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 缺檔日中斷連續天數，不當成沒買賣,,kosto/factors.py:224,模型,3.44 以前,,kosto/factors.py,_c_streak,沒有權重,345797901617,,是,,是
+c_margin_chg20,b1c.r3,tw_margin,候選池,TW,short/mid,+,T 日約 21:00 公布，T+1 開盤成交,20 日成交量,B0：全母池百分位的中位數（0）；B1c 分清楚沒資料、不能融資、真的是 0,,kosto/factors.py:238,模型,3.44 以前,,kosto/factors.py,_c_mchg,沒有權重,f88ff7884033,,是,,是
+c_short_ratio,b1c.r3,tw_margin,候選池,TW,short/mid,資料定,T 日約 21:00 公布，T+1 開盤成交,融資餘額,B0：全母池百分位的中位數（0）；B1c 融資為 0 時不再當缺值混用,,kosto/factors.py:244,模型,3.44 以前,,kosto/factors.py,_c_sr,沒有權重,05d68db91450,,是,,是
+c_foreign_hold,v1,mixed,候選池,TW,mid/long,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:248,模型,3.44 以前,,kosto/factors.py,_c_fh,沒有權重,c6da30f1c25b,,是,,是
+c_inst2y,b1c.r3,tw_institutional,候選池,TW,long,+,T 日收盤後公布，T+1 開盤成交,平均市值,B0：全母池百分位的中位數（0）；B1c 天數不足不算,,kosto/factors.py:256,模型,3.44 以前,,kosto/factors.py,_c_i2y,沒有權重,2c47585b9fa1,,是,,是
+f_rev_yoy,v1,tw_revenue,候選池,TW,mid/long,+,法定期限之後的交易日才用,去年同月營收,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:272,模型,3.44 以前,,kosto/factors.py,_f_yoy,沒有權重,6d136d175dfe,,是,,是
+f_rev_yoy3,v1,tw_revenue,正式,TW,mid/long,+,法定期限之後的交易日才用,去年同期 3 個月營收,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:276,模型,3.44 以前,,kosto/factors.py,_f_yoy3,資料估計（每 6 個月）＋固定假說；見 effective_weights.csv,b5be7c366568,是,是,,是
+f_rev_accel,v1,tw_revenue,正式,TW,mid/long,+,法定期限之後的交易日才用,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,f_rev_yoy3,kosto/factors.py:280,模型,3.44 以前,,kosto/factors.py,_f_acc,資料估計（每 6 個月）＋固定假說；見 effective_weights.csv,eac0b058bcd8,是,是,,是
+f_rev_streak,v1,tw_revenue,候選池,TW,mid/long,+,法定期限之後的交易日才用,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:284,模型,3.44 以前,,kosto/factors.py,_f_streak,沒有權重,55328e23987e,,是,,是
+f_rev_high,v1,tw_revenue,候選池,TW,mid/long,+,法定期限之後的交易日才用,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:299,模型,3.44 以前,,kosto/factors.py,_f_high,資料估計（每 6 個月）＋固定假說；見 effective_weights.csv,db7fee4be255,是,是,,是
+f_ep,v1,tw_valuation,候選池,TW,mid/long,+,T 日收盤後可得，T+1 開盤成交,股價,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:309,模型,3.44 以前,,kosto/factors.py,_f_ep,資料估計（每 6 個月）＋固定假說；見 effective_weights.csv,70ee0d74ae0c,是,是,,是
+f_bp,b1c.r3,tw_valuation,候選池,TW,long,+,T 日收盤後可得，T+1 開盤成交,股價,B0：全母池百分位的中位數（0）；B1c 負淨值排最後,,kosto/factors.py:313,模型,3.44 以前,,kosto/factors.py,_f_bp,沒有權重,1543cbf0cc2b,,是,,是
+f_dy,v1,tw_valuation,候選池,TW,long,+,T 日收盤後可得，T+1 開盤成交,股價,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:317,模型,3.44 以前,,kosto/factors.py,_f_dy,資料估計（每 6 個月）＋固定假說；見 effective_weights.csv,9359c2e28c55,是,是,,是
+f_roe,b1c.r3,tw_valuation,候選池,TW,mid/long,+,T 日收盤後可得，T+1 開盤成交,淨值,B0：全母池百分位的中位數（0）；B1c 財報未更新時沿用上一個有效值並標記,f_ep;f_bp,kosto/factors.py:321,模型,3.44 以前,,kosto/factors.py,_f_roe,沒有權重,3c1b66f36885,,是,,是
+f_eps_yoy,b1c.r3,tw_valuation,正式,TW,mid/long,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 由虧轉盈與虧損分開標記,f_ep,kosto/factors.py:334,模型,3.44 以前,,kosto/factors.py,_f_eps_yoy,資料估計（每 6 個月）＋固定假說；見 effective_weights.csv,545b2c66ceb6,是,,,是
+f_size,v1,tw_price,候選池,TW,mid/long,資料定,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:348,模型,3.44 以前,,kosto/factors.py,_f_size,資料估計（每 6 個月）＋固定假說；見 effective_weights.csv,55fe388ecc72,是,是,,是
+g_us_beta,v1,us_index,未採用,TW,short/mid/long,資料定,T−1 夜（美國收盤在台股開盤之前）,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:382,模型,3.44 以前,,kosto/factors.py,_g_us_beta,沒有權重,5deec1e1fb2f,,,,是
+g_us_lead,v1,us_index,未採用,TW,short/mid/long,+,T−1 夜（美國收盤在台股開盤之前）,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,g_us_beta,kosto/factors.py:388,模型,3.44 以前,,kosto/factors.py,_g_us_lead,沒有權重,ce290d013dd1,,,,是
+g_asia_lead,v1,mixed,未採用,TW,short/mid/long,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:394,模型,3.44 以前,,kosto/factors.py,_g_asia_lead,沒有權重,a9eb358ed353,,,,是
+g_fx_flow,v1,mixed,未採用,TW,short/mid/long,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:400,模型,3.44 以前,,kosto/factors.py,_g_fx_flow,沒有權重,b60335d8fb88,,,,是
+t_ind_mom,v1,tw_price,未採用,TW,mid/long,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:415,模型,3.44 以前,,kosto/factors.py,_t_ind_mom,沒有權重,84322932ec7e,,,,是
+t_max20,v1,tw_price,未採用,TW,short/mid,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:471,模型,3.44 以前,,kosto/factors.py,_t_max20,沒有權重,ddc059894a75,,是,,是
+t_rmom240,v1,tw_price,未採用,TW,mid/long,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:475,模型,3.44 以前,,kosto/factors.py,_t_rmom240,沒有權重,00c0e79b235a,,是,,是
+t_skew60,v1,tw_price,未採用,TW,mid/long,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:484,模型,3.44 以前,,kosto/factors.py,_t_skew60,沒有權重,76a2f155b476,,,,是
+t_limitup20,v1,tw_price,未採用,TW,short/mid,資料定,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:488,模型,3.44 以前,,kosto/factors.py,_t_lu20,沒有權重,1f894fb7896d,,是,,是
+t_high60,v1,tw_price,未採用,TW,short/mid,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:492,模型,3.44 以前,,kosto/factors.py,_t_high60,沒有權重,f92159a0a7cf,,,,是
+t_bbw,v1,tw_price,未採用,TW,short/mid,資料定,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:496,模型,3.44 以前,,kosto/factors.py,_t_bbw,沒有權重,dc98bc3cda55,,,,是
+f_rev_surprise,v1,tw_revenue,未採用,TW,mid/long,+,法定期限之後的交易日才用,前 12 月年增率標準差,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:503,模型,3.44 以前,,kosto/factors.py,_f_rev_surprise,沒有權重,b446cc14f12b,,是,,是
+f_rev_rel,v1,tw_revenue,正式,TW,mid/long,+,法定期限之後的交易日才用,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,f_rev_yoy3,kosto/factors.py:520,模型,3.44 以前,,kosto/factors.py,_f_rev_rel,資料估計（每 6 個月）＋固定假說；見 effective_weights.csv,51939a9e867b,是,是,,是
+t_mom_secrel,v1,tw_price,未採用,TW,mid/long,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,t_mom120x20,kosto/factors.py:524,模型,3.44 以前,,kosto/factors.py,_t_mom_secrel,沒有權重,e70a574c22a4,,,,是
+c_trust60,v1,tw_institutional,未採用,TW,mid/long,+,T 日收盤後公布，T+1 開盤成交,發行股數,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:531,模型,3.44 以前,,kosto/factors.py,_c_trust60,沒有權重,28a3f52b9d74,,,,是
+c_fr_high,v1,mixed,未採用,TW,mid/long,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:535,模型,3.44 以前,,kosto/factors.py,_c_fr_high,沒有權重,17e23112bd45,,,,是
+f_pe_self,v1,tw_valuation,未採用,TW,mid/long,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:543,模型,3.44 以前,,kosto/factors.py,_f_pe_self,沒有權重,fbd52fe810d3,,,,是
+f_dy_rel,v1,tw_valuation,未採用,TW,long,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,f_dy,kosto/factors.py:549,模型,3.44 以前,,kosto/factors.py,_f_dy_rel,沒有權重,dce544654521,,,,是
+g_seg_mom20,v1,tw_price,未採用,TW,short/mid/long,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:583,模型,3.44 以前,,kosto/factors.py,_g_seg_mom20,沒有權重,c5669f2aa78f,,,,是
+g_seg_lag5,v1,tw_price,未採用,TW,short/mid,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:587,模型,3.44 以前,,kosto/factors.py,_g_seg_lag5,沒有權重,476ba4dad732,,,,是
+g_seg_breadth5,v1,tw_price,未採用,TW,short/mid,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:593,模型,3.44 以前,,kosto/factors.py,_g_seg_breadth5,沒有權重,11d37132fead,,,,是
+f_margin_chg,v1,tw_valuation,未採用,TW,mid/long,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,f_ep;f_rev_yoy3,kosto/factors.py:634,模型,3.44 以前,,kosto/factors.py,_f_margin_chg,沒有權重,41a51eaa5730,,,,是
+f_eps_rev,v1,tw_valuation,未採用,TW,mid/long,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,f_ep,kosto/factors.py:641,模型,3.44 以前,,kosto/factors.py,_f_eps_rev,沒有權重,0f81e6174ebf,,,,是
+f_garp,v1,tw_revenue,未採用,TW,mid/long,+,法定期限之後的交易日才用,百分位,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,f_rev_yoy3;f_ep,kosto/factors.py:648,模型,3.44 以前,,kosto/factors.py,_f_garp,沒有權重,f869b7a66e3f,,是,,是
+c_foreign20s,v1,tw_institutional,部件,TW,mid/long,資料定,T 日收盤後公布，T+1 開盤成交,發行股數,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:665,模型,3.44 以前,,kosto/factors.py,_c_f20s,沒有權重,96b19cdd9b37,,是,,是
+c_trust20s,v1,tw_institutional,部件,TW,mid/long,資料定,T 日收盤後公布，T+1 開盤成交,發行股數,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:669,模型,3.44 以前,,kosto/factors.py,_c_t20s,沒有權重,dbdf3925e938,,是,,是
+t_lowbeta_rc11,rc11,tw_price,部件,TW,mid/long,資料定,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/factors.py:760,模型,3.49.8,,kosto/factors.py,_t_lowbeta_rc11,沒有權重,6d12c9b624a5,,是,,是
+t_lowidio_rc11,rc11,tw_price,部件,TW,mid/long,資料定,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,t_lowidio,kosto/factors.py:764,模型,3.49.8,,kosto/factors.py,_t_lowidio_rc11,沒有權重,8a3009c1c675,,是,,是
+f_bp_rc11,rc11,tw_valuation,部件,TW,mid/long,資料定,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,f_bp,kosto/factors.py:790,模型,3.49.8,,kosto/factors.py,_f_bp_rc11,沒有權重,c25c468c862e,,是,,是
+k_egg,v1,tw_margin,候選池,TW,short/mid/long,+,T 日約 21:00 公布，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/kostolany.py:160,模型,3.44 以前,,kosto/kostolany.py,_k_egg,沒有權重,e804d92a1204,,是,,是
+k_vp,v1,tw_price,候選池,TW,short/mid/long,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/kostolany.py:166,模型,3.44 以前,,kosto/kostolany.py,_k_vp,沒有權重,a82fd533c980,,是,,是
+k_hands,b1c.r3,tw_margin,候選池,TW,short/mid/long,+,T 日約 21:00 公布，T+1 開盤成交,20 日成交量,B0：全母池百分位的中位數（0）；B1c 融資缺件不補 0；法人天數不足不算,c_foreign20;c_trust20;c_margin_chg20,kosto/kostolany.py:173,模型,3.44 以前,,kosto/kostolany.py,_k_hands,沒有權重,29af066cbe60,,是,,是
+k_resilience,v1,tw_price,候選池,TW,short/mid/long,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/kostolany.py:182,模型,3.44 以前,,kosto/kostolany.py,_k_res,沒有權重,2a2c832a7218,,是,,是
+k_mw,v1,tw_price,候選池,TW,short/mid/long,+,T 日收盤後可得，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 同 B0，估權重時略過缺值,,kosto/kostolany.py:198,模型,3.44 以前,,kosto/kostolany.py,_k_mw,沒有權重,c1059e5c97e3,,是,,是
+k_paid,b1c.r3,tw_margin,候選池,TW,mid/long,+,T 日約 21:00 公布，T+1 開盤成交,發行股數,B0：全母池百分位的中位數（0）；B1c 不能融資的股票不再得到最高分,,kosto/kostolany.py:204,模型,3.44 以前,,kosto/kostolany.py,_k_paid,資料估計（每 6 個月）＋固定假說；見 effective_weights.csv,d1e864073e13,是,是,,是
+k_calm,b1c.r3,tw_margin,候選池,TW,short/mid,+,T 日約 21:00 公布，T+1 開盤成交,—,B0：全母池百分位的中位數（0）；B1c 融資缺件時改用其餘兩項,,kosto/kostolany.py:210,模型,3.44 以前,,kosto/kostolany.py,_k_calm,沒有權重,69ca85bfcef6,,是,,是
+h_big1000_4w,v1,tw_holders,研究,TW,mid,+,集保公布後再延 3 天,—,缺值不補；當天覆蓋不到六成整期不產生,,kosto/extra.py:213,研究,3.49.8,,kosto/extra.py,panel_arrays,,13785bad7140,,是,,
+h_big400_4w,v1,tw_holders,研究,TW,mid,+,集保公布後再延 3 天,—,缺值不補；當天覆蓋不到六成整期不產生,,kosto/extra.py:213,研究,3.49.8,,kosto/extra.py,panel_arrays,,13785bad7140,,是,,
+h_retail_4w,v1,tw_holders,研究,TW,mid,+,集保公布後再延 3 天,—,缺值不補；當天覆蓋不到六成整期不產生,,kosto/extra.py:213,研究,3.49.8,,kosto/extra.py,panel_arrays,,13785bad7140,,是,,
+h_holders_4w,v1,tw_holders,研究,TW,mid,+,集保公布後再延 3 天,—,缺值不補；當天覆蓋不到六成整期不產生,,kosto/extra.py:213,研究,3.49.8,,kosto/extra.py,panel_arrays,,13785bad7140,,是,,
+h_conc,v1,tw_holders,研究,TW,mid,+,集保公布後再延 3 天,—,缺值不補；當天覆蓋不到六成整期不產生,h_big1000_4w;h_big400_4w;h_retail_4w;h_holders_4w,kosto/extra.py:213,研究,3.49.8,,kosto/extra.py,panel_arrays,,13785bad7140,,是,,
+h_conc_res,v1,tw_holders,影子,TW,mid,+,集保公布後再延 3 天,—,缺值不補；當天覆蓋不到六成整期不產生,h_conc;t_mom20;t_mom120x20;c_inst60;f_size,kosto/extra.py:213,研究,3.49.8,,kosto/extra.py,panel_arrays,,13785bad7140,,是,,
+v_ep_ind,v1,tw_valuation,影子,TW,mid,+,當日收盤後（證交所／櫃買每日本益比表）,—,缺值不補；當天覆蓋不到六成整期不產生,f_ep,kosto/extra.py:213,研究,3.49.8,,kosto/extra.py,panel_arrays,,13785bad7140,,是,,
+v_bp_ind,v1,tw_valuation,影子,TW,mid,+,當日收盤後（證交所／櫃買每日本益比表）,—,缺值不補；當天覆蓋不到六成整期不產生,f_bp_rc11,kosto/extra.py:213,研究,3.49.8,,kosto/extra.py,panel_arrays,,13785bad7140,,是,,
+v_dy_ind,v1,tw_valuation,研究,TW,mid,+,當日收盤後（證交所／櫃買每日本益比表）,—,缺值不補；當天覆蓋不到六成整期不產生,f_dy,kosto/extra.py:213,研究,3.49.8,,kosto/extra.py,panel_arrays,,13785bad7140,,是,,
+q_gm_yoy,v1,tw_quarterly,研究,TW,mid,+,季報法定期限後,—,缺值不補；當天覆蓋不到六成整期不產生,,kosto/extra.py:130,研究,3.49.8,,kosto/extra.py,quarterly,,0484ccdf6146,,是,,
+q_om_yoy,v1,tw_quarterly,研究,TW,mid,+,季報法定期限後,—,缺值不補；當天覆蓋不到六成整期不產生,,kosto/extra.py:130,研究,3.49.8,,kosto/extra.py,quarterly,,0484ccdf6146,,是,,
+q_core,v2,tw_quarterly,研究,TW,mid,+,季報法定期限後,淨利（兩季合計）,缺值不補；當天覆蓋不到六成整期不產生,,kosto/extra.py:130,研究,3.49.8,,kosto/extra.py,quarterly,,0484ccdf6146,,是,,
+x_crowd,v1,tw_institutional,研究,TW,mid,+,當日 16:30～18:00 法人公布後,—,缺值不補；當天覆蓋不到六成整期不產生,c_trust60;t_mom20;t_mom120x20,kosto/extra.py:213,研究,3.49.8,,kosto/extra.py,panel_arrays,,13785bad7140,,是,,
+n_smooth,v1,tw_price,研究,TW,mid,+,當日收盤後,—,缺值不補；當天覆蓋不到六成整期不產生,,kosto/extra.py:176,研究,3.50.0,,kosto/extra.py,cheap,,18f7782a5f3c,,是,,
+n_overnight,v1,tw_price,研究,TW,mid,+,當日收盤後,—,缺值不補；當天覆蓋不到六成整期不產生,,kosto/extra.py:176,研究,3.50.0,,kosto/extra.py,cheap,,18f7782a5f3c,,是,,
+n_intraday,v1,tw_price,研究,TW,mid,+,當日收盤後,—,缺值不補；當天覆蓋不到六成整期不產生,,kosto/extra.py:176,研究,3.50.0,,kosto/extra.py,cheap,,18f7782a5f3c,,是,,
+n_illiq,v1,tw_price,研究,TW,mid,+,當日收盤後,成交額,缺值不補；當天覆蓋不到六成整期不產生,,kosto/extra.py:176,研究,3.50.0,,kosto/extra.py,cheap,,18f7782a5f3c,,是,,
+n_turncv,v1,tw_price,研究,TW,mid,+,當日收盤後,平均週轉率,缺值不補；當天覆蓋不到六成整期不產生,,kosto/extra.py:176,研究,3.50.0,,kosto/extra.py,cheap,,18f7782a5f3c,,是,,
+n_accel_ind,v1,tw_revenue,研究,TW,mid,+,法定申報期限（次月 10 日）之後的交易日,—,缺值不補；當天覆蓋不到六成整期不產生,f_rev_accel,kosto/extra.py:176,研究,3.50.0,,kosto/extra.py,cheap,,18f7782a5f3c,,是,,
+n_surp_calm,v1,tw_revenue,研究,TW,mid,+,法定申報期限（次月 10 日）之後的交易日,—,缺值不補；當天覆蓋不到六成整期不產生,f_rev_surprise;t_max20,kosto/extra.py:176,研究,3.50.0,,kosto/extra.py,cheap,,18f7782a5f3c,,是,,
+Q_EQ,v1,見總表,影子,TW,見總表,—,盤後,—,見總表,f_bp;f_dy;f_ep;f_rev_accel;f_rev_high;f_rev_surprise;t_high252;t_lowidio_rc11;t_lowvol;t_max20;t_mom120x20;t_rev5;t_rmom240,kosto/lines350.py:43,研究,見總表「首次列入」,,kosto/lines350.py,weights,kosto/lines350.py 寫死（2026-12-29 起前瞻）,690d9f0e5775,,是,,
+Q16,v1,見總表,影子,TW,見總表,—,盤後,—,見總表,f_bp;f_dy;f_ep;f_rev_accel;f_rev_high;f_rev_surprise;t_high252;t_lowidio_rc11;t_lowvol;t_max20;t_mom120x20;t_rev5;t_rmom240,kosto/lines350.py:43,研究,見總表「首次列入」,,kosto/lines350.py,weights,kosto/lines350.py 寫死（2026-12-29 起前瞻）,19c42c352849,,是,,
+OPT_EHO,v1,見總表,影子,TW,見總表,—,盤後,—,見總表,f_bp_rc11;f_dy;f_ep;f_rev_accel;f_rev_high;f_rev_rel;f_rev_surprise;f_roe;f_size;h_conc_res;t_high252;t_limitup20;t_lowidio_rc11;t_lowvol;t_max20;t_mom120x20,kosto/lines350.py:43,研究,見總表「首次列入」,,kosto/lines350.py,weights,kosto/lines350.py 寫死（2026-12-29 起前瞻）,295b5d25e3d6,,是,,
+KX_mix,v1,見總表,影子,TW,見總表,—,盤後,—,見總表,B0;OPT_EHO,kosto/lines350.py:111,研究,見總表「首次列入」,,kosto/lines350.py,build,kosto/lines350.py 寫死（2026-12-29 起前瞻）,0f5e4ae90fc6,,是,,
+B0,v1,見總表,正式,TW,見總表,—,盤後定版 23:00,—,見總表,,kosto/research.py:231,研究,見總表「首次列入」,,kosto/research.py,Research.schedule,,92e40ab4d4c3,是,,,
+B1b,v1,見總表,影子,TW,見總表,—,同上,—,見總表,,kosto/b1b.py:155,研究,見總表「首次列入」,,kosto/b1b.py,make,,29b15df3b0f0,,是,,
+B1c,v1,見總表,影子,TW,見總表,—,同上,—,見總表,,kosto/b1c.py:319,研究,見總表「首次列入」,,kosto/b1c.py,make,,3c5f225d5dd4,,是,,
+PRICE_ALPHA_8,v1,tw_price,正式,TW,見總表,—,當日收盤後,—,見總表,,kosto/governance.py:22,研究,見總表「首次列入」,,kosto/governance.py,nominal,,2aecedb1633f,是,,,
+PRICE_ALPHA_5,v1,tw_price,正式,TW,見總表,—,當日收盤後,—,見總表,,kosto/governance.py:22,研究,見總表「首次列入」,,kosto/governance.py,nominal,,2aecedb1633f,是,,,
+growth_hyp,v1,tw_revenue,正式,TW,見總表,—,法定申報期限（次月 10 日）之後的交易日,—,見總表,,kosto/governance.py:22,研究,見總表「首次列入」,,kosto/governance.py,nominal,,2aecedb1633f,是,,,
+momentum_anchor,v1,tw_price,正式,TW,見總表,—,當日收盤後,—,見總表,,kosto/governance.py:22,研究,見總表「首次列入」,,kosto/governance.py,nominal,,2aecedb1633f,是,,,
+comp_c1c2,v1,見總表,影子,TW,見總表,—,盤後,—,見總表,,kosto/composite.py:112,研究,見總表「首次列入」,,kosto/composite.py,combine,,6918077d0920,,是,,
+G1,v1,見總表,未採用,TW,見總表,—,盤後,—,見總表,,kosto/compdecide.py:307,研究,見總表「首次列入」,,kosto/compdecide.py,run,,d4d5f444a463,,,,
+R2p,v1,見總表,影子,TW,見總表,—,盤後,—,見總表,,kosto/r349.py:440,研究,見總表「首次列入」,,kosto/r349.py,run,,b5bf379351dd,,是,,
+R3,v1,見總表,影子,TW,見總表,—,盤後,—,見總表,,kosto/watch.py:175,研究,見總表「首次列入」,,kosto/watch.py,variant,,f6c5e0758bd1,,是,,
+RMax,v1,見總表,影子,TW,見總表,—,盤後,—,見總表,,kosto/watch.py:175,研究,見總表「首次列入」,,kosto/watch.py,variant,,f6c5e0758bd1,,是,,
+EQ4,v1,見總表,影子,TW,見總表,—,盤後,—,見總表,,kosto/evidence.py:257,研究,見總表「首次列入」,,kosto/evidence.py,fixed_family,,388d4b1bee37,,是,,
+EV8,v1,見總表,影子,TW,見總表,—,盤後,—,見總表,,kosto/watch.py:175,研究,見總表「首次列入」,,kosto/watch.py,variant,,f6c5e0758bd1,,是,,
+KOSTO_pool,v1,tw_margin,候選池,TW,見總表,—,當日約 21:00 融資券公布後,—,見總表,,kosto/universe.py:57,研究,見總表「首次列入」,,kosto/universe.py,pool_ranks,,e2b09d4b779d,,是,,
+rank_weight,v1,見總表,正式,TW,見總表,—,—,—,見總表,,kosto/seatbook.py:36,研究,見總表「首次列入」,,kosto/seatbook.py,tilt_weights,,9dfb22768aa7,是,,,
+top8,v1,見總表,正式,TW,見總表,—,—,—,見總表,,kosto/backtest.py:159,研究,見總表「首次列入」,,kosto/backtest.py,run,,4975189620aa,是,,,
+hysteresis,v1,見總表,正式,TW,見總表,—,—,—,見總表,,kosto/backtest.py:159,研究,見總表「首次列入」,,kosto/backtest.py,run,,4975189620aa,是,,,
+dtop_block,v1,tw_price,風控,TW,見總表,—,當日收盤後,—,見總表,,kosto/backtest.py:85,風控,見總表「首次列入」,,kosto/backtest.py,choose,,3c4e6a64d847,,,是,
+liquidity,v1,tw_price,風控,TW,見總表,—,當日收盤後,—,見總表,,kosto/backtest.py:85,風控,見總表「首次列入」,,kosto/backtest.py,choose,,3c4e6a64d847,,,是,
+limit_exact,v1,見總表,風控,TW,見總表,—,開盤,—,見總表,,kosto/b1c.py:112,風控,見總表「首次列入」,,kosto/b1c.py,exact_limits,,54e8fa2667aa,,,是,
+sell_defer,v1,見總表,風控,TW,見總表,—,開盤,—,見總表,,kosto/seatbook.py:55,風控,見總表「首次列入」,,kosto/seatbook.py,seat,,9b6e431d774c,,,是,
+no_chase,v1,tw_price,未採用,TW,見總表,—,當日收盤後,—,見總表,,kosto/backtest.py:85,研究,見總表「首次列入」,,kosto/backtest.py,choose,,3c4e6a64d847,,,,
+sector_cap,v1,見總表,影子,TW,見總表,—,—,—,見總表,,kosto/watch.py:175,研究,見總表「首次列入」,,kosto/watch.py,variant,,f6c5e0758bd1,,是,,
+cap55,v1,見總表,影子,TW,見總表,—,—,—,見總表,,kosto/evidence2.py:107,研究,見總表「首次列入」,,kosto/evidence2.py,caps,,674ce99325bf,,是,,
+cap55h,v1,見總表,影子,TW,見總表,—,—,—,見總表,,kosto/evidence2.py:68,研究,見總表「首次列入」,,kosto/evidence2.py,cap_hard,,7698cbab6286,,是,,
+invvol,v1,tw_price,未採用,TW,見總表,—,當日收盤後,—,見總表,,kosto/backtest.py:159,研究,見總表「首次列入」,,kosto/backtest.py,run,,4975189620aa,,,,
+sqrt_mcap,v1,tw_price,未採用,TW,見總表,—,當日收盤後,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v3.0_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+vol_target,v1,tw_price,未採用,TW,見總表,—,當日收盤後,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v1.7_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+dd_control,v1,tw_price,未採用,TW,見總表,—,當日收盤後,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v3.11_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+cppi,v1,見總表,風控,TW,見總表,—,每日,—,見總表,,kosto/account.py:73,風控,見總表「首次列入」,,kosto/account.py,plan,,a8f9809a57d8,,,是,
+core_mix,v1,見總表,風控,TW,見總表,—,每月,—,見總表,,kosto/checkup.py:208,風控,見總表「首次列入」,,kosto/checkup.py,evaluate,,d0a3dbd1e179,,,是,
+kill,v1,見總表,風控,TW,見總表,—,檢查日,—,見總表,,kosto/verdicts.py:87,風控,見總表「首次列入」,,kosto/verdicts.py,kill,,b3443f00a122,,,是,
+pilot_cap,v1,見總表,風控,TW,見總表,—,檢查日與當下,—,見總表,,kosto/capgate.py:114,風控,見總表「首次列入」,,kosto/capgate.py,gate,,47917449e697,,,是,
+no_trade_zone,v1,見總表,未實作,TW,見總表,—,—,—,見總表,,沒有程式：只有想法或缺資料,研究,見總表「首次列入」,,,,,,,,,
+cvar_opt,v1,見總表,未實作,TW,見總表,—,—,—,見總表,,沒有程式：只有想法或缺資料,研究,見總表「首次列入」,,,,,,,,,
+entry_af,v1,見總表,顯示,TW,見總表,—,開盤／盤中,—,見總表,,kosto/entry.py:140,畫面,見總表「首次列入」,,kosto/entry.py,simulate,,8df62a997899,,,,是
+atr_stop,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/plan.py:48,畫面,見總表「首次列入」,,kosto/plan.py,trade_plan,,fbd9dff9484d,,,,是
+top_decile,v1,見總表,顯示,TW,見總表,—,依各因子,—,見總表,,kosto/evidence2.py:262,畫面,見總表「首次列入」,,kosto/evidence2.py,tops,,f6fdac46e6c9,,,,是
+real_deadline,v1,見總表,影子,TW,見總表,—,申報期限次一交易日,—,見總表,,kosto/b1c.py:173,研究,見總表「首次列入」,,kosto/b1c.py,revenue_state,,730ef9685314,,是,,
+rule_power,v1,見總表,顯示,TW,見總表,—,—,—,見總表,,kosto/verdicts.py:87,畫面,見總表「首次列入」,,kosto/verdicts.py,kill,,b3443f00a122,,,,是
+vault,v1,見總表,風控,TW,見總表,—,每日,—,見總表,,kosto/vault.py:95,風控,見總表「首次列入」,,kosto/vault.py,pack,,385386be52d1,,,是,
+cross_cap,v1,見總表,風控,TW,見總表,—,—,—,見總表,,kosto/lines350.py:84,風控,見總表「首次列入」,,kosto/lines350.py,check_cap,,827a20a70169,,,是,
+seal_cut,v1,見總表,風控,TW,見總表,—,每次封存,—,見總表,,kosto/sealtime.py:39,風控,見總表「首次列入」,,kosto/sealtime.py,qualify,,d21f3162f2c3,,,是,
+same_window,v1,見總表,正式,TW,見總表,—,到期以後,—,見總表,,kosto/seatbook.py:97,研究,見總表「首次列入」,,kosto/seatbook.py,score_list,,eeba0e8284a6,是,,,
+phi_gate,v1,見總表,風控,TW,見總表,—,檢查日,—,見總表,,kosto/capgate.py:61,風控,見總表「首次列入」,,kosto/capgate.py,evidence,,6ebb5e8b1a54,,,是,
+rebirth,v1,見總表,風控,TW,見總表,—,—,—,見總表,,kosto/lines350.py:90,風控,見總表「首次列入」,,kosto/lines350.py,rebirth_ok,,4b15b5b55f26,,,是,
+offsite,v1,見總表,風控,TW,見總表,—,—,—,見總表,,kosto/gauges.py:45,風控,見總表「首次列入」,,kosto/gauges.py,offsite,,f9dd7e269863,,,是,
+dq_mc,v1,見總表,顯示,TW,見總表,—,—,—,見總表,,kosto/gauges.py:75,畫面,見總表「首次列入」,,kosto/gauges.py,dq,,5a651a5be682,,,,是
+margin_call_avoid,v1,tw_margin,未採用,TW,見總表,—,當日約 21:00 融資券公布後,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v3.17_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+limitdown_avoid,v1,tw_price,未採用,TW,見總表,—,當日收盤後,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v3.17_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+cut_to_0050,v1,tw_price,未採用,TW,見總表,—,當日收盤後,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v3.17_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+tilt_0050,v1,tw_price,風控,TW,見總表,—,當日收盤後,—,見總表,,kosto/market.py:217,風控,見總表「首次列入」,,kosto/market.py,tilt_weights,,791ea7d4300a,,,是,
+mom_halve,v1,tw_price,未採用,TW,見總表,—,當日收盤後,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v2.2_crash_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+family_cap,v1,見總表,未採用,TW,見總表,—,—,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v2.3_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+chip_combo,v1,tw_institutional,未採用,TW,見總表,—,當日 16:30～18:00 法人公布後,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v2.3_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+short_combo,v1,tw_margin,影子,TW,見總表,—,當日約 21:00 融資券公布後,—,見總表,,kosto/watch.py:175,研究,見總表「首次列入」,,kosto/watch.py,variant,,f6c5e0758bd1,,是,,
+trust_crowd,v1,tw_institutional,影子,TW,見總表,—,當日 16:30～18:00 法人公布後,—,見總表,,kosto/watch.py:175,研究,見總表「首次列入」,,kosto/watch.py,variant,,f6c5e0758bd1,,是,,
+nvda_avoid,v1,us_index,影子,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/watch.py:175,研究,見總表「首次列入」,,kosto/watch.py,variant,,f6c5e0758bd1,,是,,
+retrain,v1,見總表,正式,TW,見總表,—,—,—,見總表,,kosto/research.py:231,研究,見總表「首次列入」,,kosto/research.py,Research.schedule,,92e40ab4d4c3,是,,,
+label_design,v1,見總表,正式,TW,見總表,—,—,—,見總表,,kosto/backtest.py:85,研究,見總表「首次列入」,,kosto/backtest.py,choose,,3c4e6a64d847,是,,,
+layer_grid,v1,見總表,正式,TW,見總表,—,—,—,見總表,,kosto/optimize.py:189,研究,見總表「首次列入」,,kosto/optimize.py,fit_sparse,,8708af787b2e,是,,,
+own_trend,v1,tw_price,未採用,TW,見總表,—,當日收盤後,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v3.1_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+large_pool,v1,tw_price,未採用,TW,見總表,—,當日收盤後,—,見總表,,kosto/beat0050.py:373,研究,見總表「首次列入」,,kosto/beat0050.py,candidates,,acfe1b837c2f,,,,
+enhanced_0050,v1,tw_price,未採用,TW,見總表,—,當日收盤後,—,見總表,,kosto/beat0050.py:373,研究,見總表「首次列入」,,kosto/beat0050.py,candidates,,acfe1b837c2f,,,,
+tsmc_anchor,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/checkup.py:186,畫面,見總表「首次列入」,,kosto/checkup.py,candidates,,86d453c197ab,,,,是
+auto_core,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/checkup.py:186,畫面,見總表「首次列入」,,kosto/checkup.py,candidates,,86d453c197ab,,,,是
+lev_0050,v1,tw_price,未採用,TW,見總表,—,當日收盤後,—,見總表,,kosto/beat0050.py:373,研究,見總表「首次列入」,,kosto/beat0050.py,candidates,,acfe1b837c2f,,,,
+norm_choice,v1,見總表,正式,TW,見總表,—,—,—,見總表,,kosto/optimize.py:27,研究,見總表「首次列入」,,kosto/optimize.py,avg_rank_cols,,f7dc611f0a75,是,,,
+eb_sector,v1,見總表,未實作,TW,見總表,—,—,—,見總表,,沒有程式：只有想法或缺資料,研究,見總表「首次列入」,,,,,,,,,
+twap_0915,v1,見總表,資料不足,TW,見總表,—,盤中,—,見總表,,kosto/entry.py:77,研究,見總表「首次列入」,,kosto/entry.py,_open_buy,,0c8e37af158a,,,,
+mkt_stage,v1,tw_margin,顯示,TW,見總表,—,當日約 21:00 融資券公布後,—,見總表,,kosto/egg.py:57,畫面,見總表「首次列入」,,kosto/egg.py,market_stage,,320bf95f611f,,,,是
+panic,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/research.py:262,畫面,見總表「首次列入」,,kosto/research.py,Research.panic_days,,7b12cb954f82,,,,是
+us_risk_off,v1,us_index,影子,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/watch.py:175,研究,見總表「首次列入」,,kosto/watch.py,variant,,f6c5e0758bd1,,是,,
+sox_ma100,v1,us_index,未採用,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v1.7_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+vix30,v1,us_index,未採用,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v1.7_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+vix_fall,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/crash.py:88,畫面,見總表「首次列入」,,kosto/crash.py,reversal_checklist,,b5876aa48017,,,,是
+limitdown_cnt,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/crash.py:88,畫面,見總表「首次列入」,,kosto/crash.py,reversal_checklist,,b5876aa48017,,,,是
+margin_flush,v1,tw_margin,顯示,TW,見總表,—,當日約 21:00 融資券公布後,—,見總表,,kosto/crash.py:88,畫面,見總表「首次列入」,,kosto/crash.py,reversal_checklist,,b5876aa48017,,,,是
+foreign_streak_mkt,v1,tw_institutional,顯示,TW,見總表,—,當日 16:30～18:00 法人公布後,—,見總表,,kosto/crash.py:88,畫面,見總表「首次列入」,,kosto/crash.py,reversal_checklist,,b5876aa48017,,,,是
+sox_ma20,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/crash.py:88,畫面,見總表「首次列入」,,kosto/crash.py,reversal_checklist,,b5876aa48017,,,,是
+ma200_0050,v1,tw_price,未採用,TW,見總表,—,當日收盤後,—,見總表,,kosto/beat0050.py:373,研究,見總表「首次列入」,,kosto/beat0050.py,candidates,,acfe1b837c2f,,,,
+halloween,v1,見總表,未採用,TW,見總表,—,—,—,見總表,,kosto/beat0050.py:429,研究,見總表「首次列入」,,kosto/beat0050.py,theories,,8460f82b4515,,,,
+dual_mom,v1,tw_price,未採用,TW,見總表,—,當日收盤後,—,見總表,,kosto/beat0050.py:429,研究,見總表「首次列入」,,kosto/beat0050.py,theories,,8460f82b4515,,,,
+breadth,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/env.py:65,畫面,見總表「首次列入」,,kosto/env.py,ma_breadth,,917eceba5bea,,,,是
+wind,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/kite.py:36,畫面,見總表「首次列入」,,kosto/kite.py,wind_frame,,489ace08f61b,,,,是
+cycle,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/kite.py:36,畫面,見總表「首次列入」,,kosto/kite.py,wind_frame,,489ace08f61b,,,,是
+regime_cond,v1,tw_price,未採用,TW,見總表,—,當日收盤後,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v3.18_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+risk_managed_mom,v1,tw_price,未採用,TW,見總表,—,當日收盤後,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v3.18_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+index_multi,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/uslink.py:159,畫面,見總表「首次列入」,,kosto/uslink.py,study,,12ab1982bd8b,,,,是
+L_m1,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/morning.py:370,畫面,見總表「首次列入」,,kosto/morning.py,link_predict,,4915c1168157,,,,是
+L_m2,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/morning.py:370,畫面,見總表「首次列入」,,kosto/morning.py,link_predict,,4915c1168157,,,,是
+L_grp,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/morning.py:370,畫面,見總表「首次列入」,,kosto/morning.py,link_predict,,4915c1168157,,,,是
+L_stk,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/morning.py:370,畫面,見總表「首次列入」,,kosto/morning.py,link_predict,,4915c1168157,,,,是
+U_m0m4,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/uslink.py:159,畫面,見總表「首次列入」,,kosto/uslink.py,study,,12ab1982bd8b,,,,是
+L_group_beta,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/xmarket.py:167,畫面,見總表「首次列入」,,kosto/xmarket.py,transmission,,cd93fe9ae0e4,,,,是
+nvda_beta,v1,us_index,影子,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/watch.py:175,研究,見總表「首次列入」,,kosto/watch.py,variant,,f6c5e0758bd1,,是,,
+O1,v1,見總表,顯示,TW,見總表,—,開盤,—,見總表,,kosto/gapcast.py:143,畫面,見總表「首次列入」,,kosto/gapcast.py,study,,e7ff51f13918,,,,是
+O2,v1,見總表,顯示,TW,見總表,—,開盤,—,見總表,,kosto/gapcast.py:143,畫面,見總表「首次列入」,,kosto/gapcast.py,study,,e7ff51f13918,,,,是
+O3,v1,見總表,顯示,TW,見總表,—,開盤,—,見總表,,kosto/gapcast.py:143,畫面,見總表「首次列入」,,kosto/gapcast.py,study,,e7ff51f13918,,,,是
+O4,v1,見總表,顯示,TW,見總表,—,開盤,—,見總表,,kosto/gapcast.py:143,畫面,見總表「首次列入」,,kosto/gapcast.py,study,,e7ff51f13918,,,,是
+O5,v1,見總表,顯示,TW,見總表,—,開盤,—,見總表,,kosto/gapcast.py:143,畫面,見總表「首次列入」,,kosto/gapcast.py,study,,e7ff51f13918,,,,是
+O6,v1,見總表,顯示,TW,見總表,—,台股收盤,—,見總表,,kosto/gapcast.py:143,畫面,見總表「首次列入」,,kosto/gapcast.py,study,,e7ff51f13918,,,,是
+overnight_entry,v1,us_index,未採用,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v1.7_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+night_futures,v1,見總表,顯示,TW,見總表,—,即時,—,見總表,,kosto/overnight.py:134,畫面,見總表「首次列入」,,kosto/overnight.py,live,,8fa65d8d4c48,,,,是
+txf_night,v1,見總表,顯示,TW,見總表,—,05:00,—,見總表,,kosto/taifex.py:84,畫面,見總表「首次列入」,,kosto/taifex.py,quote,,64fdb7fbd07a,,,,是
+macro,v1,見總表,顯示,TW,見總表,—,各市場收盤,—,見總表,,kosto/morning.py:441,畫面,見總表「首次列入」,,kosto/morning.py,fetch_live,,40feff017879,,,,是
+news_theme,v1,見總表,顯示,TW,見總表,—,首次取得時間,—,見總表,,kosto/flash.py:253,畫面,見總表「首次列入」,,kosto/flash.py,tag_news,,51199a8ba81e,,,,是
+news_tone,v1,見總表,顯示,TW,見總表,—,首次取得時間,—,見總表,,kosto/news.py:175,畫面,見總表「首次列入」,,kosto/news.py,google_news,,101282119174,,,,是
+official_ann,v1,見總表,顯示,TW,見總表,—,官方公布時間,—,見總表,,kosto/news.py:118,畫面,見總表「首次列入」,,kosto/news.py,material_status,,b3830f1ce196,,,,是
+event_shock,v1,見總表,顯示,TW,見總表,—,事件後第一個交易時段,—,見總表,,kosto/impact.py:199,畫面,見總表「首次列入」,,kosto/impact.py,event_returns,,be7d96575e00,,,,是
+nvda_news,v1,us_index,影子,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/shock.py:27,研究,見總表「首次列入」,,kosto/shock.py,nvda_news,,2079851c67f4,,是,,
+earnings_call,v1,見總表,顯示,TW,見總表,—,公布時間,—,見總表,,kosto/events.py:47,畫面,見總表「首次列入」,,kosto/events.py,all_events,,056d8dfcec00,,,,是
+rev_drift,v1,tw_revenue,未採用,TW,見總表,—,法定申報期限（次月 10 日）之後的交易日,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v1.5_short_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+disposal,v1,見總表,風控,TW,見總表,—,官方公布時間,—,見總表,,kosto/r349.py:341,風控,見總表「首次列入」,,kosto/r349.py,contract,,d85c8b6b4089,,,是,
+US_RS120,v1,見總表,顯示,US,見總表,—,美股收盤後,—,見總表,,kosto/us/model.py:108,畫面,見總表「首次列入」,,kosto/us/model.py,score,,d5221a03fe97,,,,是
+US_MOM120x20,v1,見總表,顯示,US,見總表,—,美股收盤後,—,見總表,,kosto/us/model.py:108,畫面,見總表「首次列入」,,kosto/us/model.py,score,,d5221a03fe97,,,,是
+US_HIGH252,v1,見總表,顯示,US,見總表,—,美股收盤後,—,見總表,,kosto/us/model.py:108,畫面,見總表「首次列入」,,kosto/us/model.py,score,,d5221a03fe97,,,,是
+US_LOWIDIO,v1,見總表,顯示,US,見總表,—,美股收盤後,—,見總表,,kosto/us/model.py:108,畫面,見總表「首次列入」,,kosto/us/model.py,score,,d5221a03fe97,,,,是
+US_MOM12_1,v1,見總表,顯示,US,見總表,—,美股收盤後,—,見總表,,kosto/us/model.py:108,畫面,見總表「首次列入」,,kosto/us/model.py,score,,d5221a03fe97,,,,是
+US_TREND,v1,見總表,顯示,US,見總表,—,美股收盤後,—,見總表,,kosto/us/model.py:108,畫面,見總表「首次列入」,,kosto/us/model.py,score,,d5221a03fe97,,,,是
+US_REV5,v1,見總表,顯示,US,見總表,—,美股收盤後,—,見總表,,kosto/us/model.py:108,畫面,見總表「首次列入」,,kosto/us/model.py,score,,d5221a03fe97,,,,是
+US_LOWVOL,v1,見總表,顯示,US,見總表,—,美股收盤後,—,見總表,,kosto/us/model.py:108,畫面,見總表「首次列入」,,kosto/us/model.py,score,,d5221a03fe97,,,,是
+US_MAX21,v1,見總表,顯示,US,見總表,—,美股收盤後,—,見總表,,kosto/us/model.py:108,畫面,見總表「首次列入」,,kosto/us/model.py,score,,d5221a03fe97,,,,是
+US_MOMVOL,v1,見總表,顯示,US,見總表,—,美股收盤後,—,見總表,,kosto/us/model.py:108,畫面,見總表「首次列入」,,kosto/us/model.py,score,,d5221a03fe97,,,,是
+U1,v1,見總表,未採用,US,見總表,—,美股收盤後,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v3.19_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+U2,v1,見總表,未採用,US,見總表,—,美股收盤後,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v3.19_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+U3,v1,見總表,未採用,US,見總表,—,美股收盤後,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v3.19_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+U4,v1,見總表,未採用,US,見總表,—,美股收盤後,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v3.19_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+U5,v1,見總表,未採用,US,見總表,—,美股收盤後,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v3.19_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+U6,v1,見總表,未採用,US,見總表,—,美股收盤後,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v3.20_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+US_etf_rules,v1,見總表,未採用,US,見總表,—,美股收盤後,—,見總表,,kosto/us/view.py:144,研究,見總表「首次列入」,,kosto/us/view.py,etf_html,,749c88061f96,,,,
+US_G1,v1,見總表,顯示,US,見總表,—,美股盤前,—,見總表,,kosto/us/model.py:108,畫面,見總表「首次列入」,,kosto/us/model.py,score,,d5221a03fe97,,,,是
+US_R5,v1,見總表,未採用,US,見總表,—,美股收盤後,—,見總表,,kosto/us/view.py:554,研究,見總表「首次列入」,,kosto/us/view.py,round5,,aae19567e109,,,,
+UM_LEADERS,v1,見總表,未採用,US,見總表,—,美股收盤後,—,見總表,,kosto/us/model.py:108,研究,見總表「首次列入」,,kosto/us/model.py,score,,d5221a03fe97,,,,
+UM_BALANCED,v1,見總表,未採用,US,見總表,—,美股收盤後,—,見總表,,kosto/us/model.py:108,研究,見總表「首次列入」,,kosto/us/model.py,score,,d5221a03fe97,,,,
+UM_MOM,v1,見總表,顯示,US,見總表,—,美股收盤後,—,見總表,,kosto/us/model.py:108,畫面,見總表「首次列入」,,kosto/us/model.py,score,,d5221a03fe97,,,,是
+UM_HIGH,v1,見總表,未採用,US,見總表,—,美股收盤後,—,見總表,,kosto/us/model.py:108,研究,見總表「首次列入」,,kosto/us/model.py,score,,d5221a03fe97,,,,
+UM_TREND_Q,v1,見總表,未採用,US,見總表,—,美股收盤後,—,見總表,,kosto/us/model.py:108,研究,見總表「首次列入」,,kosto/us/model.py,score,,d5221a03fe97,,,,
+UM_BAL_REV,v1,見總表,顯示,US,見總表,—,美股收盤後,—,見總表,,kosto/us/model.py:108,畫面,見總表「首次列入」,,kosto/us/model.py,score,,d5221a03fe97,,,,是
+UM_V1,v1,見總表,未採用,US,見總表,—,美股收盤後,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v3.6_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+UM_V2,v1,見總表,未採用,US,見總表,—,美股收盤後,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v3.6_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+UM_V3,v1,見總表,未採用,US,見總表,—,美股收盤後,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v3.6_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+UM_V4,v1,見總表,未採用,US,見總表,—,美股收盤後,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v3.6_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+E_mom,v1,tw_price,部件,ETF,見總表,—,當日收盤後,—,見總表,,kosto/etfscore.py:73,研究,見總表「首次列入」,,kosto/etfscore.py,families_at,,21a8b092eab3,,,,是
+E_trend,v1,tw_price,部件,ETF,見總表,—,當日收盤後,—,見總表,,kosto/etfscore.py:73,研究,見總表「首次列入」,,kosto/etfscore.py,families_at,,21a8b092eab3,,,,是
+E_risk,v1,tw_price,部件,ETF,見總表,—,當日收盤後,—,見總表,,kosto/etfscore.py:73,研究,見總表「首次列入」,,kosto/etfscore.py,families_at,,21a8b092eab3,,,,是
+E_inc,v1,tw_price,部件,ETF,見總表,—,當日收盤後,—,見總表,,kosto/etfscore.py:73,研究,見總表「首次列入」,,kosto/etfscore.py,families_at,,21a8b092eab3,,,,是
+E_prem,v1,見總表,顯示,ETF,見總表,—,淨值公布後,—,見總表,,app.py:8231,畫面,見總表「首次列入」,,app.py,etf_rank_section,,d74a211bbb57,,,,是
+kite_w1,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/kite.py:144,畫面,見總表「首次列入」,,kosto/kite.py,conditions,,6174f1cfdddf,,,,是
+kite_w2,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/kite.py:144,畫面,見總表「首次列入」,,kosto/kite.py,conditions,,6174f1cfdddf,,,,是
+kite_o2,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/kite.py:144,畫面,見總表「首次列入」,,kosto/kite.py,conditions,,6174f1cfdddf,,,,是
+kite_b,v1,tw_revenue,顯示,TW,見總表,—,法定申報期限（次月 10 日）之後的交易日,—,見總表,,kosto/kite.py:144,畫面,見總表「首次列入」,,kosto/kite.py,conditions,,6174f1cfdddf,,,,是
+kite_exit,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/kite.py:218,畫面,見總表「首次列入」,,kosto/kite.py,exit_check,,26628e9b34c4,,,,是
+weekly_rebound,v1,tw_margin,未採用,TW,見總表,—,當日約 21:00 融資券公布後,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v3.7_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+rebound,v1,tw_institutional,影子,TW,見總表,—,當日 16:30～18:00 法人公布後,—,見總表,,kosto/watch.py:175,研究,見總表「首次列入」,,kosto/watch.py,variant,,f6c5e0758bd1,,是,,
+q_rebound,v1,tw_revenue,顯示,TW,見總表,—,法定申報期限（次月 10 日）之後的交易日,—,見總表,,kosto/qrebound.py:71,畫面,見總表「首次列入」,,kosto/qrebound.py,screen,,187437643fa0,,,,是
+tool_labels,v1,tw_institutional,未採用,TW,見總表,—,當日 16:30～18:00 法人公布後,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v3.13_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+n1n2,v1,tw_margin,未採用,TW,見總表,—,當日約 21:00 融資券公布後,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v2.5_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+magic,v1,tw_valuation,顯示,TW,見總表,—,當日收盤後（證交所／櫃買每日本益比表）,—,見總表,,kosto/beat0050.py:429,畫面,見總表「首次列入」,,kosto/beat0050.py,theories,,8460f82b4515,,,,是
+graham,v1,tw_valuation,顯示,TW,見總表,—,當日收盤後（證交所／櫃買每日本益比表）,—,見總表,,kosto/beat0050.py:429,畫面,見總表「首次列入」,,kosto/beat0050.py,theories,,8460f82b4515,,,,是
+bf1,v1,tw_valuation,顯示,TW,見總表,—,當日收盤後（證交所／櫃買每日本益比表）,—,見總表,,kosto/buffett.py:67,畫面,見總表「首次列入」,,kosto/buffett.py,score,,abb6cdbce03c,,,,是
+bf2,v1,tw_valuation,顯示,TW,見總表,—,當日收盤後（證交所／櫃買每日本益比表）,—,見總表,,kosto/buffett.py:67,畫面,見總表「首次列入」,,kosto/buffett.py,score,,abb6cdbce03c,,,,是
+bf3,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/buffett.py:103,畫面,見總表「首次列入」,,kosto/buffett.py,fear_states,,45fc43cfb7b7,,,,是
+roe_persist,v1,tw_valuation,影子,TW,見總表,—,當日收盤後（證交所／櫃買每日本益比表）,—,見總表,,kosto/watch.py:175,研究,見總表「首次列入」,,kosto/watch.py,variant,,f6c5e0758bd1,,是,,
+fib,v1,tw_price,未採用,TW,見總表,—,當日收盤後,—,見總表,,kosto/beat0050.py:644,研究,見總表「首次列入」,,kosto/beat0050.py,fib_study,,855e3110ad24,,,,
+res_mom15,v1,tw_price,未採用,TW,見總表,—,當日收盤後,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v3.0_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+grp_flow,v1,tw_institutional,未採用,TW,見總表,—,當日 16:30～18:00 法人公布後,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v3.0_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+n4n5,v1,tw_revenue,未採用,TW,見總表,—,法定申報期限（次月 10 日）之後的交易日,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v3.15_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+ml_gbm,v1,見總表,未採用,TW,見總表,—,盤後,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v3.20_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+ridge_gam,v1,見總表,未實作,TW,見總表,—,盤後,—,見總表,,沒有程式：只有想法或缺資料,研究,見總表「首次列入」,,,,,,,,,
+dd_score,v1,見總表,顯示,TW,見總表,—,盤後,—,見總表,,kosto/daily_model.py:37,畫面,見總表「首次列入」,,kosto/daily_model.py,features,,ef18101f48c9,,,,是
+dd_trend,v1,tw_price,部件,TW,見總表,—,當日收盤後,—,見總表,,kosto/daily_model.py:37,研究,見總表「首次列入」,,kosto/daily_model.py,features,,ef18101f48c9,,,,是
+dd_setup,v1,tw_price,部件,TW,見總表,—,當日收盤後,—,見總表,,kosto/daily_model.py:37,研究,見總表「首次列入」,,kosto/daily_model.py,features,,ef18101f48c9,,,,是
+dd_risk,v1,tw_price,部件,TW,見總表,—,當日收盤後,—,見總表,,kosto/daily_model.py:37,研究,見總表「首次列入」,,kosto/daily_model.py,features,,ef18101f48c9,,,,是
+dd_liq,v1,tw_price,部件,TW,見總表,—,當日收盤後,—,見總表,,kosto/daily_model.py:37,研究,見總表「首次列入」,,kosto/daily_model.py,features,,ef18101f48c9,,,,是
+dd_sales,v1,tw_revenue,部件,TW,見總表,—,法定申報期限（次月 10 日）之後的交易日,—,見總表,,kosto/daily_model.py:37,研究,見總表「首次列入」,,kosto/daily_model.py,features,,ef18101f48c9,,,,是
+dd_quality,v1,tw_valuation,部件,TW,見總表,—,當日收盤後（證交所／櫃買每日本益比表）,—,見總表,,kosto/daily_model.py:37,研究,見總表「首次列入」,,kosto/daily_model.py,features,,ef18101f48c9,,,,是
+dd_value,v1,tw_valuation,部件,TW,見總表,—,當日收盤後（證交所／櫃買每日本益比表）,—,見總表,,kosto/daily_model.py:37,研究,見總表「首次列入」,,kosto/daily_model.py,features,,ef18101f48c9,,,,是
+dd_flow,v1,tw_institutional,部件,TW,見總表,—,當日 16:30～18:00 法人公布後,—,見總表,,kosto/daily_model.py:37,研究,見總表「首次列入」,,kosto/daily_model.py,features,,ef18101f48c9,,,,是
+dd_sector,v1,tw_price,部件,TW,見總表,—,當日收盤後,—,見總表,,kosto/daily_model.py:37,研究,見總表「首次列入」,,kosto/daily_model.py,features,,ef18101f48c9,,,,是
+dd_etf,v1,tw_price,部件,TW,見總表,—,當日收盤後,—,見總表,,kosto/daily_model.py:37,研究,見總表「首次列入」,,kosto/daily_model.py,features,,ef18101f48c9,,,,是
+outlook,v1,tw_revenue,顯示,TW,見總表,—,法定申報期限（次月 10 日）之後的交易日,—,見總表,,kosto/holdcheck.py:40,畫面,見總表「首次列入」,,kosto/holdcheck.py,outlook,,b2efaa69845d,,,,是
+hold_check,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/holdcheck.py:117,畫面,見總表「首次列入」,,kosto/holdcheck.py,advise,,04ba51df5af7,,,,是
+env_card,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/env.py:40,畫面,見總表「首次列入」,,kosto/env.py,env_card,,9f44b0d9f704,,,,是
+bull_power,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/techcard.py:139,畫面,見總表「首次列入」,,kosto/techcard.py,power_state,,1034c2fefdf9,,,,是
+focus,v1,tw_institutional,顯示,TW,見總表,—,當日 16:30～18:00 法人公布後,—,見總表,,kosto/techcard.py:615,畫面,見總表「首次列入」,,kosto/techcard.py,focus_of,,b71e20cd261c,,,,是
+facet_tech,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/facets.py:104,畫面,見總表「首次列入」,,kosto/facets.py,positions,,1f2a9839e6c9,,,,是
+facet_fund,v1,tw_revenue,顯示,TW,見總表,—,法定申報期限（次月 10 日）之後的交易日,—,見總表,,kosto/facets.py:104,畫面,見總表「首次列入」,,kosto/facets.py,positions,,1f2a9839e6c9,,,,是
+facet_chip,v1,tw_margin,顯示,TW,見總表,—,當日約 21:00 融資券公布後,—,見總表,,kosto/facets.py:104,畫面,見總表「首次列入」,,kosto/facets.py,positions,,1f2a9839e6c9,,,,是
+facet_value,v1,tw_valuation,顯示,TW,見總表,—,當日收盤後（證交所／櫃買每日本益比表）,—,見總表,,kosto/facets.py:104,畫面,見總表「首次列入」,,kosto/facets.py,positions,,1f2a9839e6c9,,,,是
+facet_calm,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/facets.py:104,畫面,見總表「首次列入」,,kosto/facets.py,positions,,1f2a9839e6c9,,,,是
+facet_points,v1,tw_margin,顯示,TW,見總表,—,當日約 21:00 融資券公布後,—,見總表,,kosto/facets.py:146,畫面,見總表「首次列入」,,kosto/facets.py,points,,9c96d84b8f64,,,,是
+market_split,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/lagwhy.py:76,畫面,見總表「首次列入」,,kosto/lagwhy.py,heavy,,c2f214d9276c,,,,是
+family_gate,v1,見總表,風控,TW,見總表,—,不重疊名單結清後,—,見總表,,kosto/capgate.py:158,風控,見總表「首次列入」,,kosto/capgate.py,total,,15c0858bd570,,,是,
+seal_receipt,v1,見總表,風控,TW,見總表,—,上傳當下,—,見總表,,kosto/receipts.py:71,風控,見總表「首次列入」,,kosto/receipts.py,check,,97f4d210fae5,,,是,
+lag_parts,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/lagwhy.py:33,畫面,見總表「首次列入」,,kosto/lagwhy.py,seats,,97afc915d645,,,,是
+price_fit,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/plan.py:150,畫面,見總表「首次列入」,,kosto/plan.py,price_fit,,04bfc8ca040b,,,,是
+consensus_days,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/phases.py:35,畫面,見總表「首次列入」,,kosto/phases.py,consensus,,d0bd146ec977,,,,是
+deleverage,v1,tw_margin,顯示,TW,見總表,—,當日約 21:00 融資券公布後,—,見總表,,kosto/crash.py:88,畫面,見總表「首次列入」,,kosto/crash.py,reversal_checklist,,b5876aa48017,,,,是
+money_psych,v1,tw_margin,顯示,TW,見總表,—,當日約 21:00 融資券公布後,—,見總表,,kosto/egg.py:133,畫面,見總表「首次列入」,,kosto/egg.py,money_psych,,f2018d97643d,,,,是
+impact_depth,v1,見總表,顯示,TW,見總表,—,首次取得時間,—,見總表,,kosto/impact.py:224,畫面,見總表「首次列入」,,kosto/impact.py,event_summary,,a175f7e9f5fb,,,,是
+themes,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/peers.py:51,畫面,見總表「首次列入」,,kosto/peers.py,themes_for,,e0cffec1c08d,,,,是
+cyber,v1,見總表,顯示,TW,見總表,—,人工查證,—,見總表,,kosto/cyber.py:44,畫面,見總表「首次列入」,,kosto/cyber.py,TW,,ee09b581e8fb,,,,是
+brief,v1,tw_revenue,顯示,TW,見總表,—,法定申報期限（次月 10 日）之後的交易日,—,見總表,,kosto/brief.py:84,畫面,見總表「首次列入」,,kosto/brief.py,brief,,518553ae3c25,,,,是
+note,v1,見總表,顯示,TW,見總表,—,依各因子,—,見總表,,kosto/note.py:98,畫面,見總表「首次列入」,,kosto/note.py,write,,dd525aa15423,,,,是
+flash_moves,v1,見總表,顯示,TW,見總表,—,即時,—,見總表,,kosto/flash.py:175,畫面,見總表「首次列入」,,kosto/flash.py,scan,,82cdbd0cfc0e,,,,是
+quote_gate,v1,見總表,風控,TW,見總表,—,即時,—,見總表,,kosto/quoteverdict.py:100,風控,見總表「首次列入」,,kosto/quoteverdict.py,verdict,,d989d33bf047,,,是,
+anomaly,v1,見總表,風控,TW,見總表,—,盤後,—,見總表,,kosto/diagnose.py:24,風控,見總表「首次列入」,,kosto/diagnose.py,run,,6639782123ee,,,是,
+crowd_mix,v1,tw_margin,未採用,TW,見總表,—,當日約 21:00 融資券公布後,—,見總表,,試過、沒有採用，程式已移除：協定 docs/v3.18_protocol.md,研究,見總表「首次列入」,,,,,,,,,
+pead,v1,見總表,資料不足,TW,見總表,—,財報實際公布時間,—,見總表,,沒有程式：只有想法或缺資料,研究,見總表「首次列入」,,,,,,,,,
+trend_stab,v1,tw_price,未實作,TW,見總表,—,當日收盤後,—,見總表,,沒有程式：只有想法或缺資料,研究,見總表「首次列入」,,,,,,,,,
+q_gp_assets,v1,見總表,資料不足,TW,見總表,—,季報公布後,—,見總表,,沒有程式：只有想法或缺資料,研究,見總表「首次列入」,,,,,,,,,
+q_cfo_assets,v1,見總表,資料不足,TW,見總表,—,季報公布後,—,見總表,,沒有程式：只有想法或缺資料,研究,見總表「首次列入」,,,,,,,,,
+q_accruals,v1,見總表,資料不足,TW,見總表,—,季報公布後,—,見總表,,沒有程式：只有想法或缺資料,研究,見總表「首次列入」,,,,,,,,,
+fcf_yield,v1,見總表,資料不足,TW,見總表,—,季報公布後,—,見總表,,沒有程式：只有想法或缺資料,研究,見總表「首次列入」,,,,,,,,,
+asset_growth,v1,見總表,資料不足,TW,見總表,—,季報公布後,—,見總表,,沒有程式：只有想法或缺資料,研究,見總表「首次列入」,,,,,,,,,
+consensus,v1,見總表,資料不足,TW,見總表,—,—,—,見總表,,沒有程式：只有想法或缺資料,研究,見總表「首次列入」,,,,,,,,,
+seasonal_rev,v1,tw_revenue,部件,TW,見總表,—,法定申報期限（次月 10 日）之後的交易日,—,見總表,,kosto/factors.py:503,研究,見總表「首次列入」,,kosto/factors.py,_f_rev_surprise,,b446cc14f12b,,,,是
+sec_lending,v1,見總表,資料不足,TW,見總表,—,當日晚間,—,見總表,,沒有程式：只有想法或缺資料,研究,見總表「首次列入」,,,,,,,,,
+daytrade,v1,見總表,資料不足,TW,見總表,—,當日盤後,—,見總表,,沒有程式：只有想法或缺資料,研究,見總表「首次列入」,,,,,,,,,
+branch,v1,見總表,資料不足,TW,見總表,—,當日盤後,—,見總表,,沒有程式：只有想法或缺資料,研究,見總表「首次列入」,,,,,,,,,
+txf_oi,v1,見總表,資料不足,TW,見總表,—,當日 15:00 後,—,見總表,,沒有程式：只有想法或缺資料,研究,見總表「首次列入」,,,,,,,,,
+options,v1,見總表,資料不足,TW,見總表,—,當日盤後,—,見總表,,沒有程式：只有想法或缺資料,研究,見總表「首次列入」,,,,,,,,,
+free_float,v1,見總表,資料不足,TW,見總表,—,—,—,見總表,,沒有程式：只有想法或缺資料,研究,見總表「首次列入」,,,,,,,,,
+sector_pit,v1,見總表,資料不足,TW,見總表,—,—,—,見總表,,kosto/sectorlog.py:47,研究,見總表「首次列入」,,kosto/sectorlog.py,update,,2b63e1460f0f,,,,
+m0_seg,v1,見總表,研究,TW,見總表,—,季報公布後,—,見總表,,kosto/extra.py:130,研究,見總表「首次列入」,,kosto/extra.py,quarterly,,0484ccdf6146,,是,,
+s_flip_up,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_rank5,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_rank10,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_rank1,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_trust_buy,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_bull_trend,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_surge,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_boll_up,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_ma_break,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_near_ma20,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_vol_up,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_flip_dn,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_weak5,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_trust_sell,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_surge_fade,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_boll_dn,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_ma_lose,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_vol_down,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_p_3red,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_p_3black,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_p_engulf_up,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_p_engulf_dn,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_p_mstar,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_p_estar,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_p_island_bot,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_p_island_top,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_p_low_red,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_p_high_black,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_p_hammer,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_p_hanging,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_p_1s2y,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+s_p_1s2n,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/screens.py:129,畫面,見總表「首次列入」,,kosto/screens.py,conditions,,3edb4bccf977,,,,是
+tc_b_kd,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/techcard.py:162,畫面,見總表「首次列入」,,kosto/techcard.py,conditions,,b927293a5b06,,,,是
+tc_b_macd,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/techcard.py:162,畫面,見總表「首次列入」,,kosto/techcard.py,conditions,,b927293a5b06,,,,是
+tc_b_ma20,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/techcard.py:162,畫面,見總表「首次列入」,,kosto/techcard.py,conditions,,b927293a5b06,,,,是
+tc_b_rsi,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/techcard.py:162,畫面,見總表「首次列入」,,kosto/techcard.py,conditions,,b927293a5b06,,,,是
+tc_b_div,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/techcard.py:162,畫面,見總表「首次列入」,,kosto/techcard.py,conditions,,b927293a5b06,,,,是
+tc_b_tail,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/techcard.py:162,畫面,見總表「首次列入」,,kosto/techcard.py,conditions,,b927293a5b06,,,,是
+tc_t_kd,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/techcard.py:162,畫面,見總表「首次列入」,,kosto/techcard.py,conditions,,b927293a5b06,,,,是
+tc_t_macd,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/techcard.py:162,畫面,見總表「首次列入」,,kosto/techcard.py,conditions,,b927293a5b06,,,,是
+tc_t_ma20,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/techcard.py:162,畫面,見總表「首次列入」,,kosto/techcard.py,conditions,,b927293a5b06,,,,是
+tc_t_rsi,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/techcard.py:162,畫面,見總表「首次列入」,,kosto/techcard.py,conditions,,b927293a5b06,,,,是
+tc_t_div,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/techcard.py:162,畫面,見總表「首次列入」,,kosto/techcard.py,conditions,,b927293a5b06,,,,是
+tc_t_tail,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/techcard.py:162,畫面,見總表「首次列入」,,kosto/techcard.py,conditions,,b927293a5b06,,,,是
+ts_bottom2,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/techcard.py:162,畫面,見總表「首次列入」,,kosto/techcard.py,conditions,,b927293a5b06,,,,是
+ts_top2,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/techcard.py:162,畫面,見總表「首次列入」,,kosto/techcard.py,conditions,,b927293a5b06,,,,是
+ts_kd_gold_low,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/techcard.py:162,畫面,見總表「首次列入」,,kosto/techcard.py,conditions,,b927293a5b06,,,,是
+ts_kd_dead_high,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/techcard.py:162,畫面,見總表「首次列入」,,kosto/techcard.py,conditions,,b927293a5b06,,,,是
+ts_macd_gold,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/techcard.py:162,畫面,見總表「首次列入」,,kosto/techcard.py,conditions,,b927293a5b06,,,,是
+ts_macd_dead,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/techcard.py:162,畫面,見總表「首次列入」,,kosto/techcard.py,conditions,,b927293a5b06,,,,是
+ts_bull_new,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/techcard.py:162,畫面,見總表「首次列入」,,kosto/techcard.py,conditions,,b927293a5b06,,,,是
+ts_bear_new,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/techcard.py:162,畫面,見總表「首次列入」,,kosto/techcard.py,conditions,,b927293a5b06,,,,是
+is_up3,v1,見總表,顯示,TW,見總表,—,即時（看報價來源延遲）,—,見總表,,kosto/isignal.py:60,畫面,見總表「首次列入」,,kosto/isignal.py,events,,280335114291,,,,是
+is_dn3,v1,見總表,顯示,TW,見總表,—,即時（看報價來源延遲）,—,見總表,,kosto/isignal.py:60,畫面,見總表「首次列入」,,kosto/isignal.py,events,,280335114291,,,,是
+is_x_prev_up,v1,見總表,顯示,TW,見總表,—,即時（看報價來源延遲）,—,見總表,,kosto/isignal.py:60,畫面,見總表「首次列入」,,kosto/isignal.py,events,,280335114291,,,,是
+is_x_prev_dn,v1,見總表,顯示,TW,見總表,—,即時（看報價來源延遲）,—,見總表,,kosto/isignal.py:60,畫面,見總表「首次列入」,,kosto/isignal.py,events,,280335114291,,,,是
+is_x_yh,v1,見總表,顯示,TW,見總表,—,即時（看報價來源延遲）,—,見總表,,kosto/isignal.py:60,畫面,見總表「首次列入」,,kosto/isignal.py,events,,280335114291,,,,是
+is_x_yl,v1,見總表,顯示,TW,見總表,—,即時（看報價來源延遲）,—,見總表,,kosto/isignal.py:60,畫面,見總表「首次列入」,,kosto/isignal.py,events,,280335114291,,,,是
+is_x_h3,v1,見總表,顯示,TW,見總表,—,即時（看報價來源延遲）,—,見總表,,kosto/isignal.py:60,畫面,見總表「首次列入」,,kosto/isignal.py,events,,280335114291,,,,是
+is_x_l3,v1,見總表,顯示,TW,見總表,—,即時（看報價來源延遲）,—,見總表,,kosto/isignal.py:60,畫面,見總表「首次列入」,,kosto/isignal.py,events,,280335114291,,,,是
+is_x_h5,v1,見總表,顯示,TW,見總表,—,即時（看報價來源延遲）,—,見總表,,kosto/isignal.py:60,畫面,見總表「首次列入」,,kosto/isignal.py,events,,280335114291,,,,是
+is_x_l5,v1,見總表,顯示,TW,見總表,—,即時（看報價來源延遲）,—,見總表,,kosto/isignal.py:60,畫面,見總表「首次列入」,,kosto/isignal.py,events,,280335114291,,,,是
+is_long_red,v1,見總表,顯示,TW,見總表,—,即時（看報價來源延遲）,—,見總表,,kosto/isignal.py:60,畫面,見總表「首次列入」,,kosto/isignal.py,events,,280335114291,,,,是
+is_long_black,v1,見總表,顯示,TW,見總表,—,即時（看報價來源延遲）,—,見總表,,kosto/isignal.py:60,畫面,見總表「首次列入」,,kosto/isignal.py,events,,280335114291,,,,是
+is_vol_y,v1,見總表,顯示,TW,見總表,—,即時（看報價來源延遲）,—,見總表,,kosto/isignal.py:60,畫面,見總表「首次列入」,,kosto/isignal.py,events,,280335114291,,,,是
+is_vol_3,v1,見總表,顯示,TW,見總表,—,即時（看報價來源延遲）,—,見總表,,kosto/isignal.py:60,畫面,見總表「首次列入」,,kosto/isignal.py,events,,280335114291,,,,是
+is_limit_up,v1,見總表,顯示,TW,見總表,—,即時（看報價來源延遲）,—,見總表,,kosto/isignal.py:60,畫面,見總表「首次列入」,,kosto/isignal.py,events,,280335114291,,,,是
+is_limit_dn,v1,見總表,顯示,TW,見總表,—,即時（看報價來源延遲）,—,見總表,,kosto/isignal.py:60,畫面,見總表「首次列入」,,kosto/isignal.py,events,,280335114291,,,,是
+is_upper3,v1,見總表,顯示,TW,見總表,—,即時（看報價來源延遲）,—,見總表,,kosto/isignal.py:60,畫面,見總表「首次列入」,,kosto/isignal.py,events,,280335114291,,,,是
+is_lower3,v1,見總表,顯示,TW,見總表,—,即時（看報價來源延遲）,—,見總表,,kosto/isignal.py:60,畫面,見總表「首次列入」,,kosto/isignal.py,events,,280335114291,,,,是
+is_lu_open,v1,見總表,顯示,TW,見總表,—,即時（看報價來源延遲）,—,見總表,,kosto/isignal.py:60,畫面,見總表「首次列入」,,kosto/isignal.py,events,,280335114291,,,,是
+is_ld_open,v1,見總表,顯示,TW,見總表,—,即時（看報價來源延遲）,—,見總表,,kosto/isignal.py:60,畫面,見總表「首次列入」,,kosto/isignal.py,events,,280335114291,,,,是
+is_x_ma5_up,v1,見總表,顯示,TW,見總表,—,即時（看報價來源延遲）,—,見總表,,kosto/isignal.py:60,畫面,見總表「首次列入」,,kosto/isignal.py,events,,280335114291,,,,是
+is_x_ma5_dn,v1,見總表,顯示,TW,見總表,—,即時（看報價來源延遲）,—,見總表,,kosto/isignal.py:60,畫面,見總表「首次列入」,,kosto/isignal.py,events,,280335114291,,,,是
+is_vol_5,v1,見總表,顯示,TW,見總表,—,即時（看報價來源延遲）,—,見總表,,kosto/isignal.py:60,畫面,見總表「首次列入」,,kosto/isignal.py,events,,280335114291,,,,是
+is_vol_20,v1,見總表,顯示,TW,見總表,—,即時（看報價來源延遲）,—,見總表,,kosto/isignal.py:60,畫面,見總表「首次列入」,,kosto/isignal.py,events,,280335114291,,,,是
+is_vol_60,v1,見總表,顯示,TW,見總表,—,即時（看報價來源延遲）,—,見總表,,kosto/isignal.py:60,畫面,見總表「首次列入」,,kosto/isignal.py,events,,280335114291,,,,是
+drv_NVDA,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/uslink.py:159,畫面,見總表「首次列入」,,kosto/uslink.py,study,,12ab1982bd8b,,,,是
+drv_AAPL,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/uslink.py:159,畫面,見總表「首次列入」,,kosto/uslink.py,study,,12ab1982bd8b,,,,是
+drv_MSFT,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/uslink.py:159,畫面,見總表「首次列入」,,kosto/uslink.py,study,,12ab1982bd8b,,,,是
+drv_GOOGL,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/uslink.py:159,畫面,見總表「首次列入」,,kosto/uslink.py,study,,12ab1982bd8b,,,,是
+drv_AMZN,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/uslink.py:159,畫面,見總表「首次列入」,,kosto/uslink.py,study,,12ab1982bd8b,,,,是
+drv_META,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/uslink.py:159,畫面,見總表「首次列入」,,kosto/uslink.py,study,,12ab1982bd8b,,,,是
+drv_AVGO,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/uslink.py:159,畫面,見總表「首次列入」,,kosto/uslink.py,study,,12ab1982bd8b,,,,是
+drv_TSLA,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/uslink.py:159,畫面,見總表「首次列入」,,kosto/uslink.py,study,,12ab1982bd8b,,,,是
+drv_TSM,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/uslink.py:159,畫面,見總表「首次列入」,,kosto/uslink.py,study,,12ab1982bd8b,,,,是
+drv_AMD,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/uslink.py:159,畫面,見總表「首次列入」,,kosto/uslink.py,study,,12ab1982bd8b,,,,是
+drv_MU,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/uslink.py:159,畫面,見總表「首次列入」,,kosto/uslink.py,study,,12ab1982bd8b,,,,是
+drv_QCOM,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/uslink.py:159,畫面,見總表「首次列入」,,kosto/uslink.py,study,,12ab1982bd8b,,,,是
+drv_ASML,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/uslink.py:159,畫面,見總表「首次列入」,,kosto/uslink.py,study,,12ab1982bd8b,,,,是
+drv_AMAT,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/uslink.py:159,畫面,見總表「首次列入」,,kosto/uslink.py,study,,12ab1982bd8b,,,,是
+drv_LRCX,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/uslink.py:159,畫面,見總表「首次列入」,,kosto/uslink.py,study,,12ab1982bd8b,,,,是
+drv_KLAC,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/uslink.py:159,畫面,見總表「首次列入」,,kosto/uslink.py,study,,12ab1982bd8b,,,,是
+drv_ARM,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/uslink.py:159,畫面,見總表「首次列入」,,kosto/uslink.py,study,,12ab1982bd8b,,,,是
+drv_INTC,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/uslink.py:159,畫面,見總表「首次列入」,,kosto/uslink.py,study,,12ab1982bd8b,,,,是
+drv_SMCI,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/uslink.py:159,畫面,見總表「首次列入」,,kosto/uslink.py,study,,12ab1982bd8b,,,,是
+drv_DELL,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/uslink.py:159,畫面,見總表「首次列入」,,kosto/uslink.py,study,,12ab1982bd8b,,,,是
+drv_ANET,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/uslink.py:159,畫面,見總表「首次列入」,,kosto/uslink.py,study,,12ab1982bd8b,,,,是
+drv_VRT,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/uslink.py:159,畫面,見總表「首次列入」,,kosto/uslink.py,study,,12ab1982bd8b,,,,是
+drv_COHR,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/uslink.py:159,畫面,見總表「首次列入」,,kosto/uslink.py,study,,12ab1982bd8b,,,,是
+drv_SOX,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/uslink.py:159,畫面,見總表「首次列入」,,kosto/uslink.py,study,,12ab1982bd8b,,,,是
+drv_IXIC,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/uslink.py:159,畫面,見總表「首次列入」,,kosto/uslink.py,study,,12ab1982bd8b,,,,是
+drv_GSPC,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/uslink.py:159,畫面,見總表「首次列入」,,kosto/uslink.py,study,,12ab1982bd8b,,,,是
+drv_SOXX,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/uslink.py:159,畫面,見總表「首次列入」,,kosto/uslink.py,study,,12ab1982bd8b,,,,是
+drv_QQQ,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/uslink.py:159,畫面,見總表「首次列入」,,kosto/uslink.py,study,,12ab1982bd8b,,,,是
+stab_c1,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/market.py:72,畫面,見總表「首次列入」,,kosto/market.py,checklist,,5d6d0ec8884a,,,,是
+stab_c2,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/market.py:72,畫面,見總表「首次列入」,,kosto/market.py,checklist,,5d6d0ec8884a,,,,是
+stab_c3,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/market.py:72,畫面,見總表「首次列入」,,kosto/market.py,checklist,,5d6d0ec8884a,,,,是
+stab_c4,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/market.py:72,畫面,見總表「首次列入」,,kosto/market.py,checklist,,5d6d0ec8884a,,,,是
+stab_c5,v1,tw_institutional,顯示,TW,見總表,—,當日 16:30～18:00 法人公布後,—,見總表,,kosto/market.py:72,畫面,見總表「首次列入」,,kosto/market.py,checklist,,5d6d0ec8884a,,,,是
+stab_c6,v1,tw_margin,顯示,TW,見總表,—,當日約 21:00 融資券公布後,—,見總表,,kosto/market.py:72,畫面,見總表「首次列入」,,kosto/market.py,checklist,,5d6d0ec8884a,,,,是
+stab_c7,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/market.py:72,畫面,見總表「首次列入」,,kosto/market.py,checklist,,5d6d0ec8884a,,,,是
+stab_c8,v1,us_index,顯示,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/market.py:72,畫面,見總表「首次列入」,,kosto/market.py,checklist,,5d6d0ec8884a,,,,是
+bigsmall,v1,見總表,顯示,TW,見總表,—,即時,—,見總表,,kosto/bigsmall.py:94,畫面,見總表「首次列入」,,kosto/bigsmall.py,classify,,26cd9e8b12d6,,,,是
+vprofile,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/vprofile.py:29,畫面,見總表「首次列入」,,kosto/vprofile.py,value_area,,99a9043c4d63,,,,是
+vwap,v1,見總表,顯示,TW,見總表,—,即時,—,見總表,,kosto/isignal.py:153,畫面,見總表「首次列入」,,kosto/isignal.py,vwap,,bc19dc28d37b,,,,是
+s_resid5,v1,tw_price,研究,TW,見總表,—,當日收盤後,—,見總表,,kosto/signals20.py:180,研究,見總表「首次列入」,,kosto/signals20.py,panel_arrays,,5c744a7578c4,,是,,
+s_resid10,v1,tw_price,研究,TW,見總表,—,當日收盤後,—,見總表,,kosto/signals20.py:180,研究,見總表「首次列入」,,kosto/signals20.py,panel_arrays,,5c744a7578c4,,是,,
+s_absorb,v1,tw_price,研究,TW,見總表,—,當日收盤後,—,見總表,,kosto/signals20.py:180,研究,見總表「首次列入」,,kosto/signals20.py,panel_arrays,,5c744a7578c4,,是,,
+s_gapgo,v1,tw_price,研究,TW,見總表,—,當日收盤後,—,見總表,,kosto/signals20.py:180,研究,見總表「首次列入」,,kosto/signals20.py,panel_arrays,,5c744a7578c4,,是,,
+s_squeeze,v1,tw_price,研究,TW,見總表,—,當日收盤後,—,見總表,,kosto/signals20.py:180,研究,見總表「首次列入」,,kosto/signals20.py,panel_arrays,,5c744a7578c4,,是,,
+s_volfade,v1,tw_price,研究,TW,見總表,—,當日收盤後,—,見總表,,kosto/signals20.py:180,研究,見總表「首次列入」,,kosto/signals20.py,panel_arrays,,5c744a7578c4,,是,,
+s_liqup,v1,tw_price,研究,TW,見總表,—,當日收盤後,—,見總表,,kosto/signals20.py:180,研究,見總表「首次列入」,,kosto/signals20.py,panel_arrays,,5c744a7578c4,,是,,
+m_sharpe60,v1,tw_price,研究,TW,見總表,—,當日收盤後,—,見總表,,kosto/signals20.py:180,研究,見總表「首次列入」,,kosto/signals20.py,panel_arrays,,5c744a7578c4,,是,,
+m_indrs,v1,tw_price,研究,TW,見總表,—,當日收盤後,—,見總表,,kosto/signals20.py:180,研究,見總表「首次列入」,,kosto/signals20.py,panel_arrays,,5c744a7578c4,,是,,
+c_smart20,v1,tw_institutional,研究,TW,見總表,—,當日 16:30～18:00 法人公布後,—,見總表,,kosto/signals20.py:180,研究,見總表「首次列入」,,kosto/signals20.py,panel_arrays,,5c744a7578c4,,是,,
+c_both20,v1,tw_institutional,研究,TW,見總表,—,當日 16:30～18:00 法人公布後,—,見總表,,kosto/signals20.py:180,研究,見總表「首次列入」,,kosto/signals20.py,panel_arrays,,5c744a7578c4,,是,,
+c_both_streak,v1,tw_institutional,研究,TW,見總表,—,當日 16:30～18:00 法人公布後,—,見總表,,kosto/signals20.py:180,研究,見總表「首次列入」,,kosto/signals20.py,panel_arrays,,5c744a7578c4,,是,,
+c_quiet,v1,tw_institutional,研究,TW,見總表,—,當日 16:30～18:00 法人公布後,—,見總表,,kosto/signals20.py:180,研究,見總表「首次列入」,,kosto/signals20.py,panel_arrays,,5c744a7578c4,,是,,
+c_margcool,v1,tw_margin,研究,TW,見總表,—,當日約 21:00 融資券公布後,—,見總表,,kosto/signals20.py:180,研究,見總表「首次列入」,,kosto/signals20.py,panel_arrays,,5c744a7578c4,,是,,
+x_inst_paid,v1,見總表,研究,TW,見總表,—,當日 16:30～18:00 法人公布後、當日約 21:00 融資券公布後,—,見總表,,kosto/signals20.py:180,研究,見總表「首次列入」,,kosto/signals20.py,panel_arrays,,5c744a7578c4,,是,,
+x_conc_quiet,v1,見總表,研究,TW,見總表,—,集保公布後再延 3 天,—,見總表,,kosto/signals20.py:180,研究,見總表「首次列入」,,kosto/signals20.py,panel_arrays,,5c744a7578c4,,是,,
+k_usbad,v1,us_index,研究,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/signals20.py:180,研究,見總表「首次列入」,,kosto/signals20.py,panel_arrays,,5c744a7578c4,,是,,
+x_accel_firm,v1,tw_revenue,研究,TW,見總表,—,法定申報期限（次月 10 日）之後的交易日,—,見總表,,kosto/signals20.py:180,研究,見總表「首次列入」,,kosto/signals20.py,panel_arrays,,5c744a7578c4,,是,,
+x_high_calm,v1,tw_margin,研究,TW,見總表,—,當日約 21:00 融資券公布後,—,見總表,,kosto/signals20.py:180,研究,見總表「首次列入」,,kosto/signals20.py,panel_arrays,,5c744a7578c4,,是,,
+u_catch,v1,us_index,研究,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/signals20.py:180,研究,見總表「首次列入」,,kosto/signals20.py,panel_arrays,,5c744a7578c4,,是,,
+u_resid,v1,us_index,研究,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/signals20.py:180,研究,見總表「首次列入」,,kosto/signals20.py,panel_arrays,,5c744a7578c4,,是,,
+e_revreact,v1,tw_price,研究,TW,見總表,—,當日收盤後,—,見總表,,kosto/signals20.py:160,研究,見總表「首次列入」,,kosto/signals20.py,_rev_window,,ee5116d8f52b,,是,,
+sc_rev,v1,tw_revenue,研究,TW,見總表,—,法定申報期限（次月 10 日）之後的交易日,—,見總表,,kosto/signals20.py:180,研究,見總表「首次列入」,,kosto/signals20.py,panel_arrays,,5c744a7578c4,,是,,
+sc_flow,v1,tw_institutional,研究,TW,見總表,—,當日 16:30～18:00 法人公布後,—,見總表,,kosto/signals20.py:180,研究,見總表「首次列入」,,kosto/signals20.py,panel_arrays,,5c744a7578c4,,是,,
+sc_quiet,v1,tw_revenue,研究,TW,見總表,—,法定申報期限（次月 10 日）之後的交易日,—,見總表,,kosto/signals20.py:180,研究,見總表「首次列入」,,kosto/signals20.py,panel_arrays,,5c744a7578c4,,是,,
+g_steady,v1,tw_revenue,研究,TW,見總表,—,法定申報期限（次月 10 日）之後的交易日,—,見總表,,kosto/signals20.py:180,研究,見總表「首次列入」,,kosto/signals20.py,panel_arrays,,5c744a7578c4,,是,,
+g_slope,v1,tw_revenue,研究,TW,見總表,—,法定申報期限（次月 10 日）之後的交易日,—,見總表,,kosto/signals20.py:180,研究,見總表「首次列入」,,kosto/signals20.py,panel_arrays,,5c744a7578c4,,是,,
+x_grow_cheap,v1,tw_revenue,研究,TW,見總表,—,法定申報期限（次月 10 日）之後的交易日,—,見總表,,kosto/signals20.py:180,研究,見總表「首次列入」,,kosto/signals20.py,panel_arrays,,5c744a7578c4,,是,,
+q_gmstable,v1,見總表,研究,TW,見總表,—,法定申報期限後的下一個交易日,—,見總表,,kosto/signals20.py:363,研究,見總表「首次列入」,,kosto/signals20.py,_statements,,27ee36e0fdef,,是,,
+q_accr,v1,見總表,研究,TW,見總表,—,法定申報期限後的下一個交易日,—,見總表,,kosto/signals20.py:363,研究,見總表「首次列入」,,kosto/signals20.py,_statements,,27ee36e0fdef,,是,,
+q_roic,v1,見總表,研究,TW,見總表,—,法定申報期限後的下一個交易日,—,見總表,,kosto/signals20.py:363,研究,見總表「首次列入」,,kosto/signals20.py,_statements,,27ee36e0fdef,,是,,
+v_fcf,v1,見總表,研究,TW,見總表,—,法定申報期限後的下一個交易日,—,見總表,,kosto/signals20.py:363,研究,見總表「首次列入」,,kosto/signals20.py,_statements,,27ee36e0fdef,,是,,
+q_delever,v1,見總表,研究,TW,見總表,—,法定申報期限後的下一個交易日,—,見總表,,kosto/signals20.py:363,研究,見總表「首次列入」,,kosto/signals20.py,_statements,,27ee36e0fdef,,是,,
+e_epsyoy,v1,見總表,研究,TW,見總表,—,法定申報期限後的下一個交易日,—,見總表,,kosto/signals20.py:363,研究,見總表「首次列入」,,kosto/signals20.py,_statements,,27ee36e0fdef,,是,,
+e_sue,v1,見總表,研究,TW,見總表,—,法定申報期限後的下一個交易日,—,見總表,,kosto/signals20.py:363,研究,見總表「首次列入」,,kosto/signals20.py,_statements,,27ee36e0fdef,,是,,
+e_season,v1,見總表,研究,TW,見總表,—,法定申報期限後的下一個交易日,—,見總表,,kosto/signals20.py:335,研究,見總表「首次列入」,,kosto/signals20.py,_season,,2f682bc2adad,,是,,
+n_rev,v1,tw_revenue,研究,TW,見總表,—,法定申報期限（次月 10 日）之後的交易日,—,見總表,,kosto/signals20.py:180,研究,見總表「首次列入」,,kosto/signals20.py,panel_arrays,,5c744a7578c4,,是,,
+l_downbeta,v1,tw_price,研究,TW,見總表,—,當日收盤後,—,見總表,,kosto/signals20.py:180,研究,見總表「首次列入」,,kosto/signals20.py,panel_arrays,,5c744a7578c4,,是,,
+macro_margin_cool,v1,tw_margin,研究,TW,見總表,—,當日約 21:00 融資券公布後,—,見總表,,kosto/signals20.py:417,研究,見總表「首次列入」,,kosto/signals20.py,_macro,,60d8fcde7306,,是,,
+macro_stage_ok,v1,tw_margin,研究,TW,見總表,—,當日約 21:00 融資券公布後,—,見總表,,kosto/signals20.py:417,研究,見總表「首次列入」,,kosto/signals20.py,_macro,,60d8fcde7306,,是,,
+macro_sox_trend,v1,us_index,研究,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/signals20.py:417,研究,見總表「首次列入」,,kosto/signals20.py,_macro,,60d8fcde7306,,是,,
+macro_no_shock,v1,us_index,研究,TW,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/signals20.py:417,研究,見總表「首次列入」,,kosto/signals20.py,_macro,,60d8fcde7306,,是,,
+macro_chain_breadth,v1,tw_price,研究,TW,見總表,—,當日收盤後,—,見總表,,kosto/signals20.py:417,研究,見總表「首次列入」,,kosto/signals20.py,_macro,,60d8fcde7306,,是,,
+macro_cheap,v1,tw_price,研究,TW,見總表,—,當日收盤後,—,見總表,,kosto/signals20.py:417,研究,見總表「首次列入」,,kosto/signals20.py,_macro,,60d8fcde7306,,是,,
+macro_rev_breadth,v1,tw_revenue,研究,TW,見總表,—,法定申報期限（次月 10 日）之後的交易日,—,見總表,,kosto/signals20.py:417,研究,見總表「首次列入」,,kosto/signals20.py,_macro,,60d8fcde7306,,是,,
+macro_breadth60,v1,tw_price,研究,TW,見總表,—,當日收盤後,—,見總表,,kosto/signals20.py:417,研究,見總表「首次列入」,,kosto/signals20.py,_macro,,60d8fcde7306,,是,,
+macro_index_calm,v1,tw_price,研究,TW,見總表,—,當日收盤後,—,見總表,,kosto/signals20.py:417,研究,見總表「首次列入」,,kosto/signals20.py,_macro,,60d8fcde7306,,是,,
+N_earnings,v1,見總表,資料不足,TW,見總表,—,—,—,見總表,,kosto/rc20_events.py:131,研究,見總表「首次列入」,,kosto/rc20_events.py,surprises,,07e6f8dff6f9,,,,
+N_supply,v1,見總表,資料不足,TW,見總表,—,—,—,見總表,,kosto/rc20_events.py:214,研究,見總表「首次列入」,,kosto/rc20_events.py,event_row,,663f6ebfb09b,,,,
+ofi,v1,見總表,資料不足,TW,見總表,—,—,—,見總表,,沒有程式：只有想法或缺資料,研究,見總表「首次列入」,,,,,,,,,
+intraday5,v1,見總表,資料不足,TW,見總表,—,—,—,見總表,,沒有程式：只有想法或缺資料,研究,見總表「首次列入」,,,,,,,,,
+eps_revision,v1,見總表,資料不足,TW,見總表,—,—,—,見總表,,沒有程式：只有想法或缺資料,研究,見總表「首次列入」,,,,,,,,,
+ev_ebitda,v1,見總表,資料不足,TW,見總表,—,—,—,見總表,,沒有程式：只有想法或缺資料,研究,見總表「首次列入」,,,,,,,,,
+buyback,v1,見總表,資料不足,TW,見總表,—,—,—,見總表,,沒有程式：只有想法或缺資料,研究,見總表「首次列入」,,,,,,,,,
+fin_first,v1,見總表,資料不足,TW,見總表,—,—,—,見總表,,沒有程式：只有想法或缺資料,研究,見總表「首次列入」,,,,,,,,,
+R20-CORE,v1,見總表,影子,TW,見總表,—,當日資料齊備後，23:00 封存,—,見總表,,kosto/rc20_daily.py:25,研究,見總表「首次列入」,,kosto/rc20_daily.py,LINES,,c4d150453159,,是,,
+R20-CK,v1,見總表,影子,TW,見總表,—,當日資料齊備後，23:00 封存,—,見總表,,kosto/rc20_daily.py:25,研究,見總表「首次列入」,,kosto/rc20_daily.py,LINES,,c4d150453159,,是,,
+R20-C,v1,見總表,影子,TW,見總表,—,當日資料齊備後，23:00 封存,—,見總表,,kosto/rc20_daily.py:25,研究,見總表「首次列入」,,kosto/rc20_daily.py,LINES,,c4d150453159,,是,,
+R20-K,v1,見總表,影子,TW,見總表,—,當日資料齊備後，23:00 封存,—,見總表,,kosto/rc20_daily.py:25,研究,見總表「首次列入」,,kosto/rc20_daily.py,LINES,,c4d150453159,,是,,
+R20-NINE,v1,見總表,影子,TW,見總表,—,當日資料齊備後，23:00 封存,—,見總表,,kosto/rc20_daily.py:25,研究,見總表「首次列入」,,kosto/rc20_daily.py,LINES,,c4d150453159,,是,,
+R20-DEV,v1,見總表,影子,TW,見總表,—,當日資料齊備後，23:00 封存,—,見總表,,kosto/rc20_daily.py:25,研究,見總表「首次列入」,,kosto/rc20_daily.py,LINES,,c4d150453159,,是,,
+R20-OPEN,v1,見總表,影子,TW,見總表,—,當日資料齊備後，23:00 封存,—,見總表,,kosto/rc20_daily.py:25,研究,見總表「首次列入」,,kosto/rc20_daily.py,LINES,,c4d150453159,,是,,
+R20-FREE,v1,見總表,影子,TW,見總表,—,當日資料齊備後，23:00 封存,—,見總表,,kosto/rc20_daily.py:25,研究,見總表「首次列入」,,kosto/rc20_daily.py,LINES,,c4d150453159,,是,,
+R20-MS,v1,見總表,影子,TW,見總表,—,當日資料齊備後，23:00 封存,—,見總表,,kosto/rc20_daily.py:25,研究,見總表「首次列入」,,kosto/rc20_daily.py,LINES,,c4d150453159,,是,,
+R21-B0R,v1,見總表,影子,TW,見總表,—,當日資料齊備後，23:00 封存,—,見總表,,kosto/rc20_daily.py:25,研究,見總表「首次列入」,,kosto/rc20_daily.py,LINES,,c4d150453159,,是,,
+R21-CKS,v1,見總表,影子,TW,見總表,—,當日資料齊備後，23:00 封存,—,見總表,,kosto/rc20_daily.py:25,研究,見總表「首次列入」,,kosto/rc20_daily.py,LINES,,c4d150453159,,是,,
+R21-DN,v1,見總表,影子,TW,見總表,—,當日資料齊備後，23:00 封存,—,見總表,,kosto/rc20_daily.py:25,研究,見總表「首次列入」,,kosto/rc20_daily.py,LINES,,c4d150453159,,是,,
+R22-S,v1,見總表,影子,TW,見總表,—,當日資料齊備後，23:00 封存,—,見總表,,kosto/rc20_daily.py:25,研究,見總表「首次列入」,,kosto/rc20_daily.py,LINES,,c4d150453159,,是,,
+R22-SM,v1,見總表,影子,TW,見總表,—,當日資料齊備後，23:00 封存,—,見總表,,kosto/rc20_daily.py:25,研究,見總表「首次列入」,,kosto/rc20_daily.py,LINES,,c4d150453159,,是,,
+R22-M,v1,見總表,影子,TW,見總表,—,當日資料齊備後，23:00 封存,—,見總表,,kosto/rc20_daily.py:25,研究,見總表「首次列入」,,kosto/rc20_daily.py,LINES,,c4d150453159,,是,,
+R22-L,v1,見總表,影子,TW,見總表,—,當日資料齊備後，23:00 封存,—,見總表,,kosto/rc20_daily.py:25,研究,見總表「首次列入」,,kosto/rc20_daily.py,LINES,,c4d150453159,,是,,
+R22-LP,v1,見總表,影子,TW,見總表,—,當日資料齊備後，23:00 封存,—,見總表,,kosto/rc20_daily.py:25,研究,見總表「首次列入」,,kosto/rc20_daily.py,LINES,,c4d150453159,,是,,
+R22-B2,v1,見總表,影子,TW,見總表,—,當日資料齊備後，23:00 封存,—,見總表,,kosto/rc20_daily.py:25,研究,見總表「首次列入」,,kosto/rc20_daily.py,LINES,,c4d150453159,,是,,
+breaker3,v1,見總表,風控,TW,見總表,—,只用已經到期的標籤,—,見總表,,kosto/breaker.py:23,風控,見總表「首次列入」,,kosto/breaker.py,factor_state,,5ca04a6f9951,,,是,
+cost_swing,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/pricetag.py:32,畫面,見總表「首次列入」,,kosto/pricetag.py,of,,cc43e36858cc,,,,是
+state6,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/rc21_walk.py:29,畫面,見總表「首次列入」,,kosto/rc21_walk.py,states,,7ed9a108b3be,,,,是
+gate8,v1,見總表,風控,TW,見總表,—,每 5 個交易日重播,—,見總表,,kosto/rc21_report.py:122,風控,見總表「首次列入」,,kosto/rc21_report.py,verdict,,11b312b985dc,,,是,
+drift3,v1,見總表,風控,TW,見總表,—,每日結算,—,見總表,,kosto/autopilot.py:214,風控,見總表「首次列入」,,kosto/autopilot.py,drift,,066710babbf4,,,是,
+review6,v1,見總表,風控,TW,見總表,—,每季第一次,—,見總表,,kosto/autopilot.py:258,風控,見總表「首次列入」,,kosto/autopilot.py,review,,1b132d10b446,,,是,
+US_LEAD,v1,us_index,顯示,US,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/us/leaders.py:45,畫面,見總表「首次列入」,,kosto/us/leaders.py,scores,,7ead82d7d5bb,,,,是
+US_LMOM,v1,us_index,顯示,US,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/us/leaders.py:45,畫面,見總表「首次列入」,,kosto/us/leaders.py,scores,,7ead82d7d5bb,,,,是
+US_LDIP,v1,us_index,顯示,US,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/us/leaders.py:45,畫面,見總表「首次列入」,,kosto/us/leaders.py,scores,,7ead82d7d5bb,,,,是
+US_LSAFE,v1,us_index,顯示,US,見總表,—,台股開盤前最後一個美股收盤（T−1 夜）,—,見總表,,kosto/us/leaders.py:45,畫面,見總表「首次列入」,,kosto/us/leaders.py,scores,,7ead82d7d5bb,,,,是
+heat5,v1,tw_institutional,顯示,TW,見總表,—,當日 16:30～18:00 法人公布後,—,見總表,,kosto/pulse.py:62,畫面,見總表「首次列入」,,kosto/pulse.py,panel,,de7d56950d5c,,,,是
+place3,v1,tw_revenue,顯示,TW,見總表,—,法定申報期限（次月 10 日）之後的交易日,—,見總表,,kosto/place.py:66,畫面,見總表「首次列入」,,kosto/place.py,locate,,6a34c32abfa0,,,,是
+scorebook,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/scorebook.py:12,畫面,見總表「首次列入」,,kosto/scorebook.py,table,,fef393537094,,,,是
+downday,v1,tw_price,顯示,TW,見總表,—,當日收盤後,—,見總表,,kosto/ask.py:66,畫面,見總表「首次列入」,,kosto/ask.py,down_days,,35efe1c5bcdd,,,,是

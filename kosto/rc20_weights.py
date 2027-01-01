@@ -74,6 +74,15 @@ DEV = {
 }
 
 
+# v3.57.0 短中長線分工（docs/v3.57.0_protocol.md 第 1 節；寫死）。SM、LP 是使用者的看法，和其他線用同一把尺。接近一年新高最多 15%：跨市場沒有重現的因子有合計上限（kosto/gatekeeper.py）
+R22 = {"R22S": {"short": {"f_garp": .25, "f_rev_surprise": .20, "k_calm": .15, "f_dy": .15, "t_rev5": .15, "t_max20": .10}},
+       "R22SM": {"short": {"t_mom20": .30, "t_high20": .20, "g_seg_mom20": .20, "t_vol_surge": .15, "c_trust20": .15}},
+       "R22M": {"mid": {"f_garp": .25, "f_rev_surprise": .20, "t_high252": .15, "f_rev_accel": .15, "f_dy": .15, "t_max20": .10}},
+       "R22L": {"long": {"f_rev_surprise": .25, "f_garp": .20, "t_high252": .15, "f_dy": .15, "f_rev_accel": .15, "c_foreign_hold": .10}},
+       "R22LP": {"long": {"f_rev_surprise": .25, "f_garp": .20, "t_high252": .15, "f_dy": .15, "t_rev5": .25}}}               # 和 R22L 只差 25%：營收加速＋外資 ↔ 近 5 日拉回
+CAP22 = 2                                                             # 同一個產業最多幾檔；電子股看產業鏈位置、其他看官方產業別（kosto/chain.cap_group）
+
+
 def nine(h: str) -> dict:
     return NINE_SHORT if h == "short" else NINE
 

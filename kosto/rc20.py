@@ -16,13 +16,14 @@ from . import rc20_weights as W
 from .rc20_replay import OVERLAY, Arena, hindsight_share
 from .signals20 import BLOCKED, HINDSIGHT, MACRO, THEME_ZH, THEMES
 
-SPEC_ID, SINCE = "RC21-355-1", "2026-12-30"
+SPEC_ID, SINCE = "RC22-357-1", "2026-12-30"
 ZH_H = {"short": "短線", "mid": "中線", "long": "長線"}
 ROLES = {"rank": "選股排名", "timing": "進出場", "risk": "市場風險", "alloc": "資金分配"}
 STATUS = "歷史重播，全部看過；只能決定下一條要封存誰，不能放行資金"
 NAME = {"B0R": ("現行模型（修正資料）", "對照"), "CORE": ("十因子核心", "對照"), "FIX.EQ6": ("六組等權", "固定比例"), "FIX.EW9": ("九個主題等權", "固定比例"), "FIX.DEV": ("開發期重選（寫死）", "2025 年底前的真實資料定的"), "OPEN.LEAGUE": ("全部因子重選（照登錄方向）", "重新競爭"),
         "OPEN.FREE": ("全部因子重選（不預設方向）", "重新競爭"), "OPEN.MV9": ("九個主題重新配重", "重新競爭"), "OPEN.SEARCH": ("主題比重搜尋", "重新競爭"), "OPEN.TREE": ("決策樹（會抓交互作用）", "重新競爭"), "OPEN.ENS": ("四種方法平均", "重新競爭"),
-        "B0R.DN": ("現行模型＋大跌減半", "避險規則"), "POOL_EW": ("同母池全部等權", "診斷對照"), "0050X": ("0050 扣掉台積電", "診斷對照"), "SPEC.ORTHO": ("多週期規格（正交化＋收縮）", "另一份規格"), "SPEC.ORTHO.CB": ("多週期規格＋熔斷", "另一份規格")}
+        "B0R.DN": ("現行模型＋大跌減半", "避險規則"), "B0R.C2": ("現行名單，同產業最多 2 檔", "分散"), "FIX.R22S": ("短線・便宜又有成長，不追高", "分工"), "FIX.R22SM": ("短線・追強勢", "分工"), "FIX.R22M": ("中線・營收變好＋接近新高", "分工"),
+        "FIX.R22L": ("長線・營收變好＋趨勢", "分工"), "FIX.R22LP": ("長線・同上，等拉回", "分工"), "POOL_EW": ("同母池全部等權", "診斷對照"), "0050X": ("0050 扣掉台積電", "診斷對照"), "SPEC.ORTHO": ("多週期規格（正交化＋收縮）", "另一份規格"), "SPEC.ORTHO.CB": ("多週期規格＋熔斷", "另一份規格")}
 
 
 def name_of(k: str) -> str:
@@ -69,6 +70,10 @@ def entrants(A: Arena, h: str, log=lambda *_: None, light: bool = False) -> dict
     ew = W.flat(W.nine(h), have)
     out["FIX.EW9"] = {"scores": A.linear(h, ew), "w": ew, "added": 1.0}
     out["FIX.DEV"] = {"scores": A.linear(h, W.DEV[h]), "w": W.DEV[h], "added": 1.0, "seen": True}               # 權重看過開發期：不進外層挑選、不當冠軍，只看 DEV_FROM 以後和前瞻
+    out["B0R.C2"] = {"scores": s, "kw": {"no_new": g, "expo": A.b0_expo(h), "max_sector": W.CAP22}, "w": w, "added": 0.0}                     # v3.57.0 只加「同產業最多 2 檔」，其他都和現行一樣
+    for k, v in W.R22.items():                                                                                      # v3.57.0 短中長線分工：權重看過全部歷史，不進挑選，只看前瞻與盲走
+        if h in v and set(v[h]) <= set(A.ix):
+            out[f"FIX.{k}"] = {"scores": A.linear(h, v[h]), "w": v[h], "kw": {"max_sector": W.CAP22}, "added": 1.0, "seen": True}
     if not light:
         q = W.flat(W.SIX, have)
         out["FIX.EQ6"] = {"scores": A.linear(h, q), "w": q, "added": 1.0}

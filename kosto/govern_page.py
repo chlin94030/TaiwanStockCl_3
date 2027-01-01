@@ -57,9 +57,10 @@ def _verdicts(res: dict) -> None:
         st.markdown(ui.bullets(["在 GitHub 打開 <code>config/signoff.yaml</code>，把下面這段貼進去（日期改成你的），commit。到期自動失效。", "這是你自己同意的試行，只為了知道真實滑價，和模型有沒有用無關；最多 5%。",
                                 "開了以後，資料過期、沒定版、觸及停用線、成交沒核帳，仍然會回到 0%。系統只提示，不下單、不接券商。"]), unsafe_allow_html=True)
         st.code(CG.snippet(), language="yaml")
-    _protocols()
-    _size()
-    _power()
+    with st.expander("這些規矩有多嚴（模擬：會看錯幾次、多久才會停用、停用以後怎麼重來）"):      # v3.57.0 平常不用看，收起來
+        _protocols()
+        _size()
+        _power()
 
 
 def _size() -> None:
