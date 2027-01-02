@@ -45,9 +45,28 @@ def _rows(rep: dict) -> dict:
     return {r["key"]: r for r in (rep.get("us") or {}).get("rows") or []}
 
 
+def usable(rep: dict) -> dict:
+    """開盤預估現在能不能講（RC23-19）。四件事都成立才行：歷史上驗過、昨晚美股真的收到、日期對得上、數字是有限的。
+    封面、簡報、影片、朗讀都問這一個函式；不成立就寫「預估暫停」和原因，不留舊數字。回傳 {ok, why, g2330}。"""
+    pr, q = (rep.get("link") or {}).get("pred") or {}, _rows(rep)
+    if not ok(pr.get("gap")):
+        return {"ok": False, "why": "今天沒有算出預估", "g2330": False}
+    if pr.get("tested") is not True:
+        return {"ok": False, "why": "這個預估還沒通過歷史檢驗", "g2330": False}
+    if sum(k in q and ok(q[k].get("chg")) for k in ("GSPC", "IXIC", "SOX")) < 2:
+        return {"ok": False, "why": "昨晚美股行情沒有收到", "g2330": False}
+    try:
+        gap = (pd.Timestamp(rep["date"]) - pd.Timestamp(rep["us_date"])).days
+    except (KeyError, ValueError, TypeError):
+        return {"ok": False, "why": "不知道美股是哪一天的收盤", "g2330": False}
+    if not 1 <= gap <= 5:
+        return {"ok": False, "why": "美股行情不是最近一個交易日", "g2330": False}
+    return {"ok": True, "why": "", "g2330": bool(pr.get("g2330_tested")) and ok(pr.get("g2330"))}
+
+
 def open_word(g) -> str:
     if not ok(g):
-        return "還沒有開盤預估"
+        return "開盤預估暫停"
     a = abs(g)
     return "預估平盤附近開出" if a < .003 else f"預估{'小漲' if g > 0 else '小跌'}開出" if a < .01 else f"預估{'開高' if g > 0 else '開低'}超過 1%"
 
@@ -65,21 +84,29 @@ def us_word(q: dict) -> str:
 
 
 def _cover(rep: dict, d: pd.Timestamp, nx: dict | None) -> dict:
-    g, q = ((rep.get("link") or {}).get("pred") or {}).get("gap"), _rows(rep)
+    us = usable(rep)
+    g, q = ((rep.get("link") or {}).get("pred") or {}).get("gap") if us["ok"] else None, _rows(rep)
     st = rep.get("taiex") or {}
-    zh, mv = (rep.get("analysis") or {}).get("regime") or ["", "正常"], {m["key"]: m for m in rep.get("movers") or []}
+    zh, mv = (rep.get("analysis") or {}).get("regime") or ["", ""], {m["key"]: m for m in rep.get("movers") or []}
     vix, tm = (q.get("VIX") or {}).get("price"), (mv.get("TSM") or {}).get("chg")
     ti = [("費半", p(q["SOX"]["chg"]), tone(q["SOX"]["chg"]))] if "SOX" in q else []
     ti += [("台積電 ADR", p(tm), tone(tm))] if ok(tm) else []
     ti += [("恐慌指數", f"{vix:.0f}", "warn" if vix >= 20 else "")] if ok(vix) else []
     ti += [("加權近 20 日", p(st["r20"]), tone(st["r20"]))] if ok(st.get("r20")) else []
-    pts = [f"市況{zh[1]}" + (f"，離一年高點 {p(st['dd250'], 0)}" if ok(st.get("dd250")) else "")] + ([f"下一件大事：{nx['when']} {cut(nx['name'], 14)}"] if nx else [])
+    far = f"離一年高點 {p(st['dd250'], 0)}" if ok(st.get("dd250")) else ""
+    pts = [x for x in ["，".join(q_ for q_ in (f"市況{zh[1]}" if zh[1] else "", far) if q_)] if x] + ([f"下一件大事：{nx['when']} {cut(nx['name'], 14)}"] if nx else [])
+    pts = ([us["why"]] if not us["ok"] else []) + pts
     return {"k": "cover", "kick": f"{d.month} 月 {d.day} 日　星期{WEEK[d.weekday()]}", "title": open_word(g), "big": p(g) if ok(g) else "", "tone": tone(g, .003), "pts": pts[:3], "viz": {"type": "tiles", "rows": ti} if len(ti) >= 2 else None,
-            "say": f"{d.month}月{d.day}日，星期{WEEK[d.weekday()]}。{open_word(g)}" + (f"，大約{said(g)}" if ok(g) else "") + f"。目前市況{zh[1]}。"}
+            "say": f"{d.month}月{d.day}日，星期{WEEK[d.weekday()]}。{open_word(g)}" + (f"，大約{said(g)}" if ok(g) else "") + (f"。目前市況{zh[1]}。" if zh[1] else "。")}
 
 
 def _us(rep: dict) -> dict | None:
     q = _rows(rep)
+    try:
+        if not 1 <= (pd.Timestamp(rep["date"]) - pd.Timestamp(rep["us_date"])).days <= 5:      # 不是最近一場美股：整張不放，不拿舊行情當昨晚
+            return None
+    except (KeyError, ValueError, TypeError):
+        pass
     mv = {m["key"]: m for m in rep.get("movers") or []}
     rows = [(nm, q[k]["chg"]) for k, nm in (("SOX", "費半"), ("IXIC", "那斯達克"), ("GSPC", "標普 500")) if k in q and ok(q[k].get("chg"))]
     rows += [(nm, mv[k]["chg"]) for k, nm in (("TSM", "台積電 ADR"), ("NVDA", "輝達"), ("MU", "美光")) if k in mv and ok(mv[k].get("chg"))]
@@ -95,11 +122,13 @@ def _us(rep: dict) -> dict | None:
             "say": f"{us_word(q)}。" + "，".join(f"{n}{' ' if n[-1].isdigit() else ''}{said(v)}" for n, v in rows[:3]) + (f"。恐慌指數 {vix:.0f}。" if ok(vix) else "。")}
 
 
-def _open(rep: dict) -> dict | None:
-    pr = (rep.get("link") or {}).get("pred") or {}
+def _open(rep: dict, market_only: bool = False) -> dict | None:
+    pr, us = (rep.get("link") or {}).get("pred") or {}, usable(rep)
     g = pr.get("gap")
-    if not ok(g):
+    if not us["ok"]:
         return None
+    if market_only or not us["g2330"]:                                         # 公開版不放任何個股的預估
+        pr = {**pr, "g2330": None}
     h, pts = pr.get("hist") or {}, [f"區間 {p(pr.get('lo'))}～{p(pr.get('hi'))}"]
     if ok(pr.get("g2330")):
         pts.append("台積電約平盤" if abs(pr["g2330"]) < 5e-4 else f"台積電約 {p(pr['g2330'])}")
@@ -207,7 +236,7 @@ def build(rep: dict | None, sectors: dict | None = None, market_only: bool = Fal
         return []
     d = pd.Timestamp(rep.get("date") or pd.Timestamp.now(tz="Asia/Taipei").date())
     evs, nx = events_of(d)
-    out = [_cover(rep, d, nx), _us(rep), _open(rep), _groups(rep), _market(rep), _news(rep)]
+    out = [_cover(rep, d, nx), _us(rep), _open(rep, market_only), _groups(rep), _market(rep), _news(rep)]
     if not market_only:
         out.append(_list(rep, sectors))
     out.append(_today(rep, d, evs))

@@ -99,7 +99,7 @@ def main() -> dict:
         sh = FA.share(hb["latest"]["weights"])
         assert all(ref == (sh[k] <= 1e-6) for v in h.values() for k, (_, ref) in v["cells"].items())
         seal = re.search(r"<svg class='mt-seal.*?</svg>", x, re.S)[0]
-        assert x.count("class='mt-seal") == 1 and "由名單的雜湊畫出" in seal and "lx-rg" in x and re.search(r"<h1>中線 \d+ 檔，", x)
+        assert x.count("class='mt-seal") == 1 and "由名單的雜湊畫出" in seal and "lx-rg" in x and "<h1>今天只觀察" in x                    # v3.58.0 首頁標題只講狀態
         out["首頁"] = {"檔數": len(h), "參考欄": sorted(k for k, (_, r) in next(iter(h.values()))["cells"].items() if r)}
         at, x = page("picks")
         assert rows("".join(str(m.value) for m in at.tabs[0].markdown)) == h and re.search(r"<svg class='mt-seal.*?</svg>", x, re.S)[0] == seal            # 同一份名單，同一個章

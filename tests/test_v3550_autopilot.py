@@ -132,17 +132,19 @@ def test_red_light_only_ever_steps_back_to_the_registered_model():
 
 
 def fwd(n, lo, h="mid", line="R20-CK"):
-    return {"rows": [{"line": line, "h": h, "H": 20, "spaced": n, "ci": {"lo": lo, "hi": lo + .02}}], "accounts": {f"{line}|{h}": {"mdd": -.1}, f"R21-B0R|{h}": {"mdd": -.12}}}
+    return {"synthetic": False, "rows": [{"line": line, "h": h, "H": 20, "spaced": n, "spaced_spec": n, "spec_ok": n, "spec_bad": 0, "ci": {"lo": lo, "hi": lo + .02}}], "accounts": {f"{line}|{h}": {"mdd": -.1}, f"R21-B0R|{h}": {"mdd": -.12}}}
 
 
 def test_quarterly_review_needs_all_six_gates_and_never_promotes_by_itself():
-    walk = {"h": {"mid": {"models": {"RC20.C1K1X0N0": {"verdict": {"ok": True, "passed": 8, "of": 8}}}}}}
-    lg = {"nested": {"h": {"mid": {"nested": {"嚴格": {"enough": True, "windows": [{"selected": "RC20.C1K1X0N0"}]}}}}}}
+    from kosto.rc20_daily import line_spec
+    sp = line_spec("R20-CK")                                                                         # v3.58.0（RC23-03）：規格指紋與「不是合成資料」都要寫明，缺了就不算過
+    walk = {"synthetic": False, "h": {"mid": {"models": {"RC20.C1K1X0N0": {"spec": sp, "verdict": {"ok": True, "passed": 8, "of": 8}}}}}}
+    lg = {"nested": {"synthetic": False, "h": {"mid": {"nested": {"嚴格": {"enough": True, "spec": sp, "windows": [{"selected": "RC20.C1K1X0N0"}]}}}}}}
     f = lambda *a: next(r for r in AP.review(*a, {}, "2027-03-31")["rows"] if r["line"] == "R20-CK" and r["h"] == "mid")                                 # noqa: E731
     r = f(fwd(12, .001), walk, lg)
     assert r["passed"] == 6 and "要使用者同意" in r["action"]
-    for a in ((fwd(11, .001), walk, lg), (fwd(12, -.001), walk, lg), (fwd(12, .001), None, lg), (fwd(12, .001), walk, None)):
-        assert f(*a)["passed"] == 5 and f(*a)["action"] == "繼續觀察"
+    for a, k in (((fwd(11, .001), walk, lg), 5), ((fwd(12, -.001), walk, lg), 5), ((fwd(12, .001), None, lg), 4), ((fwd(12, .001), walk, None), 5)):       # 盲走沒跑時，規格那一關也對不起來
+        assert f(*a)["passed"] == k and f(*a)["action"] == "繼續觀察"
     assert f(fwd(12, -.05), walk, lg)["action"] == "停止新封存"
     assert not any(k in json.dumps(AP.review(fwd(12, .001), walk, lg, {}, "2027-03-31"), ensure_ascii=False) for k in ("自動換", "已換"))
 

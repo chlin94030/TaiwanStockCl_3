@@ -39,21 +39,51 @@ def ticks(lo: float, hi: float, n: int = 4) -> list[float]:
     return [round(v, 8) for v in np.arange(math.ceil(lo / st) * st, hi + st * 1e-6, st)]
 
 
+def digits(step: float, most: int = 4) -> int:
+    """刻度間距要幾位小數才寫得清楚（2.5 要一位、0.05 要兩位）。"""
+    return next((d for d in range(most) if abs(round(step, d) - step) <= 1e-6 * max(1.0, abs(step))), most)
+
+
+def labels(vs: list[float], fmt, d0: int = 0, most: int = 4) -> list[str]:
+    """同一條軸上的字不可以重複：不夠分就多一位小數（RC23-20：100 到 100.4 元以前會出現兩個 100、兩個 +0%）。"""
+    for d in range(d0, most + 1):
+        t = [fmt(v, d) for v in vs]
+        if len(set(t)) == len(t):
+            return t
+    return [x if x not in t[:i] else "" for i, x in enumerate(t)]
+
+
 # ------------------------------------------------------------------ 60 日走勢
 def window(days, y, bench=None, n: int = 60) -> dict | None:
-    """最近 n 個交易日：起點是 n 天前的收盤；漲跌、最高、最低、0050 同期都用同一個起點。"""
-    v = pd.Series(np.asarray(y, float), index=pd.DatetimeIndex(days)).dropna()
-    if len(v) < 15:
+    """最近 n 個交易日。v3.58.0（RC23-20）：先照交易日曆切出 n+1 天，再看哪幾天有價格；停牌、缺報的日子留空（圖上斷線），不會往前多抓幾天湊滿。
+    漲跌、最高、最低、0050 同期都用同一個起點、同一個終點。gap＝窗內缺幾天；last_gap＝最後一筆離最新交易日幾天；want＝原本要看幾天。"""
+    s = pd.Series(np.asarray(y, float), index=pd.DatetimeIndex(days)).iloc[-(n + 1):]
+    s = s.where(np.isfinite(s) & (s > 0))
+    ok = np.flatnonzero(s.notna().to_numpy())
+    if len(ok) < 15:
         return None
-    v = v.iloc[-(n + 1):]
-    a = v.to_numpy()
+    late = len(s) - 1 - int(ok[-1])
+    s = s.iloc[ok[0]: ok[-1] + 1]
+    a = s.to_numpy()
     b = None
     if bench is not None:
-        q = pd.Series(bench).reindex(v.index).ffill()
+        q = pd.Series(bench).reindex(s.index).ffill()
         if q.notna().all() and float(q.iloc[0]) > 0:
             b = (q / float(q.iloc[0]) * a[0]).to_numpy()
-    i, k = int(np.argmax(a)), int(np.argmin(a))
-    return {"d": v.index, "v": a, "b": b, "n": len(a) - 1, "ret": float(a[-1] / a[0] - 1), "hi": float(a[i]), "hi_i": i, "lo": float(a[k]), "lo_i": k, "off": float(a[-1] / a[i] - 1), "bret": float(b[-1] / b[0] - 1) if b is not None else None}
+    i, k = int(np.nanargmax(a)), int(np.nanargmin(a))
+    return {"d": s.index, "v": a, "b": b, "n": len(a) - 1, "want": n, "gap": int(np.isnan(a).sum()), "last_gap": late, "ret": float(a[-1] / a[0] - 1), "hi": float(a[i]), "hi_i": i, "lo": float(a[k]), "lo_i": k, "off": float(a[-1] / a[i] - 1), "bret": float(b[-1] / b[0] - 1) if b is not None else None}
+
+
+def segments(pts: list[tuple[float, float] | None]) -> str:
+    """有缺口就斷線；只有一天的孤點畫成很短的一段。"""
+    out, pen = "", False
+    for p in pts:
+        if p is None:
+            pen = False
+            continue
+        out += f"{'L' if pen else 'M'}{p[0]:.1f} {p[1]:.1f} "
+        pen = True
+    return out.strip()
 
 
 def chart(x: dict | None, w: int = 620, h: int = 236, fs: float = 12.0) -> str:
@@ -62,14 +92,18 @@ def chart(x: dict | None, w: int = 620, h: int = 236, fs: float = 12.0) -> str:
         return ""
     v, d, n = x["v"], x["d"], len(x["v"])
     al = np.r_[v, x["b"]] if x["b"] is not None else v
-    lo, hi = float(al.min()), float(al.max())
+    lo, hi = float(np.nanmin(al)), float(np.nanmax(al))
     pad = (hi - lo) * .12 or hi * .02
     lo, hi = lo - pad, hi + pad
     L, R, T, D = fs * 3.6, fs * 4.2, 14, 24
     X, Y = (lambda i: L + (w - L - R) * i / (n - 1)), (lambda p: T + (hi - p) / (hi - lo) * (h - T - D))
     o, y0 = "", Y(v[0])
-    for p in ticks(lo, hi, 4):
-        o += f"<path class='g' d='M{L:.1f} {Y(p):.1f}H{w - R:.1f}'/><text class='a' x='{L - 7:.1f}' y='{Y(p) + fs * .36:.1f}' text-anchor='end'>{price(p)}</text><text class='a' x='{w - R + 7:.1f}' y='{Y(p) + fs * .36:.1f}'>{pct(p / v[0] - 1, 0)}</text>"
+    tk = ticks(lo, hi, 4)
+    dg = digits(tk[1] - tk[0]) if len(tk) > 1 else 2
+    lp = labels(tk, lambda z, q: f"{z:,.{q}f}", dg)
+    lr = labels([z / v[0] - 1 for z in tk], lambda z, q: pct(0.0 if abs(z) < 5e-7 else z, q), 0)
+    for p, t1, t2 in zip(tk, lp, lr):
+        o += f"<path class='g' d='M{L:.1f} {Y(p):.1f}H{w - R:.1f}'/><text class='a' x='{L - 7:.1f}' y='{Y(p) + fs * .36:.1f}' text-anchor='end'>{t1}</text><text class='a' x='{w - R + 7:.1f}' y='{Y(p) + fs * .36:.1f}'>{t2}</text>"
     m = pd.DatetimeIndex(d)
     st = [i for i in range(1, n) if m[i].month != m[i - 1].month]
     for i in st:
@@ -77,15 +111,26 @@ def chart(x: dict | None, w: int = 620, h: int = 236, fs: float = 12.0) -> str:
             o += f"<path class='g v' d='M{X(i):.1f} {T}V{h - D}'/><text class='a' x='{X(i):.1f}' y='{h - 7}' text-anchor='middle'>{m[i].month} 月</text>"
     o += f"<text class='a' x='{L:.1f}' y='{h - 7}'>{m[0].month}/{m[0].day}</text><text class='a' x='{w - R:.1f}' y='{h - 7}' text-anchor='end'>{m[-1].month}/{m[-1].day}</text>"
     up = "up" if x["ret"] >= 0 else "dn"
-    ln = " L".join(f"{X(i):.1f} {Y(p):.1f}" for i, p in enumerate(v))
-    o += f"<path class='z {up}' d='M{X(0):.1f} {y0:.1f} L{ln} L{X(n - 1):.1f} {y0:.1f}Z'/><path class='s' d='M{L:.1f} {y0:.1f}H{w - R:.1f}'/>"
+    pts = [(X(i), Y(p)) if math.isfinite(p) else None for i, p in enumerate(v)]
+    ln, i = segments(pts), 0
+    while i < n:                                                             # 每一段連續的日子各自塗底色，缺口不塗
+        if pts[i] is None:
+            i += 1
+            continue
+        j = i
+        while j + 1 < n and pts[j + 1] is not None:
+            j += 1
+        o += f"<path class='z {up}' d='M{X(i):.1f} {y0:.1f} L" + " L".join(f"{a:.1f} {b:.1f}" for a, b in pts[i: j + 1]) + f" L{X(j):.1f} {y0:.1f}Z'/>"
+        i = j + 1
+    o += f"<path class='s' d='M{L:.1f} {y0:.1f}H{w - R:.1f}'/>"
     if x["b"] is not None:
         o += "<path class='b' d='M" + " L".join(f"{X(i):.1f} {Y(p):.1f}" for i, p in enumerate(x["b"])) + "'/>"
-    o += f"<path class='l {up}' d='M{ln}'/>"
+    o += f"<path class='l {up}' d='{ln}'/>"
+    mk = lambda z: f"{z:,.{max(dg, 0 if z >= 100 else 1 if z >= 10 else 2)}f}"                                     # noqa: E731
 
     def mark(i: int, p: float, zh: str, dy: float) -> str:
         a = "start" if X(i) < L + fs * 5 else "end" if X(i) > w - R - fs * 5 else "middle"
-        return f"<circle class='m' cx='{X(i):.1f}' cy='{Y(p):.1f}' r='3.6'/><text class='t' x='{X(i):.1f}' y='{Y(p) + dy:.1f}' text-anchor='{a}'>{zh} {price(p)}</text>"
+        return f"<circle class='m' cx='{X(i):.1f}' cy='{Y(p):.1f}' r='3.6'/><text class='t' x='{X(i):.1f}' y='{Y(p) + dy:.1f}' text-anchor='{a}'>{zh} {mk(p)}</text>"
     if x["hi_i"] != n - 1:
         o += mark(x["hi_i"], x["hi"], "最高", -fs * .65)
     if x["lo_i"] != n - 1:
@@ -104,7 +149,19 @@ def figure(x: dict | None, name: str = "") -> str:
         vs = f"<div><dt><i class='b'></i>0050 同期</dt><dd>{pct(x['bret'])}<small>{'贏' if g >= 0 else '輸'} {abs(g):.1f} 個百分點</small></dd></div>"
     return (f"<figure class='rd-fg'><dl><div><dt>近 {x['n']} 個交易日</dt><dd class='{cls(x['ret'])}'>{pct(x['ret'])}</dd></div>{vs}<div><dt>離最高點</dt><dd>{pct(x['off'])}<small>高點 {x['d'][x['hi_i']]:%m/%d}</small></dd></div></dl>"
             f"<div class='pv-w'>{chart(x, 540, 226, 12)}</div><div class='pv-n'>{chart(x, 350, 220, 12)}</div>"
-            f"<figcaption>左邊是價格，右邊是和 {x['d'][0]:%m/%d} 收盤比；虛線是起點{'，灰線是 0050' if x['b'] is not None else ''}。股價已還原除權息。</figcaption></figure>")
+            f"<figcaption>左邊是價格，右邊是和 {x['d'][0]:%m/%d} 收盤比；虛線是起點{'，灰線是 0050' if x['b'] is not None else ''}。股價已還原除權息。{short(x)}</figcaption></figure>")
+
+
+def short(x: dict) -> str:
+    """資料不齊就明講：只有幾天、中間缺幾天、最後一筆是哪一天。"""
+    t = []
+    if x["n"] < x.get("want", x["n"]) - x.get("last_gap", 0):
+        t.append(f"只有 {x['n']} 天可以看")
+    if x.get("gap"):
+        t.append(f"中間 {x['gap']} 天沒有成交，線會斷開")
+    if x.get("last_gap"):
+        t.append(f"最後一筆是 {x['d'][-1]:%m/%d}，比最新交易日早 {x['last_gap']} 天")
+    return f"<b>{'；'.join(t)}。</b>" if t else ""
 
 
 def trend(y, n: int = 60) -> str:
@@ -182,29 +239,35 @@ def meaning(all_, picks: list[tuple], book: dict | None, days: int, zh: str) -> 
         return ""
     lo, hi = min(s for _, s in picks), max(s for _, s in picks)
     rk = float((v >= lo).mean())
-    out = (f"<ul class='rd-3'><li><b>不是勝率</b>也不是上漲機率</li><li><b>是平均贏過同池多少</b>50＝平均，100＝每一項都第一</li><li><b>名單 {lo:.0f}～{hi:.0f} 分</b>在 {len(v)} 檔裡排前 {max(1, round(100 * rk))}%</li></ul>"
+    out = (f"<ul class='rd-3'><li><b>不是勝率</b>只是同池排序</li><li><b>是平均贏過同池多少</b>50＝平均，100＝每一項都第一</li><li><b>名單 {lo:.0f}～{hi:.0f} 分</b>在 {len(v)} 檔裡排前 {max(1, round(100 * rk))}%</li></ul>"
            f"<div class='pv-w'>{ruler(v, picks)}</div><div class='pv-n'>{ruler(v, picks, 340, 128, 12)}</div>")
     return out + history(book, [s for _, s in picks], days, zh)
 
 
 def history(book: dict | None, now: list[float], days: int, zh: str) -> str:
-    """以前同一個分數區間的股票，之後比同池平均多多少、有幾成贏過平均。"""
+    """以前同一個分數區間的股票後來怎樣：扣掉成本、減同期 0050；細線是 90% 範圍。v3.58.0：只用不重疊的日子，不到 24 個就不寫贏的比例。"""
     rows = [r for r in (book or {}).get("rows") or [] if r.get("n", 0) >= 100]
     if len(rows) < 3:
         return "<p class='nt'>以前同樣分數的股票後來怎樣，等下一次每日研究算好就會顯示。</p>"
+    net = (book or {}).get("basis") == "net_vs_0050"
     on = {bucket(s) for s in now}
-    mx = max(abs(r["ex"]) for r in rows) or 1.0
+    ends = [abs(q) for r in rows for q in (r.get("ci") or [r["ex"]])] + [abs(r["ex"]) for r in rows]
+    mx = max(ends) or 1.0
+    X = lambda v: 50 + 47 * max(-1.0, min(1.0, v / mx))                                                    # noqa: E731
     li = ""
     for r in rows:
         k = bucket((r["lo"] + r["hi"]) / 2)
-        x = 46 * r["ex"] / mx
-        li += (f"<li class='{'on' if k in on else ''}'><b>{r['lo']}～{r['hi']} 分</b><i><s></s><u class='{'p' if x >= 0 else 'm'}' style='left:{50 + min(x, 0):.1f}%;width:{max(.8, abs(x)):.1f}%'></u></i>"
-               f"<strong>{sg(100 * r['ex'], 2)}</strong><em>{100 * r['win']:.0f}%</em></li>")
-    best = [r for r in rows if bucket((r["lo"] + r["hi"]) / 2) in on]
-    w = float(np.average([r["win"] for r in best], weights=[r["n"] for r in best])) if best else None
-    say = f"和現在名單同一段分數的股票，以前有 {100 * w:.0f}% 贏過同池平均，{100 - 100 * w:.0f}% 輸。" if w is not None else ""
-    return (f"<div class='rd-hb'><div class='h'>以前同樣分數的股票，{days} 個交易日後<span>比同池平均（百分點）</span><span>贏的比例</span></div><ul>{li}</ul></div>"
-            f"<p class='nt'><b>{say}</b>分數高只代表機會稍微好一點，不代表這一檔會漲。{esc(zh)}母池 {book.get('dates', 0)} 個換股日、每次都用當時的權重，沒有扣成本。</p>")
+        a, b = sorted((50.0, X(r["ex"])))
+        c = r.get("ci")
+        w = f"<q style='left:{X(c[0]):.1f}%;width:{max(.5, X(c[1]) - X(c[0])):.1f}%'></q>" if c else ""
+        li += (f"<li class='{'on' if k in on else ''}'><b>{r['lo']}～{r['hi']} 分</b><i><s></s><u class='{'p' if r['ex'] >= 0 else 'm'}' style='left:{a:.1f}%;width:{max(.8, b - a):.1f}%'></u>{w}</i>"
+               f"<strong>{sg(100 * r['ex'], 2)}</strong><em>{'' if r.get('win') is None else f'{100 * r["win"]:.0f}%'}</em></li>")
+    mine = [r for r in rows if bucket((r["lo"] + r["hi"]) / 2) in on]
+    sure = [r for r in mine if r.get("ci") and r["ci"][0] > 0]
+    n = int(book.get("dates", 0))
+    say = ("同一段分數以前扣成本後贏過 0050。" if len(sure) == len(mine) else "同一段分數以前有贏有輸，範圍跨過 0：看不出差別。") if mine and net else ""
+    return (f"<div class='rd-hb'><div class='h'>以前同樣分數的股票，{days} 個交易日後<span>{'扣成本，減 0050（百分點）' if net else '比同池平均（百分點）'}</span><span>{'贏的比例' if any(r.get('win') is not None for r in rows) else ''}</span></div><ul>{li}</ul></div>"
+            f"<p class='nt'><b>{say}</b>{esc(zh)}母池 {n} 個不重疊的換股日，每次都用當時的權重；細線是 90% 範圍{'；不到 24 個日子，不寫贏的比例' if n < 24 else ''}。</p>")
 
 
 # ------------------------------------------------------------------ 三份名單
@@ -300,7 +363,7 @@ CSS = """
 .rd-ls { margin:14px 0 0; } .rd-ls .h, .rd-hb .h, .rd-ma .h { font-size:13px; font-weight:600; color:var(--strong); margin:0 0 6px; } .rd-ls .h b { font-size:17px; color:var(--warn); } .stMarkdown .rd-ls ul { list-style:none; margin:0 !important; padding:0 !important; display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:0 34px; } .rd-ls li { display:grid; grid-template-columns:minmax(84px,1.1fr) minmax(50px,1fr) 42px 96px; gap:0 12px; align-items:center; margin:0 !important; padding:6px 0 !important; border-top:1px solid var(--line2); font-size:13px !important; } .rd-ls li b { font-weight:500; color:var(--strong); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .rd-ls i { display:block; height:7px; border-radius:4px; background:var(--track); overflow:hidden; } .rd-ls u { display:block; height:100%; text-decoration:none; background:repeating-linear-gradient(135deg,var(--k,var(--faint)) 0 3px,transparent 3px 6px); } .rd-ls .z i { visibility:hidden; } .rd-ls em { font-style:normal; font-weight:600; text-align:right; color:var(--strong); font-variant-numeric:tabular-nums; } .stMarkdown .rd-ls small { font-size:12px !important; color:var(--muted); white-space:nowrap; }
 .stMarkdown ul.rd-3 { list-style:none; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:0 0 14px !important; padding:0 !important; } .rd-3 li { margin:0 !important; padding:10px 12px !important; border-radius:10px; background:var(--panel2); font-size:12.5px !important; line-height:1.5 !important; color:var(--muted); } .rd-3 li b { display:block; font-size:14px; font-weight:600; color:var(--strong); } .rd-3.n li b { font-size:24px; line-height:1.25; letter-spacing:-.02em; font-variant-numeric:tabular-nums; } .stMarkdown .rd-3.n li b small { font-size:13px !important; font-weight:500; margin-left:2px; } .rd-3 li.hot { background:color-mix(in srgb,var(--warn) 10%,var(--panel)); } .rd-3 li.hot b { color:var(--warn); }
 .rd-ru rect { fill:var(--track); } .rd-ru rect.on { fill:var(--b); fill-opacity:.42; } .rd-ru .s { stroke:var(--strong); stroke-width:1.4; } .rd-ru .x { stroke:var(--line); stroke-width:1; } .rd-ru .p { fill:var(--b); stroke:var(--panel); stroke-width:2; }
-.rd-hb { margin:14px 0 0; padding-top:12px; border-top:1px solid var(--line2); } .rd-hb .h { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:0 14px; align-items:end; } .rd-hb .h span { font-size:11.5px; font-weight:400; color:var(--muted); text-align:right; } .stMarkdown .rd-hb ul { list-style:none; margin:0 !important; padding:0 !important; } .rd-hb li { display:grid; grid-template-columns:76px minmax(0,1fr) 52px 42px; gap:0 12px; align-items:center; margin:0 !important; padding:5px 8px !important; border-radius:7px; font-size:13px !important; font-variant-numeric:tabular-nums; } .rd-hb li.on { background:color-mix(in srgb,var(--b) 9%,transparent); } .rd-hb li b { font-weight:500; color:var(--text); } .rd-hb li.on b { font-weight:600; color:var(--strong); } .rd-hb i { position:relative; display:block; height:12px; } .rd-hb s { position:absolute; left:50%; top:-3px; bottom:-3px; width:1.5px; background:var(--faint); } .rd-hb u { position:absolute; top:2px; height:8px; border-radius:2px; background:var(--b); text-decoration:none; } .rd-hb u.m { background:var(--faint); } .rd-hb strong { text-align:right; font-weight:600; color:var(--strong); } .rd-hb em { font-style:normal; text-align:right; color:var(--muted); }
+.rd-hb { margin:14px 0 0; padding-top:12px; border-top:1px solid var(--line2); } .rd-hb .h { display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:0 14px; align-items:end; } .rd-hb .h span { font-size:11.5px; font-weight:400; color:var(--muted); text-align:right; } .stMarkdown .rd-hb ul { list-style:none; margin:0 !important; padding:0 !important; } .rd-hb li { display:grid; grid-template-columns:76px minmax(0,1fr) 52px 42px; gap:0 12px; align-items:center; margin:0 !important; padding:5px 8px !important; border-radius:7px; font-size:13px !important; font-variant-numeric:tabular-nums; } .rd-hb li.on { background:color-mix(in srgb,var(--b) 9%,transparent); } .rd-hb li b { font-weight:500; color:var(--text); } .rd-hb li.on b { font-weight:600; color:var(--strong); } .rd-hb i { position:relative; display:block; height:12px; } .rd-hb q { position:absolute; top:5.25px; height:1.5px; background:var(--strong); opacity:.62; quotes:none; } .rd-hb q::before, .rd-hb q::after { content:''; position:absolute; top:-3px; width:1.5px; height:7.5px; background:var(--strong); } .rd-hb q::before { left:0; } .rd-hb q::after { right:0; } .rd-hb s { position:absolute; left:50%; top:-3px; bottom:-3px; width:1.5px; background:var(--faint); } .rd-hb u { position:absolute; top:2px; height:8px; border-radius:2px; background:var(--b); text-decoration:none; } .rd-hb u.m { background:var(--faint); } .rd-hb strong { text-align:right; font-weight:600; color:var(--strong); } .rd-hb em { font-style:normal; text-align:right; color:var(--muted); }
 .rd-ma { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:20px 30px; align-items:start; } .stMarkdown .rd-ma table { width:100%; border-collapse:collapse; margin:0; font-size:13.5px; border:0; } .stMarkdown .rd-ma th, .stMarkdown .rd-ma td { border:0; border-top:1px solid var(--line2); padding:5px 6px; text-align:center; vertical-align:middle; background:none; } .stMarkdown .rd-ma thead th { border-top:0; font-size:12.5px; font-weight:600; color:var(--strong); padding-bottom:7px; } .stMarkdown .rd-ma th small { display:block; font-size:11.5px !important; font-weight:400; color:var(--muted); } .stMarkdown .rd-ma tbody th { text-align:left; font-weight:600; color:var(--strong); font-size:13px; border-right:1px solid var(--line2); width:92px; } .stMarkdown .rd-ma tbody th.hot { color:var(--warn); } .stMarkdown .rd-ma .n { text-align:left; } .rd-ma td.n a { color:var(--strong) !important; text-decoration:none; font-weight:500; } .rd-ma td i { display:inline-flex; align-items:center; justify-content:center; width:var(--r); height:var(--r); border-radius:50%; background:var(--b); color:var(--panel); font-style:normal; font-size:11.5px; font-weight:600; } .rd-ma td s { display:inline-block; width:5px; height:5px; border-radius:50%; background:var(--track); text-decoration:none; } .rd-ma tr:not(.f) td { border-top-color:transparent; }
 .stMarkdown .rd-ma .h small { font-size:12px !important; font-weight:400; color:var(--muted); margin-left:8px; } .stMarkdown ul.rd-lk { list-style:none; margin:0 !important; padding:0 !important; width:100% !important; } .rd-lk li { display:grid; grid-template-columns:92px minmax(0,1fr) 44px; gap:12px; align-items:center; margin:0 !important; padding:5px 0 !important; font-size:13px !important; } .rd-lk li b { font-weight:500; color:var(--muted); } .rd-lk i { display:block; height:7px; border-radius:4px; background:var(--track); overflow:hidden; } .rd-lk u { display:block; height:100%; background:var(--b); text-decoration:none; } .rd-lk em { font-style:normal; font-weight:600; text-align:right; color:var(--strong); font-variant-numeric:tabular-nums; }
 .stMarkdown ul.rd-bs { list-style:none; margin:0 !important; padding:0 !important; display:grid; gap:9px; } .rd-bs li { margin:0 !important; padding:0 !important; display:grid; grid-template-columns:34px minmax(0,1fr); gap:10px; align-items:center; font-size:13px !important; } .rd-bs li > b { font-weight:500; color:var(--muted); } .rd-mx { display:flex; gap:2px; height:28px; border-radius:7px; overflow:hidden; } .rd-mx i { display:flex; align-items:center; min-width:3px; background:var(--b); font-style:normal; } .rd-mx i b { font-size:12px; font-weight:500; color:var(--panel); padding:0 7px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .rd-mx .s1 { opacity:.82; } .rd-mx .s2 { opacity:.66; } .rd-mx .s3 { opacity:.52; } .rd-mx .s4 { opacity:.4; } .rd-mx .s5 { opacity:.3; } .rd-mx .hot { background:var(--warn); }

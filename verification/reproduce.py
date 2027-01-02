@@ -160,12 +160,12 @@ def rc20_here():
 
 def relay():
     """守候接力整晚模擬：固定亂數、只用標準函式庫，重算要和隨附的表一字不差。"""
-    f = ROOT / "docs" / "v3560" / "relay.csv"
+    f = ROOT / "docs" / "v3580" / "relay.csv"                                 # v3.58.0 守候規則改了（60／150 分鐘），對的是新表；3.56.0 的舊表留在 docs/v3560/ 當紀錄
     old = f.read_bytes()
-    ok, _ = py("verification/relay_sim.py", "2000", str(f))
+    ok, _ = py("verification/relay_sim.py", "600", str(f))
     same = f.read_bytes() == old
     f.write_bytes(old)
-    return ok and same, "28 列重算相同" if same else "重算結果不同"
+    return ok and same, f"{len(old.decode('utf-8-sig').splitlines()) - 1} 列重算相同" if same else "重算結果不同"
 
 
 def pack():
@@ -185,6 +185,8 @@ if __name__ == "__main__":
     if not (ROOT / "artifacts" / "bundle.npz").is_file():
         step("產生示範資料並跑完一次每日研究（約 5～8 分鐘，只有第一次）", lambda: py("cli.py", "demo", "--stocks", "300", "--seed", "7"))
     step("真實因子表推估各組權重（12/24 報告），重算與隨附檔相同", real_rc20)
+    step("3.58.0 新測試（RC23 反例、凍結與沒看過的段、整戶風險、應跑台帳、首頁）", lambda: tests("tests/test_v3580.py"))
+    step("審查者的 16 個檢查（contracts23.py，原檔沒有改）", lambda: py("verification/contracts23.py", str(ROOT)))
     step("3.57.0 新測試（減字、有刻度的圖、分工與產業上限、美股龍頭、簡報、產業鏈、資料怎麼說）", lambda: tests("tests/test_v3570.py"))
     step("使用者 12/31 報告：名單有多像、航運有沒有比較強、追漲與拉回（不讀 App 的程式）", lambda: py("-I", "verification/real_1231.py"))
     step("3.56.0 新測試（守候接力、滿分 100、名單與圖）", lambda: tests("tests/test_v3560.py"))

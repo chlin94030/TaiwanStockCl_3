@@ -86,7 +86,7 @@ def main() -> dict:
         if js["rc21.json"] is None and src_rc.is_file():
             (art / "rc21.json").write_bytes(src_rc.read_bytes())
         at, x = page("history")
-        assert [t.label for t in at.tabs][:4] == ["真的跑過的六年", "逐日盲走", "2013 年起", "怎麼驗、還缺什麼"]
+        assert [t.label for t in at.tabs if t.label not in ("中線 20 日", "短線 5 日", "長線 60 日")][:5] == ["真實歷史重跑", "真的跑過的六年", "逐日盲走", "2013 年起", "怎麼驗、還缺什麼"]
         a = tab(at, "真的跑過的六年")
         assert "pv-tk" in a and "pv-six" in a and "pv-fan" in a and "不能當成以後也會這樣" in x
         r = csv[(csv["版本"] == "v1.9") & (csv["期間"] == "mid")].iloc[0]

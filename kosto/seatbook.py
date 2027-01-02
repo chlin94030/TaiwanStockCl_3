@@ -166,7 +166,7 @@ def windows(B, log: list[dict]):
         if s is None:
             continue
         for q, w in zip(s["seats"], s["weights"]):
-            rows.append({"名單日": str(x["date"])[:10], "期間": x.get("h"), "名次": q["seat"], "代號": q["ticker"], "狀態": q["state"], "資金比重": w, "權重來源": s["weight_source"], "進場": day(q["entry"]), "原訂出場": day(q["plan"]),
+            rows.append({"名單日": str(x["date"])[:10], "期間": x.get("h"), "名次": q["seat"], "代號": q["ticker"], "狀態": "延後已賣" if q["state"] == "等待賣出" and q["exit"] is not None else q["state"], "資金比重": w, "權重來源": s["weight_source"], "進場": day(q["entry"]), "原訂出場": day(q["plan"]),
                          "真正出場": day(q["exit"]), "得知結果": day(q["known"]), "延後天數": q["exit"] - q["plan"] if q["exit"] is not None else None, "個股毛報酬": q["ret"], "同窗0050": q["bench"],
                          "同窗費後差": (q["ret"] - (COST_STOCK if q["entry"] is not None else 0.0)) - (q["bench"] - COST_ETF) if q["exit"] is not None or q["state"] == "未成交" else None, "這份可比": s["comparable"]})
     return pd.DataFrame(rows)

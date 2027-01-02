@@ -1,0 +1,23 @@
+== 3.57.0
+FAIL: test_01_unexited_not_realized (__main__.Review23.test_01_unexited_not_realized)
+FAIL: test_03_no_promotion_without_spec_evidence (__main__.Review23.test_03_no_promotion_without_spec_evidence)
+FAIL: test_03_selection_and_years_on_same_track (__main__.Review23.test_03_selection_and_years_on_same_track)
+FAIL: test_04_reject_one_missing_p (__main__.Review23.test_04_reject_one_missing_p)
+FAIL: test_04_reject_one_phase (__main__.Review23.test_04_reject_one_phase)
+FAIL: test_06_constant_rho_not_identifiable (__main__.Review23.test_06_constant_rho_not_identifiable)
+FAIL: test_06_same_score_has_same_rank (__main__.Review23.test_06_same_score_has_same_rank)
+FAIL: test_07_no_duplicate_controls_when_feasible (__main__.Review23.test_07_no_duplicate_controls_when_feasible)
+FAIL: test_10_open_above_budget (__main__.Review23.test_10_open_above_budget)
+FAIL: test_11_no_comparable_benchmark (__main__.Review23.test_11_no_comparable_benchmark)
+FAIL: test_11_no_usable_exit (__main__.Review23.test_11_no_usable_exit)
+FAIL: test_17_equal_flow (__main__.Review23.test_17_equal_flow)
+FAIL: test_19_unverified_gap_suppressed (__main__.Review23.test_19_unverified_gap_suppressed)
+FAIL: test_20_axis_labels_distinct (__main__.Review23.test_20_axis_labels_distinct)
+Ran 16 tests in 0.073s
+FAILED (failures=14)
+
+== 3.58.0
+----------------------------------------------------------------------
+Ran 16 tests in 0.615s
+
+OK

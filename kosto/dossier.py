@@ -69,6 +69,7 @@ def seat_ledger(B, log: list[dict], res: dict) -> pd.DataFrame:
     d["五塊合計"] = d[list(PARTS)].sum(axis=1)
     from .seatbook import COST_ETF, COST_STOCK
     miss = d["狀態"] == "未成交"
+    d["個股成本"], d["0050成本"] = np.where(miss, 0.0, COST_STOCK), COST_ETF                              # RC23A-13：「成本」那一欄是 0050 成本減個股成本；兩邊分開列，未成交的席位才不會看起來像賺到成本
     d["直接算"] = np.where(miss, 0.0, d["個股毛報酬"].fillna(0) - COST_STOCK) - (d["同窗0050"] - COST_ETF)
     d["對帳差"] = d["五塊合計"] - d["直接算"]
     return d

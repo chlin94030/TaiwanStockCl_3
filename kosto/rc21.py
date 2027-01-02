@@ -28,9 +28,15 @@ def pools(res: dict | None, cfg: dict) -> dict:
     return {"horizons": {h: {"chosen_pool": {"rule": r, "size": s}} for h in ("short", "mid", "long")}}
 
 
-def sensitivity(A, log=lambda *_: None, ids=("B0R", "CORE", "RC20.C1K1X0N0", "OPEN.LEAGUE")) -> pd.DataFrame:
-    """同一份名單，只改一種交易假設，看答案會不會翻。"""
-    rows = []
+def candidates() -> tuple:
+    """每一條登錄、有可能走到升級審查的線（參賽者代號）。敏感度、逐單、截斷檢查都要涵蓋它們（RC23-14：以前 R22 沒有）。"""
+    from .rc20_daily import LINES
+    return tuple(dict.fromkeys(["B0R", *(v[0] for v in LINES.values())]))
+
+
+def sensitivity(A, log=lambda *_: None, ids: tuple | None = None) -> pd.DataFrame:
+    """同一份名單，只改一種交易假設，看答案會不會翻。預設跑全部登錄線。"""
+    rows, ids = [], ids or candidates()
     for h in A.pool:
         mem, _ = A.Z(h)
         E = K.lineup(A, h, ids)
@@ -47,8 +53,29 @@ def sensitivity(A, log=lambda *_: None, ids=("B0R", "CORE", "RC20.C1K1X0N0", "OP
     return pd.DataFrame(rows)
 
 
-def leak(st, cfg: dict, B, cuts: list, log=lambda *_: None, tol: int = 0) -> list[dict]:
-    """防偷看：把原始資料截到過去某個訊號日重建，和完整資料那一天的因子、母池逐格比。有一格不同就是用到了未來。"""
+def fixed_picks(B, cfg: dict, res: dict, i: int) -> dict:
+    """第 i 個訊號日，每一條寫死權重的登錄線從零開始買的前八名與名次權重（看訂單會不會因為截斷而不同）。"""
+    from .rc20_daily import LINES, fixed_weights
+    from .rc20_replay import Arena
+    from .rc20_weights import SHAPE23 as W23
+    A = Arena(B, cfg, res)
+    A.start, out = 0, {}
+    for h in A.pool:
+        mem, Z = A.Z(h)
+        for k, (ent, hz, *_r) in LINES.items():
+            w = fixed_weights(k)
+            if not w or h not in w or not len(mem[i]):
+                continue
+            v = A.vec(w[h])
+            sc = [None] * A.S
+            sc[i] = Z[i] @ v
+            out[f"{k}|{h}"] = [A.M.tickers[j] for j in K.fresh(A, h, sc, mem, i, None, 2 if ent.startswith("FIX.R22") else None, *((W23["K"], W23["corr"]) if ent.startswith("FIX.R23") else ()))]
+    return out
+
+
+def leak(st, cfg: dict, B, cuts: list, log=lambda *_: None, tol: int = 0, res: dict | None = None) -> list[dict]:
+    """防偷看：把原始資料截到過去某個訊號日重建，和完整資料那一天逐格比。有一格不同就是用到了未來。
+    v3.58.0（RC23-14）：先比「應該要有的」——欄位集合、當天母池成員、缺值的位置；以前只比兩邊都有的，少一欄或少一檔會被當成完全相同。最後比每條寫死權重線的前八名。"""
     from .bundle import build_bundle
     from .panel import build_panel
     out, full = [], {t: j for j, t in enumerate(B.tickers)}
@@ -64,8 +91,17 @@ def leak(st, cfg: dict, B, cuts: list, log=lambda *_: None, tol: int = 0) -> lis
             out.append(row | {"ok": False, "why": "截斷後這一天不是訊號日"})
             continue
         com = [t for t in Q.tickers if t in full]
+        top = max(cfg["pools"]["sizes"])
+        live = lambda X, ii: {X.tickers[j] for j in np.flatnonzero(((np.asarray(X.a["RANKS"])[:, ii] > 0) & (np.asarray(X.a["RANKS"])[:, ii] <= top)).any(0))}            # noqa: E731  當天進得了任一母池的股票；名次在最大母池以外的，資料包本來就只留曾經進過的
+        m1, m2 = live(B, i), live(Q, q)
+        row["blocks"]["母池成員"] = {"cells": len(m1 | m2), "different": len(m1 ^ m2), "factors": sorted(m1 ^ m2)[:20]}
         a, b = np.array([full[t] for t in com]), np.array([Q.tickers.index(t) for t in com])
         for key, fs in (("U", (B.factors, Q.factors)), ("X1_U", (B.meta.get("x1_factors"), Q.meta.get("x1_factors"))), ("N20_U", (B.meta.get("n20_factors"), Q.meta.get("n20_factors")))):
+            if key not in B.a and key not in Q.a:
+                continue
+            gone = sorted(set(fs[0] or []) ^ set(fs[1] or []))
+            if gone or key not in B.a or key not in Q.a:
+                row["blocks"][key + " 欄位"] = {"cells": len(set(fs[0] or []) | set(fs[1] or [])), "different": max(1, len(gone)), "factors": gone[:20]}
             if key not in B.a or key not in Q.a:
                 continue
             both = [f for f in fs[0] if f in fs[1]]
@@ -75,6 +111,13 @@ def leak(st, cfg: dict, B, cuts: list, log=lambda *_: None, tol: int = 0) -> lis
             row["blocks"][key] = {"cells": int(dif.size), "different": int(dif.sum()), "factors": [both[j] for j in np.flatnonzero(dif.any(0))][:20]}
         r1, r2 = np.asarray(B.a["RANKS"])[:, i][:, a], np.asarray(Q.a["RANKS"])[:, q][:, b]
         row["blocks"]["母池名次"] = {"cells": int(r1.size), "different": int((r1 != r2).sum()), "factors": []}
+        if res:
+            try:
+                p1, p2 = fixed_picks(B, cfg, res, i), fixed_picks(Q, cfg, res, q)
+                bad = sorted(k for k in set(p1) | set(p2) if p1.get(k) != p2.get(k))
+                row["blocks"]["登錄線前八名"] = {"cells": len(set(p1) | set(p2)), "different": len(bad), "factors": bad[:20]}
+            except Exception as e:  # noqa: BLE001
+                row["blocks"]["登錄線前八名"] = {"cells": 0, "different": 1, "factors": [f"{type(e).__name__}: {e}"]}
         row["ok"] = all(v["different"] == 0 for v in row["blocks"].values())
         out.append(row)
         log(f"  截斷到 {d.date()} 重建：" + ("每一格都一樣" if row["ok"] else "有差異 " + str({k: v["different"] for k, v in row["blocks"].items() if v["different"]})))
@@ -114,7 +157,7 @@ def replay(B, cfg: dict, res: dict | None, rc: dict, out_dir: Path, log=print, b
                 sens = sensitivity(A, log)
                 for h in A.pool:
                     mem, _ = A.Z(h)
-                    for m, e in K.lineup(A, h, ("B0R", "CORE", "RC20.C1K1X0N0")).items():
+                    for m, e in K.lineup(A, h, candidates()).items():
                         orders.append(A.play(h, A.plan(h, e["scores"], mem, **(e.get("kw") or {}))[0], log=True)["orders"].drop(columns=["d", "i", "j"]).assign(h=h, model=m))
             except Exception as e:  # noqa: BLE001
                 blocked.append({"what": "敏感度與逐單", "why": f"{type(e).__name__}: {e}"})
@@ -141,11 +184,12 @@ def replay(B, cfg: dict, res: dict | None, rc: dict, out_dir: Path, log=print, b
         rng = np.random.default_rng([int(rc.get("seed", 0)), len(s)])
         pick = sorted(rng.choice(np.arange(len(s) // 3, len(s) - 13), int(rc["leak_cuts"]), replace=False))
         try:
-            cuts = leak(Store(cfg["data"]["dir"]), cfg, B, [s[i] for i in pick], log)
+            cuts = leak(Store(cfg["data"]["dir"]), cfg, B, [s[i] for i in pick], log, res=res)
         except Exception as e:  # noqa: BLE001
             blocked.append({"what": "截斷未來重建", "why": f"{type(e).__name__}: {e}"})
     else:
         blocked.append({"what": "截斷未來重建", "why": "沒有原始資料或時間不夠"})
+    R.finalise(out, cuts)
     out |= {"leak": cuts, "blocked": blocked, "run_id": run_id(B), "spec": SPEC_ID, "asof": str(B.sig_dates[-1].date()), "seconds": round(time.time() - t0), "grade": "合成資料：只驗證程式" if syn else "真實歷史重播（回顧式：規則是看過這段歷史以後才寫的）"}
     if sens is not None:
         out["sensitivity"] = sens.round(6).to_dict("records")

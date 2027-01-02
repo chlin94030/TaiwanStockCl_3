@@ -93,6 +93,38 @@ def card(r: dict, k: int, sel: str = "") -> str:
             f"<a class='go' href='./chain?f={esc(r['id'])}' target='_self'>拆開來看</a></li>")
 
 
+def _arrow(d: int) -> str:
+    return f"<em class='{'up' if d > 0 else 'dn'}'>{'▲' if d > 0 else '▼'}{abs(d)} 名</em>" if d else "<em>持平</em>"
+
+
+def slots(xs: list[dict], n: int) -> str:
+    """三個固定的位置（v3.58.0）：每格一群、5 日名次變化、站上月線的比例、集中在幾檔。"""
+    by = {x["k"]: x for x in xs}
+    o = ""
+    for k, zh, none in (("up", "升溫最快", "最近 5 天沒有明顯往前的"), ("wide", "廣度最強", "沒有超過六成站上月線的"), ("fade", "熱門但轉弱", "前段沒有轉弱的")):
+        x = by.get(k)
+        if not x:
+            o += f"<li class='{k} na'><span>{zh}</span><p>{none}</p></li>"
+            continue
+        r = x["row"]
+        say = {"up": f"5 日比大盤 {pp(r['x5'])} 點", "wide": f"{r['n']} 檔裡 {r['above']} 檔站上月線", "fade": f"20 日 {pp(r['x20'])} 點，近 5 日 {pp(r['x5'])} 點"}[k]
+        o += (f"<li class='{k}'><span>{zh}</span><a href='./chain?f={esc(r['id'])}' target='_self'>{esc(short(r['name'], 12))}</a><div class='r'><b>第 {r['rank']} 名</b><small>5 日</small>{_arrow(x['d5'])}</div>"
+              f"<i title='站上月線的比例'><u style='width:{100 * (r['breadth'] if r['breadth'] == r['breadth'] else 0):.0f}%'></u></i><p>{say}</p></li>")
+    return f"<ol class='hv-s3'>{o}</ol>"
+
+
+def focus(f: dict, G: dict, rows: list[dict]) -> str:
+    """滾動焦點族群：在榜幾天、名次怎麼走；退場的也列出來。"""
+    rk = {r["id"]: r for r in rows}
+    on = [x for x in f.get("on") or [] if x["id"] in rk]
+    if not on:
+        return ""
+    mx = max(x["days"] for x in on)
+    li = "".join(f"<li><a href='./chain?f={esc(x['id'])}' target='_self'>{esc(short(G[x['id']]['name'], 12))}</a><i><u style='width:{max(6, 100 * x['days'] / mx):.0f}%'></u></i><b>{x['days']} 天</b><span>第 {x['rank'] or '–'} 名 {_arrow(x['d5'])}</span></li>" for x in on[:8])
+    out = "、".join(f"{esc(short(G[x['id']]['name'], 10))}（{f'{x["ago"]} 天前' if x["ago"] else "今天"}）" for x in (f.get("off") or [])[:6] if x["id"] in G)
+    return (f"<section class='hv-fc'><h4>正在追蹤的族群<small>連 3 天進前 15% 才上榜；連四週在前 30% 以外就退場</small></h4><ul>{li}</ul>" + (f"<p>最近退場：{out}</p>" if out else "") + "</section>")
+
+
 def cards(rows: list[dict], sel: str = "") -> str:
     return "<ol class='hv-c'>" + "".join(card(r, k, sel) for k, r in enumerate(rows)) + "</ol>" if rows else ""
 
@@ -191,6 +223,10 @@ def themes(rows: list[dict]) -> str:
 
 CSS = """
 /* ================= v3.57.0 現在最熱 ================= */
+.stMarkdown ol.hv-s3 { list-style:none; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; width:100% !important; margin:4px 0 14px !important; padding:0 !important; } .hv-s3 > li { min-width:0; margin:0 !important; padding:13px 16px 12px !important; background:var(--panel); border:1px solid var(--edge); border-radius:16px; box-shadow:var(--float); } .hv-s3 > li > span { display:inline-block; font-size:12px; font-weight:600; line-height:20px; padding:0 8px; border-radius:6px; color:var(--accent); background:var(--hover); } .hv-s3 .fade > span { color:var(--warn); } .stMarkdown .hv-s3 > li > a { display:block; margin:7px 0 3px; font-size:17px; font-weight:600; line-height:1.35; color:var(--strong) !important; text-decoration:none !important; }
+.hv-s3 .r { display:flex; align-items:baseline; gap:7px; font-size:13px; } .hv-s3 .r b { font-weight:600; color:var(--strong); } .stMarkdown .hv-s3 .r small { font-size:12px !important; color:var(--muted); } .hv-s3 em, .hv-fc em { font-style:normal; font-weight:600; color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap; } .hv-s3 em.up, .hv-fc em.up { color:var(--accent); } .hv-s3 em.dn, .hv-fc em.dn { color:var(--warn); } .hv-s3 i { display:block; height:6px; margin:9px 0 0; border-radius:3px; background:var(--track); overflow:hidden; } .hv-s3 u { display:block; height:100%; background:var(--b); text-decoration:none; } .hv-s3 .fade u { background:var(--warn); } .stMarkdown .hv-s3 p { margin:6px 0 0 !important; font-size:12.5px !important; line-height:1.5 !important; color:var(--muted) !important; }
+.hv-fc { background:var(--panel); border:1px solid var(--edge); border-radius:16px; box-shadow:var(--float); padding:14px 20px 10px; margin:0 0 16px; } .stMarkdown .hv-fc h4 { margin:0 0 6px !important; padding:0 !important; font-size:15px !important; font-weight:600 !important; color:var(--strong) !important; } .stMarkdown .hv-fc h4 small { display:block; font-size:12px !important; font-weight:400; color:var(--muted); } .stMarkdown .hv-fc ul { list-style:none; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 34px; margin:0 !important; padding:0 !important; } .hv-fc li { display:grid; grid-template-columns:minmax(90px,1.2fr) minmax(40px,1fr) 46px 104px; gap:0 12px; align-items:center; margin:0 !important; padding:7px 0 !important; border-top:1px solid var(--line2); font-size:13px !important; } .hv-fc li a { font-weight:600; color:var(--strong) !important; text-decoration:none !important; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .hv-fc li i { display:block; height:6px; border-radius:3px; background:var(--track); overflow:hidden; } .hv-fc li u { display:block; height:100%; background:var(--b); opacity:.7; text-decoration:none; } .hv-fc li b { font-weight:600; color:var(--text); font-variant-numeric:tabular-nums; text-align:right; } .hv-fc li span { text-align:right; color:var(--muted); } .stMarkdown .hv-fc p { margin:8px 0 0 !important; font-size:12.5px !important; color:var(--muted) !important; }
+@media (max-width:680px) { .stMarkdown ol.hv-s3 { gap:8px; } .hv-s3 > li { padding:10px 10px 9px !important; } .stMarkdown .hv-s3 > li > a { font-size:14.5px; min-height:40px; } .hv-s3 > li > span { font-size:11.5px; padding:0 6px; } .hv-s3 .r { flex-wrap:wrap; gap:0 6px; font-size:12px; } .hv-s3 .r small { display:none; } .stMarkdown .hv-s3 p { font-size:11.5px !important; } .stMarkdown .hv-fc ul { grid-template-columns:1fr; } .hv-fc li { grid-template-columns:minmax(0,1.9fr) minmax(24px,.7fr) 40px 96px; gap:0 9px; } .hv-fc { padding:13px 16px 9px; } }
 .hv-lv { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin:8px 0 14px; } .hv-lv > div { background:var(--panel); border:1px solid var(--edge); border-radius:16px; box-shadow:var(--float); padding:14px 20px 8px; min-width:0; } .stMarkdown .hv-lv h4 { margin:0 0 6px !important; padding:0 !important; font-size:15px !important; font-weight:600 !important; } .stMarkdown .hv-lv ol { list-style:none; width:100% !important; margin:0 !important; padding:0 !important; } .hv-lv li { display:grid; grid-template-columns:minmax(96px,1.1fr) minmax(0,1fr) 62px; gap:0 12px; align-items:center; margin:0 !important; padding:7px 0 !important; border-top:1px solid var(--line2); } .stMarkdown .hv-lv li a { font-size:14px; font-weight:600; color:var(--strong) !important; text-decoration:none; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .hv-lv i { display:block; height:8px; border-radius:4px; background:var(--track); overflow:hidden; } .hv-lv u { display:block; height:100%; border-radius:4px; background:var(--up); } .hv-lv u.dn { background:var(--dn); } .hv-lv b { text-align:right; font-size:14px; font-weight:600; font-variant-numeric:tabular-nums; } .hv-lv b.up { color:var(--up); } .hv-lv b.dn { color:var(--dn); } .hv-lv small { grid-column:1 / -1; font-size:12px; color:var(--muted); } @media (max-width:760px) { .hv-lv { grid-template-columns:1fr; } .hv-lv > div { padding:12px 16px 6px; } }
 .stMarkdown .hv-im ol { list-style:none; width:100% !important; margin:0 0 6px !important; padding:0 !important; } .hv-im li { display:grid; grid-template-columns:104px minmax(0,1fr); gap:12px; align-items:start; margin:0 !important; padding:9px 0 !important; border-top:1px solid var(--line2); } .hv-im li > b { font-size:14px; font-weight:600; color:var(--strong); padding-top:3px; } .hv-im li > b small { display:block; font-size:12px; font-weight:400; color:var(--muted); } .stMarkdown .hv-im li > p { display:flex; flex-wrap:wrap; gap:6px; margin:0 !important; } .hv-im li span { --c:var(--warn); --o:16%; font-size:13px; line-height:1.4; color:var(--strong); padding:4px 10px; border-radius:8px; background:color-mix(in srgb,var(--c) var(--o),transparent); } .hv-im li span small { font-size:12px; color:var(--muted); margin-left:7px; } .hv-im .b3 span { --o:42%; } .hv-im .b2 span { --o:26%; } .hv-im .b1 span { --o:12%; } .hv-im .z span { --c:var(--faint); --o:22%; } .hv-im :is(.g1,.g2,.g3) span { --c:var(--b); } .hv-im .g1 span { --o:12%; } .hv-im .g2 span { --o:24%; } .hv-im .g3 span { --o:38%; } @media (max-width:640px) { .hv-im li { grid-template-columns:72px minmax(0,1fr); gap:10px; } .hv-im li span { padding:3px 8px; } }
 .hv-m { display:none; } @media (max-width:900px) { .hv-w { display:none; } .hv-m { display:block; } }

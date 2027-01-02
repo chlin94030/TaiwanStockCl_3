@@ -108,14 +108,15 @@ def panel(cache: Path) -> dict:
 
 
 def boot_p(r: pd.Series, b: pd.Series, a: str) -> tuple[float, float, float]:
-    """逐日對數超額的環狀區塊重抽：單尾 p（平均 ≤ 0 的機率）與 90% 區間（年化）。"""
+    """逐日對數超額的環狀區塊重抽：單尾 p 與 90% 區間（年化）。3.58.0（RC23-18）：p 在「平均超額是 0」的假設下算——先把序列減掉自己的平均再重抽，
+    看有多少次會大到觀察值；以前算的是重抽平均小於等於 0 的比例，那是區間的另一種寫法，不是檢定。"""
     x = (np.log1p(r) - np.log1p(b)).dropna()
     x = x[x.index >= a].to_numpy()
     n, k = len(x), int(np.ceil(len(x) / BLOCK))
     g = np.random.default_rng(357)
     st = g.integers(0, n, (DRAWS, k))
     m = np.array([x[(s[:, None] + np.arange(BLOCK)) % n].ravel()[:n].mean() for s in st])
-    return float((1 + (m <= 0).sum()) / (1 + DRAWS)), float(np.quantile(m, .05) * 252), float(np.quantile(m, .95) * 252)
+    return float((1 + (m - x.mean() >= x.mean()).sum()) / (1 + DRAWS)), float(np.quantile(m, .05) * 252), float(np.quantile(m, .95) * 252)
 
 
 def holm(p: list[float]) -> list[float]:
@@ -176,12 +177,16 @@ def main(cache: Path, out: Path) -> dict:
                 d, vv = row["dev"], row["val"]
                 row["pass"] = bool(d["excess"] >= .03 and vv["excess"] >= .03 and d["ir"] >= .4 and vv["ir"] >= .4 and d["mdd"] >= d["bench_mdd"] - .1 and vv["mdd"] >= vv["bench_mdd"] - .1 and d["fold_win"] >= .5 and vv["fold_win"] >= .5
                                    and d["stress"] > 0 and vv["stress"] > 0 and row["dev1"]["excess"] > 0 and row["dev2"]["excess"] > 0)
+                row["economic_pass"] = row["pass"]
                 row["worst"] = round(min(row["dev1"]["excess"], row["dev2"]["excess"], vv["excess"]), 4)
                 rows.append(row)
                 cur[f"{pool}|{cand}|{h}"] = list(log["names"].iloc[-1])
                 print(pool, cand, h, {k2: row[k2]["excess"] for k2 in ("dev1", "dev2", "val", "recent")}, "p", row["p"], "通過" if row["pass"] else "", flush=True)
     for r_, q in zip(rows, holm([x["p"] for x in rows])):
         r_["p_holm"] = round(q, 4)
+        r_["stat_pass"] = bool(q <= .10)
+        r_["coverage_pass"] = bool(min(volcov.values()) >= .9 and (r_["pool"] != "NDX" or min(c["priced"] / max(1, c["members"]) for c in P["cover"]) >= .9))      # 每一年都要九成以上的成分股有價有量
+        r_["pass"] = bool(r_["economic_pass"] and r_["stat_pass"] and r_["coverage_pass"])
     show = {}
     for pool in ("SPX", "NDX", "SEMI"):
         for h in M.HORIZONS:

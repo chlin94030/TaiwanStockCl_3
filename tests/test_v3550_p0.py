@@ -164,7 +164,7 @@ def test_ties_are_broken_by_turnover_inside_the_fold_only():
     assert pick == {"A"}
     import inspect
     s = inspect.getsource(rc20.nested)
-    assert "td[m].sum(0)" in s and "turn" not in inspect.signature(rc20.nested).parameters         # 換手只加總內層那幾天；3.54.0 傳的是全期總和
+    assert "td[m][:, js].sum(0)" in s and "turn" not in inspect.signature(rc20.nested).parameters         # 換手只加總內層那幾天；3.54.0 傳的是全期總和
 
 
 def fake_arena(pos, known, H=5):
@@ -214,7 +214,7 @@ def test_registry_keeps_old_rows_and_adds_the_new_lines():
     rows = {json.loads(s)["variant_id"]: json.loads(s) for s in (Path(__file__).parents[1] / "config" / "research_registry.jsonl").read_text(encoding="utf-8").splitlines() if s.startswith("{")}
     for r in D.registry_rows():
         assert rows[r["variant_id"]] == r
-    assert len([x for x in D.expected() if not x.startswith("R22-")]) == 32 and len(D.expected()) == 40 and sum(x.split("|")[0] in D.NINE for x in D.expected()) == 23
+    assert len([x for x in D.expected() if not x.startswith(("R22-", "R23-"))]) == 32 and len(D.expected()) == 41 and sum(x.split("|")[0] in D.NINE for x in D.expected()) == 23
     assert rows["R21-CKS"]["forward_start_date"] == "2026-12-31" and rows["R21-B0R"]["spec"] == "RC21-355-1"
 
 

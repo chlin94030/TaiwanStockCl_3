@@ -80,6 +80,9 @@ R22 = {"R22S": {"short": {"f_garp": .25, "f_rev_surprise": .20, "k_calm": .15, "
        "R22M": {"mid": {"f_garp": .25, "f_rev_surprise": .20, "t_high252": .15, "f_rev_accel": .15, "f_dy": .15, "t_max20": .10}},
        "R22L": {"long": {"f_rev_surprise": .25, "f_garp": .20, "t_high252": .15, "f_dy": .15, "f_rev_accel": .15, "c_foreign_hold": .10}},
        "R22LP": {"long": {"f_rev_surprise": .25, "f_garp": .20, "t_high252": .15, "f_dy": .15, "t_rev5": .25}}}               # 和 R22L 只差 25%：營收加速＋外資 ↔ 近 5 日拉回
+# v3.58.0：真實歷史（2019–2026）上比過 332 種組合以後留下的一條（docs/v3.58.0_protocol.md 第 7 節；打開 2016–2018 以前寫死）。12 檔；扣掉大盤以後連動 0.5 以上的最多 2 檔，不靠今天的產業分類
+R23 = {"R23M": {"mid": {"f_rev_accel": .20, "f_rev_surprise": .18, "f_rev_high": .09, "f_ep": .14, "q_gmstable": .06, "q_accr": .06, "q_roic": .06, "v_fcf": .06, "t_rs120": .06, "t_mom120x20": .04, "t_high252": .03, "t_lowidio": .02}}}
+SHAPE23 = {"K": 12, "corr": (.5, 2)}
 CAP22 = 2                                                             # 同一個產業最多幾檔；電子股看產業鏈位置、其他看官方產業別（kosto/chain.cap_group）
 
 
@@ -115,8 +118,11 @@ NTZ = {"short": 2.5, "mid": 1.5, "long": 1.5}                         # 預期�
 
 
 def project(w: np.ndarray, lo: np.ndarray, hi: np.ndarray) -> np.ndarray:
-    """合計 1、每項在上下限內，離 w 最近的點（二分平移量）。"""
-    assert lo.sum() <= 1 + 1e-9 and hi.sum() >= 1 - 1e-9
+    """合計 1、每項在上下限內，離 w 最近的點（二分平移量）。條件互相矛盾就報錯（不用 assert：python -O 會把它拿掉）。"""
+    if not (np.asarray(lo) <= np.asarray(hi) + 1e-12).all():
+        raise ValueError("下限大於上限，沒有可行的權重")
+    if lo.sum() > 1 + 1e-9 or hi.sum() < 1 - 1e-9:
+        raise ValueError("上下限湊不出合計 1")
     a, b = float((lo - w).min()) - 1, float((hi - w).max()) + 1
     for _ in range(80):
         m = (a + b) / 2
@@ -133,7 +139,8 @@ def update_factor_weights(prior: np.ndarray, icir: np.ndarray, turnover: np.ndar
     goal = (1 - tau) * prior + tau * (s / s.sum() if s.sum() > 0 else prior)
     last = prior if last is None else last
     w = project(goal, np.maximum(lo, last - step), np.minimum(hi, last + step))
-    assert abs(w.sum() - 1) < 1e-8 and (w >= lo - 1e-9).all() and (w <= hi + 1e-9).all() and (np.abs(w - last) <= step + 1e-9).all()
+    if not (abs(w.sum() - 1) < 1e-8 and (w >= lo - 1e-9).all() and (w <= hi + 1e-9).all() and (np.abs(w - last) <= step + 1e-9).all()):
+        raise ValueError("更新後的權重不符合上下限或單期步幅")
     return w
 
 
@@ -159,7 +166,11 @@ def ic_summary(ic: np.ndarray, overlap: float) -> tuple[np.ndarray, np.ndarray, 
 
 
 def _cap(w: np.ndarray, cap: float) -> np.ndarray:
+    """單一因子上限。檔數太少、全部頂到上限也湊不滿 1 時，就每個都給上限、其餘留現金（v3.58.0；以前會跳過上限）。"""
     a = np.abs(w)
+    k = a > 0
+    if k.any() and k.sum() * cap < 1:
+        return np.where(k, np.sign(w) * cap, 0.0)
     if a.sum() <= 0:
         return w
     a = a / a.sum()
@@ -205,7 +216,26 @@ def league(m, t, corr, theme, prior, max_theme=.35, max_one=.12, per_theme=3, tm
         w = np.where(over, w * max_theme / np.maximum(tot, 1e-12), w)
         if w[~over].sum() > 0:
             w[~over] *= (1 - w[over].sum()) / w[~over].sum()
-    return _cap(w, max_one) * s
+    return both_caps(_cap(w, max_one), theme, max_theme, max_one) * s
+
+
+def both_caps(w: np.ndarray, theme, max_theme: float, max_one: float, it: int = 200) -> np.ndarray:
+    """單項上限與主題上限同時成立（RC23-03 A）：已經成立就原樣回傳；不成立就輪流截掉超出的、把多的分給兩邊都還有空間的，直到收斂；分不完的留現金。"""
+    w, theme = np.asarray(w, float).copy(), np.asarray(theme)
+    tot = lambda: np.array([w[theme == g].sum() for g in theme])                                        # noqa: E731
+    if (w <= max_one + 1e-9).all() and (tot() <= max_theme + 1e-9).all():
+        return w
+    goal = min(1.0, float(w.sum()))
+    for _ in range(it):
+        w = np.minimum(w, max_one)
+        t = tot()
+        w = np.where(t > max_theme, w * max_theme / np.maximum(t, 1e-12), w)
+        left = goal - w.sum()
+        room = np.where(w > 0, np.minimum(max_one - w, (max_theme - tot()) / np.maximum(np.array([(w[theme == g] > 0).sum() for g in theme]), 1)), 0.0).clip(0)
+        if left <= 1e-10 or room.sum() <= 1e-12:
+            break
+        w = w + room * min(1.0, left / room.sum())
+    return w
 
 
 def cash_share(w) -> float:

@@ -97,11 +97,14 @@ def down_days(R: np.ndarray, amt: np.ndarray, special: list[int] | None = None, 
 
 
 def seats(df, sector: dict[str, str]) -> dict | None:
-    """已到期席次：最集中的產業和其他產業比。df 欄位：h, ticker, excess_net_net 或 excess, matured。"""
+    """已到期席次：最集中的產業和其他產業比。df 欄位：date, h, ticker, excess_net_net, matured。
+    v3.58.0（RC23-15）：平均和贏的比例都用扣成本後那一欄；沒有那一欄就不算，不退回扣成本前。另外給「同一天相減」的版本（每天一票）。"""
     if df is None or not len(df):
         return None
     d = df[df["matured"].astype(bool)].copy()
-    col = "excess_net_net" if "excess_net_net" in d else "excess"
+    col = "excess_net_net"
+    if col not in d:
+        return None
     d = d[np.isfinite(d[col].astype(float))]
     if len(d) < 24:
         return None
@@ -110,7 +113,13 @@ def seats(df, sector: dict[str, str]) -> dict | None:
     a, b = d[d["_s"] == top][col].astype(float), d[d["_s"] != top][col].astype(float)
     if len(a) < 8 or len(b) < 8:
         return None
-    return {"sector": top, "n": int(len(a)), "share": float(len(a) / len(d)), "in": float(a.mean()), "out": float(b.mean()), "in_win": float((a > 0).mean()), "out_win": float((b > 0).mean()), "total": int(len(d))}
+    pair = None
+    if "date" in d:
+        q = d.assign(_t=d["_s"] == top, _v=d[col].astype(float)).groupby([*(["h"] if "h" in d else []), "date", "_t"])["_v"].mean().unstack()
+        if {True, False} <= set(q.columns):
+            v = (q[True] - q[False]).dropna()
+            pair = {"days": int(len(v)), "diff": float(v.mean()), "median": float(v.median()), "wins": int((v > 0).sum())} if len(v) >= 8 else None
+    return {"pair": pair, "sector": top, "n": int(len(a)), "share": float(len(a) / len(d)), "in": float(a.mean()), "out": float(b.mean()), "in_win": float((a > 0).mean()), "out_win": float((b > 0).mean()), "total": int(len(d))}
 
 
 def build(tables: dict, dd: dict | None, st: dict | None, special_zh: str = "資安股") -> list[dict]:
@@ -141,8 +150,9 @@ def build(tables: dict, dd: dict | None, st: dict | None, special_zh: str = "資
         out.append({"q": "台股不看營收和 EPS 嗎？", "a": ans, "why": "股價反應的是「營收比預期好多少」，不是賺多少" if a > 0 else "絕對值 2 以上才算數", "kind": "t", "rows": [*s1, *e1[:2]], "note": "20 個交易日後；新聞沒有可回測的歷史，不能驗證",
                     "but": past("surprise", 1 if a > 0 else 0, "8 檔名單加重營收驚喜", ("mid", "中線"), ("long", "長線"), ("short", "短線"))})
     if st:
-        g = st["in"] - st["out"]
-        out.append({"q": f"名單集中在{st['sector']}，它有比較強嗎？", "a": "沒有，反而拖累" if g < -.002 else "有，比其他強" if g > .002 else "沒有差別", "why": f"已到期的 {st['total']} 個席次裡占 {st['share']:.0%}", "kind": "p", "rows": [(st["sector"], st["in"]), ("其他產業", st["out"])], "note": f"扣成本後比 0050 多（少）多少；贏的比例 {st['in_win']:.0%} 對 {st['out_win']:.0%}",
+        g, pr = st["in"] - st["out"], st.get("pair")
+        flip = pr is not None and abs(g) > .002 and (pr["diff"] > 0) != (g > 0)                                # 逐席平均和「同一天相減」方向相反：不下結論
+        out.append({"q": f"名單集中在{st['sector']}，它有比較強嗎？", "a": "還分不出來，兩種算法方向相反" if flip else "沒有，反而拖累" if g < -.002 else "有，比其他強" if g > .002 else "沒有差別", "why": f"已到期的 {st['total']} 個席次裡占 {st['share']:.0%}", "kind": "p", "rows": [(st["sector"], st["in"]), ("其他產業", st["out"])], "note": f"扣成本後比 0050 多（少）多少；贏的比例 {st['in_win']:.0%} 對 {st['out_win']:.0%}",
                     "but": past("cap2", 0, "同產業最多 2 檔", ("mid", "中線"), end="跌得淺")})
     return out
 

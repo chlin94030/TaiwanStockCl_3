@@ -121,7 +121,8 @@ def decide(status: dict, now: dt.datetime, hol: set | None = None, busy: int = 0
 
 
 # ------------------------------------------------------------------ v3.56.0 守候
-NOON, POLL, WAIT_MAX, YIELD, TRIES = 12 * 60, 240, 320 * 60, 300, 4       # 中午起守；4 分鐘看一次；GitHub 一個工作最多 6 小時，守 5 小時 20 分就換手；讓前一輪 5 分鐘收尾
+NOON, POLL, WAIT_MAX, YIELD, TRIES = 12 * 60, 240, 150 * 60, 300, 4       # 中午起守；4 分鐘看一次；一輪最多守 2 小時 30 分就換手；讓前一輪 5 分鐘收尾
+NEAR = {"price": 60, "institutional": 60, "margin": 60, "seal": 110}      # v3.58.0（RC23-08）：離公布超過這麼多分鐘就不占著機器，先結束；之後由下一次定時觸發或自動驗效接手。封存放寬，因為融資券通常 21 點多就到，要接得上 23:00
 GRACE = {"price": 60, "institutional": 60, "margin": 100}                 # 證交所一直說「還沒有」時，最晚等到平常公布時間後幾分鐘就直接試一次（小檔可能比大檔晚更新）
 STEPS = (("price", "收盤價", PX_READY), ("institutional", "三大法人", INST_READY), ("margin", "融資融券", MARGIN_READY), ("seal", "正式封存", SEAL_FROM * 60))
 
@@ -249,12 +250,14 @@ def wait(load, now, sleep, event: str = "schedule", hol: set | None = None, ask=
             return decide(st, t, hol) if event == "schedule" else (True, f"{d:%m/%d} 的{zh}連續 {tried} 輪都沒補到 → 先停手，等下一次定時觸發")
         if tried:
             at = max(at, dt.datetime.fromisoformat(rl["at"]) + dt.timedelta(minutes=15 * tried))
+        if (at - t).total_seconds() > 60 * NEAR.get(k, 60):
+            return True, f"{d:%m/%d} 的{zh}最早 {at:%H:%M} 才會有，離現在超過 {NEAR.get(k, 60)} 分鐘 → 先結束，不占機器"
         if t >= at:
             q = ask(k, d)
             if q or t >= at + dt.timedelta(minutes=20 if q is None else GRACE.get(k, 0)):       # 連不上就看時間：過了平常公布的時間 20 分鐘才試
                 return False, f"{d:%m/%d} 的{zh}" + ("時間到了" if k == "seal" else "已經公布" if q else "應該公布了（證交所連不上或小檔還沒更新，直接試）") + " → 執行"
         if (t - t0).total_seconds() + POLL > WAIT_MAX:
-            return True, "守滿 5 小時 20 分 → " + ("換下一輪接著守" if hand() else "換手失敗，等下一次定時觸發")
+            return True, "守滿 2 小時 30 分 → " + ("換下一輪接著守" if hand() else "換手失敗，等下一次定時觸發")
         s = f"在等 {d:%m/%d} 的{zh}（最早 {at:%H:%M}）"
         if s != said:
             log(f"{t:%H:%M} {s}")
@@ -278,7 +281,7 @@ def reload(path: str) -> dict:
 def handoff(status: dict, now: dt.datetime, hol: set | None = None, api=_api) -> str:
     """每日流程最後一步呼叫：還有東西要等，就請 GitHub 開下一輪去守。回傳做了什麼（空字串＝沒有事）。"""
     p = pending(status, now, hol)
-    if p is None or int((status.get("relay") or {}).get("n") or 0) >= TRIES or not may_wait(api):
+    if p is None or int((status.get("relay") or {}).get("n") or 0) >= TRIES or (p[3] - now).total_seconds() > 60 * NEAR.get(p[0], 60) or not may_wait(api):
         return ""
     return f"還缺 {p[2]:%m/%d} 的{p[1]}（最早 {p[3]:%H:%M}）→ " + ("已請 GitHub 開下一輪去守" if next_round(api) else "下一輪沒開成，等定時觸發")
 

@@ -66,7 +66,7 @@ def test_the_cover_industry_is_the_one_holding_the_most_money():
     assert F.lead([{**r, "w": None} for r in rows])["sector"] == "航運業"                                  # 沒有權重就看檔數
     assert F.lead([]) is None
     src = APP[APP.index("def today_status"):APP.index("def sheet_rows")]
-    assert "PH." not in src and "p_cover" not in src and "FA.tally(" in src                              # 3.52.0 使用者要求拿掉首頁大照片：最集中的產業改用一句話講（facets.tally）
+    assert "PH." not in src and "p_cover" not in src and "TD.crowd(" in src                              # v3.58.0 改成第一張卡的第三格「三份合計最集中」； 3.52.0 使用者要求拿掉首頁大照片：最集中的產業改用一句話講（facets.tally）
 
 
 def test_sheet_shows_every_pick_in_rank_order_with_its_weight():

@@ -11,6 +11,26 @@ COST_RT = COST_STOCK                                               # 個股來�
 COLS_FORMAL = ("原始已到期", "完整可比", "排除", "勝率分母")
 
 
+LAYER = {"A": "收件時間與權重都能驗", "B": "名單有封存，權重是事後照名次重建的", "C": "歷史重建，沒有事前封存", "D": "券商成交"}      # RC23-21：四層分開數，不混讀
+
+
+def layer(x: dict, source: str) -> str:
+    """這一份名單是哪一種證據。A 要同時成立：能證明早於開盤、權重是封存當時存下的；缺一個就往下掉。D 只由券商回報產生（kosto/rc20_events 以外的對帳），這裡不會給。"""
+    from .sealtime import proof
+    if not x.get("sealed"):
+        return "C"
+    return "A" if source == "封存" and proof(x)["ok"] else "B"
+
+
+def layers(t: pd.DataFrame) -> dict:
+    """{期間: {層: {到期, 全部}}}；給首頁與驗效頁的「到期 N」用。"""
+    out: dict = {}
+    for h, g in (t.groupby("h") if len(t) and "layer" in t else ()):
+        m = g["matured"].astype(bool) & g["comparable"].astype(bool)
+        out[str(h)] = {k: {"all": int((g["layer"] == k).sum()), "done": int(((g["layer"] == k) & m).sum())} for k in ("A", "B", "C")}
+    return out
+
+
 def entry_returns(B, log: list[dict]) -> pd.DataFrame:
     """每一筆名單一列，不會因為缺行情而消失。逐席規則見 kosto.seatbook：買不到或查不到的席位留現金，名次權重不重分配。
     ret_w／net_w＝用封存當時的權重（weight_source 寫明是存下來的還是重建的）；ret／ret_half＝等權、半斜率的情境；net_* 再扣個股來回成本（只扣有買到的席位、只扣到期的）；
@@ -29,7 +49,7 @@ def entry_returns(B, log: list[dict]) -> pd.DataFrame:
         rows.append({**x, "ret": s["eq"][0], "bench": s["bench"], "matured": s["matured"], "held_days": s["held_days"], "ret_w": s["w"][0], "net_w": s["w"][1], "basis": s["basis"],
                      "ret_half": s["half"][0], "net_eq": s["eq"][1], "net_half": s["half"][1], "net_full": s["full"][1], "bench_net": s["bench_net"], "n_seats": s["n_seats"], "missing": s["missing"], "unfilled": s["unfilled"],
                      "stuck": s["stuck"], "delayed": s["delayed"], "comparable": s["comparable"], "excluded_why": s["excluded_why"], "stress_net": s["stress_net"], "settled": s["settled"], "entry_i": s["entry_i"], "exit_i": s["exit_i"],
-                     "weight_source": s["weight_source"], "excess_net_net": s["ex"]["w"], "excess_net_gross": s["w"][1] - s["bench"], "xnn_eq": s["ex"]["eq"], "xnn_half": s["ex"]["half"], "xnn_full": s["ex"]["full"]})
+                     "layer": layer(x, s["weight_source"]), "weight_source": s["weight_source"], "excess_net_net": s["ex"]["w"], "excess_net_gross": s["w"][1] - s["bench"], "xnn_eq": s["ex"]["eq"], "xnn_half": s["ex"]["half"], "xnn_full": s["ex"]["full"]})
     return pd.DataFrame(rows)
 
 
@@ -51,6 +71,8 @@ def summary(B, log: list[dict]) -> pd.DataFrame:
     out["排除"] = out["原始已到期"].fillna(0) - out["完整可比"].fillna(0)
     out["排除原因"] = t[t["matured"] & ~t["comparable"]].groupby("h")["excluded_why"].apply(lambda s: "；".join(f"{k} {n} 份" for k, n in s.value_counts().items()))
     out["勝率分母"] = m.size()
+    for k in ("A", "B", "C"):
+        out[f"到期・{LAYER[k]}"] = m["layer"].apply(lambda s, k=k: int((s == k).sum()))
     q = t[t["matured"] & t["stress_net"].notna() & t["bench_net"].notna()]
     out["全部到期、保守值（兩邊都扣成本）"] = (q["stress_net"] - q["bench_net"]).groupby(q["h"]).mean()          # v3.49.9：含被排除的；賣不掉的最後價再打七折
     # v3.42 已到期／持有中分開（上面的「平均超額」含還沒到期、以市價計的名單）

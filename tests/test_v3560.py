@@ -84,7 +84,14 @@ class World:
         self.runs.append((t0.strftime("%H:%M"), self.t.strftime("%H:%M"), px))
 
 
-def test_one_trigger_after_noon_is_enough_for_the_whole_day():
+@pytest.fixture()
+def whole_gap(monkeypatch):
+    """v3.58.0 起只守公布前 60 分鐘（RC23-A 第 08 項：空等太多）。接力的機制沒變，這兩項把守候範圍開回整段空檔來測；新的範圍在 tests/test_v3580.py。"""
+    monkeypatch.setattr(FC, "NEAR", {k: 1e9 for k in FC.NEAR})
+    monkeypatch.setattr(FC, "WAIT_MAX", 320 * 60)
+
+
+def test_one_trigger_after_noon_is_enough_for_the_whole_day(whole_gap):
     """以前每一段都要等 GitHub 再觸發一次。現在一天只觸發一次（13:40），四段全部自己接上，每一段都在公布後 5 分鐘內開始。"""
     w = World("13:40")
     for _ in range(8):
@@ -100,7 +107,7 @@ def test_one_trigger_after_noon_is_enough_for_the_whole_day():
     assert old("13:40", state("2026-12-29")) is True                                                # 3.55.0：同一次觸發看一眼就結束，整晚沒有第二次就整晚是昨天的資料
 
 
-def test_a_long_wait_hands_over_before_github_stops_the_job():
+def test_a_long_wait_hands_over_before_github_stops_the_job(whole_gap):
     w = World("16:20", st=state("2026-12-30", "2026-12-30", "2026-12-29", "2026-12-29"), pub={"margin": "23:50"})
     FC_GRACE = dict(FC.GRACE)
     try:
@@ -243,7 +250,7 @@ def test_board_is_one_short_row_per_stock_with_details_folded():
     assert "來回成本" not in first and "同產業 3 檔" not in first and "同產業 3 檔" in h                     # 其他都要點開才看到
     assert first.count("<li class='k-") == 4 and "k-chip md ref" in first                              # 沒有直接加分的那一面畫成空心
     assert "平均 50" in h and "＝ 79 分" in h and not re.search("推薦|必買", h)
-    assert LX.board([]) == "" and LX.headline(rs, "短線") == "短線 3 檔，<span class='nb'>公司1 79 分</span><span class='nb'>最高</span>"
+    assert LX.board([]) == "" and LX.headline(rs, "短線") == "短線研究名單 <span class='nb'>3 檔</span>"                    # v3.58.0：標題不再用最高分的股票（RC23-B 7.1：和可新增 0% 互相打架）
 
 
 def test_plane_and_common_show_concentration():

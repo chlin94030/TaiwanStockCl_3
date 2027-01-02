@@ -91,15 +91,17 @@ def plan(st: dict, status: dict, now: pd.Timestamp, force: str | None = None, pr
     data = str((status.get("research") or {}).get("data_date") or "")[:10]
     hm, today = (now.hour, now.minute), now.normalize().tz_localize(None)
     if is_trading(today) and (9, 5) <= hm <= (13, 45):
-        last = g.get("track")
-        if not last or (now - pd.Timestamp(last)).total_seconds() >= 600:
-            out["track"] = "盤中"
+        last, fs = g.get("track"), fuse(st, str(today.date()))
+        probed = bool(((st.get("quotes") or {}).get(str(today.date())) or {}).get("n"))
+        if (not last or (now - pd.Timestamp(last)).total_seconds() >= 600) and not (fs["off"] and (probed or hm < (10, 0))):
+            out["track"] = "報價停用中，今天試一次" if fs["off"] else "盤中"
     if data and data > str(g.get("settle") or ""):
         out["settle"] = f"新的資料日 {data}"
     elif data and str((status.get("seal") or {}).get("official") or "") > str(g.get("settle_seal") or ""):
         out["settle"] = "有新的正式封存"
     quiet = hm >= (23, 30) or hm < (6, 0) or not is_trading(today)                               # 重的工作不跟每日更新搶
-    if data and quiet:
+    from .duty import over
+    if data and quiet and not over(st, now):                                                      # v3.58.0 今天已經用滿分鐘上限：重的工作延到明天
         n = gone(g.get("replay"), data)
         if n >= EVERY["replay"]:
             out["replay"] = "第一次" if n >= 10 ** 6 else f"距離上次 {n} 個交易日"
@@ -112,6 +114,42 @@ def plan(st: dict, status: dict, now: pd.Timestamp, force: str | None = None, pr
         if q != str(g.get("review") or "") and g.get("settle"):
             out["review"] = f"{q} 第一次"
     return out
+
+
+# ------------------------------------------------------------------ 盤中報價的熔斷（RC23-07／22）
+FRESH_SEC, FUSE_DAYS, FUSE_RATE = 120, 3, .5                            # 成交時間在 2 分鐘內才算新鮮；連續三個交易日可用率不到一半就停
+
+
+def fresh_rate(q: pd.DataFrame, now: pd.Timestamp) -> tuple[int, int]:
+    """（可用幾檔, 共幾檔）。可用＝有價格、有成交時間、而且是 FRESH_SEC 秒內的；看不懂時間的不算可用，不猜。"""
+    if q is None or not len(q):
+        return 0, 0
+    ok = 0
+    for r in q.itertuples():
+        try:
+            t = pd.Timestamp(f"{now.date()} {getattr(r, 'time', '') or ''}", tz=TZ)
+            ok += bool(np.isfinite(r.price)) and 0 <= (now - t).total_seconds() <= FRESH_SEC and str(getattr(r, "date", now.date()))[:10].replace("-", "") == f"{now:%Y%m%d}"
+        except (ValueError, TypeError):
+            pass
+    return int(ok), int(len(q))
+
+
+def note_quotes(st: dict, now: pd.Timestamp, ok: int, n: int) -> dict:
+    """把這一次的可用檔數記進當天；只留最近 20 個交易日。"""
+    d, q = str(now.date()), {k: dict(v) for k, v in (st.get("quotes") or {}).items()}
+    x = q.setdefault(d, {"ok": 0, "n": 0})
+    x["ok"], x["n"] = x["ok"] + int(ok), x["n"] + int(n)
+    return {**st, "quotes": {k: q[k] for k in sorted(q)[-20:]}}
+
+
+def fuse(st: dict, day: str) -> dict:
+    """盤中報價能不能用。最近 FUSE_DAYS 個有紀錄的交易日（不含今天）可用率都不到 FUSE_RATE → 停：盤中不再每半小時抓，一天只試一次；
+    哪天試到可用率回到一半以上，隔天自動恢復。沒有紀錄＝未知，不寫成正常。"""
+    q = {k: v for k, v in (st.get("quotes") or {}).items() if k < day and v.get("n")}
+    r = [(k, q[k]["ok"] / q[k]["n"]) for k in sorted(q)]
+    last = r[-FUSE_DAYS:]
+    off = len(last) == FUSE_DAYS and all(v < FUSE_RATE for _, v in last)
+    return {"off": off, "state": "停用" if off else "未知" if not r else "使用中", "days": last, "why": f"連續 {FUSE_DAYS} 個交易日可用率不到 {FUSE_RATE:.0%}（" + "、".join(f"{v:.0%}" for _, v in last) + "），盤中只看收盤價" if off else ""}
 
 
 # ------------------------------------------------------------------ 看門狗
@@ -201,6 +239,13 @@ def merge(mine: dict, theirs: dict) -> dict:
     out["gates"] = {k: max(str(a.get(k) or ""), str(b.get(k) or "")) for k in {*a, *b}}
     la, lb = theirs.get("long") or {}, mine.get("long") or {}
     out["long"] = la if str(la.get("at") or "") > str(lb.get("at") or "") else lb
+    du = {d: {i: dict(v) for i, v in x.items()} for d, x in (theirs.get("duty") or {}).items()}                                # 應跑台帳：同一格取比較早的完成時間
+    for d, x in (mine.get("duty") or {}).items():
+        for i, v in x.items():
+            o = du.setdefault(d, {}).get(i)
+            du[d][i] = dict(v) if not o or not o.get("done") or (v.get("done") and str(v["done"]) < str(o["done"])) else o
+    if du:
+        out["duty"] = {k: du[k] for k in sorted(du)}
     qs = {r["day"]: r for r in [*(theirs.get("reviews") or []), *(mine.get("reviews") or [])]}
     out["reviews"] = [qs[k] for k in sorted(qs)][-12:]
     return out
@@ -255,32 +300,64 @@ def drift(B, res: dict, look: int = 13, hist: int = 156) -> dict:
 
 
 # ------------------------------------------------------------------ 每季審查與回復
+def track_ok(z: dict, ent: str, want: str | None) -> dict:
+    """長歷史的「一條路徑」夠不夠當證據。三個條件要在同一條路徑上成立，不能這條選中、那條年份夠就拼起來（RC23-03）。"""
+    w = (z.get("windows") or [])[-1:]
+    if not w or w[0].get("selected") != ent:
+        return {"ok": False, "why": "最後一個外層年度沒有選中它"}
+    if not z.get("enough"):
+        return {"ok": False, "why": f"選中它的那條路徑只有 {z.get('separate_years', 0)} 個完整外層年度，要三個"}
+    if not want or z.get("spec") != want:
+        return {"ok": False, "why": "選中它、年份也夠，但跑的規格和登錄的對不上或沒有紀錄"}
+    return {"ok": True, "why": ""}
+
+
+def hindsight_in(k: str, h: str) -> list[str]:
+    """這條線用了哪些「拿今天的產業分類回算過去」的因子。現行模型固定有 15% 的 f_rev_rel，從它衍生的線也算。"""
+    from .rc20_daily import LINES, fixed_weights
+    from .signals20 import HINDSIGHT
+    w = (fixed_weights(k) or {}).get(h)
+    return sorted(f for f in w if f in HINDSIGHT) if w else ["f_rev_rel"] if LINES[k][0].startswith("B0R") else []
+
+
 def review(fwd: dict, walk: dict | None, long_: dict | None, auto: dict, day: str) -> dict:
     """新模型要「歷史盲走、長歷史滾動、前瞻份數、前瞻優勢、下檔、執行」六關全過，才會出現「建議升級」；建議不等於替換，仍要使用者同意。
     資料不夠的關卡一律算沒過，寫清楚還差多少。"""
     need = {"short": 52, "mid": 12, "long": 12}
     rows = []
-    F = {(r["line"], r["h"], r["H"]): r for r in (fwd or {}).get("rows") or []}
+    fwd, walk, long_ = fwd or {}, walk or {}, long_ or {}
+    F = {(r["line"], r["h"], r["H"]): r for r in fwd.get("rows") or []}
     H = {"short": 5, "mid": 20, "long": 60}
-    from .rc20_daily import LINES
+    from .rc20_daily import LINES, line_spec, registered_spec
+    from .loop import load_registry
+    rg = load_registry()
+    real = lambda d: d.get("synthetic") is False                                                          # noqa: E731  合成旗標缺了也算沒過，不猜
     for k, (ent, hz, nm, _p, _w) in LINES.items():
         if k == "R21-B0R":                                                                          # 對照組自己不會升級
             continue
+        want = registered_spec(k, rg)
         for h in hz:
-            a = (((walk or {}).get("h") or {}).get(h) or {}).get("models", {}).get(ent) or {}
+            a = ((walk.get("h") or {}).get(h) or {}).get("models", {}).get(ent) or {}
             v = a.get("verdict") or {}
             r = F.get((k, h, H[h])) or {}
-            q = (fwd or {}).get("accounts", {}).get(f"{k}|{h}") or {}
-            ref = (fwd or {}).get("accounts", {}).get(f"R21-B0R|{h}") or {}
-            n = int(r.get("spaced") or 0)
+            q = (fwd.get("accounts") or {}).get(f"{k}|{h}") or {}
+            ref = (fwd.get("accounts") or {}).get(f"R21-B0R|{h}") or {}
+            n = int(r.get("spaced_spec") or 0)
             ci = r.get("ci") or {}
-            nest = ((((long_ or {}).get("nested") or {}).get("h") or {}).get(h) or {}).get("nested") or {}
-            ok_l = any(ent == p["selected"] for z in nest.values() for p in (z.get("windows") or [])[-1:]) and any(z.get("enough") for z in nest.values())
-            t = [("歷史盲走八關", bool(v.get("ok")), f"{v.get('passed', 0)}／{v.get('of', 8)}"), ("長歷史滾動樣本外", ok_l, "選中而且滿三個完整年度" if ok_l else "還沒有滿三個完整年度，或沒有被選中"),
-                 ("前瞻份數", n >= need[h], f"不重疊 {n}／{need[h]} 份"), ("前瞻贏 0050", (ci.get("lo") or -1) > 0, f"90% 下限 {100 * ci['lo']:+.2f}%" if ci.get("lo") is not None else "還不能算"),
-                 ("下檔不比現行差", bool(q and ref) and q["mdd"] >= ref["mdd"] - .05, f"最大回撤 {q['mdd']:.0%}／現行 {ref['mdd']:.0%}" if q and ref else "還沒有前瞻帳"), ("規格沒改過", True, "登錄表核對")]
+            nest = (((long_.get("nested") or {}).get("h") or {}).get(h) or {}).get("nested") or {}
+            tr = [track_ok(z, ent, want) for z in nest.values()]                                       # 同一條路徑要同時：滿三個完整外層年、最後一年選中它、規格相同
+            ok_l = real(long_.get("nested") or {}) and any(x["ok"] for x in tr)
+            why_l = "同一條路徑選中、滿三個完整年度、規格相同" if ok_l else "合成資料或沒有標明" if tr and any(x["ok"] for x in tr) else max((x["why"] for x in tr), key=len, default="還沒有滿三個完整年度，或沒有被選中")
+            specs = {"登錄表": want, "程式": line_spec(k), "歷史盲走": a.get("spec"), "前瞻封存": want if r.get("spec_ok") and not r.get("spec_bad") else None}
+            lost = [x for x, y in specs.items() if not want or y != want]
+            late = hindsight_in(k, h)                                                                  # v3.58.0：權重裡有用今天產業分類回算的因子，歷史成績不能當升級的證據（RC23-A 第 09 項、RC23-16）
+            t = [("歷史盲走八關", bool(v.get("ok")) and real(walk) and not late, f"{v.get('passed', 0)}／{v.get('of', 8)}" + (f"；用到今天的產業分類（{'、'.join(late)}），歷史不算證據" if late else "" if real(walk) or not v.get("ok") else "，但資料來源沒有標明是真實行情")), ("長歷史滾動樣本外", ok_l, why_l),
+                 ("前瞻份數", n >= need[h] and real(fwd), f"不重疊 {n}／{need[h]} 份（規格相同的封存）"), ("前瞻贏 0050", (ci.get("lo") or -1) > 0, f"90% 下限 {100 * ci['lo']:+.2f}%" if ci.get("lo") is not None else "還不能算"),
+                 ("下檔不比現行差", bool(q and ref) and q["mdd"] >= ref["mdd"] - .05, f"最大回撤 {q['mdd']:.0%}／現行 {ref['mdd']:.0%}" if q and ref else "還沒有前瞻帳"),
+                 ("規格沒改過", not lost, f"四處指紋相同（{want[:8]}）" if not lost else "對不上或沒有紀錄：" + "、".join(lost))]
             p = sum(x[1] for x in t)
-            rows.append({"line": k, "name": nm, "h": h, "passed": p, "of": len(t), "tests": [{"name": a_, "ok": bool(b_), "text": c_} for a_, b_, c_ in t], "action": "建議升級（要使用者同意）" if p == len(t) else "停止新封存" if n >= need[h] and (ci.get("hi") or 1) < 0 else "繼續觀察"})
+            ended = int(r.get("spaced") or 0) >= need[h] and (ci.get("hi") or 1) < 0
+            rows.append({"line": k, "name": nm, "h": h, "passed": p, "of": len(t), "tests": [{"name": a_, "ok": bool(b_), "text": c_} for a_, b_, c_ in t], "action": "建議升級（要使用者同意）" if p == len(t) else "停止新封存" if ended else "繼續觀察"})
     ch = (auto or {}).get("champions") or {}
     return {"day": day, "quarter": str(pd.Period(day, "Q")), "rows": rows, "promote": [f"{r['line']}|{r['h']}" for r in rows if r["action"].startswith("建議升級")], "stop": [f"{r['line']}|{r['h']}" for r in rows if r["action"] == "停止新封存"], "active": "B0" if not ch else "、".join(ch)}
 

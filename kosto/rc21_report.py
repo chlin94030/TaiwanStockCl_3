@@ -58,19 +58,27 @@ def summarise(parts: list, H_main: dict, days, br, synthetic: bool, B: int = 500
                 if np.isfinite(r).sum() < 20:
                     continue
                 f, net = s["filled"].to_numpy(bool), s[f"net{H}"].to_numpy(float)
-                bh = s["date"].map(g[f"b{H}"]).to_numpy(float)
+                bh = s[f"b{H}"].to_numpy(float)                                                    # 每一席自己的 0050：對到真正賣掉的那個開盤
                 fin = np.isfinite(net) & np.isfinite(bh)
+                due = g[f"b{H}"].notna() | (g[f"open{H}"].fillna(0) > 0)
                 q = {"lists": int(np.isfinite(r).sum()), "seats": int(np.isfinite(bh).sum()), "fill": float(f[np.isfinite(bh)].mean()), "win": float((net[fin] > 0).mean()) if fin.any() else None, "beat": float((net[fin] > bh[fin]).mean()) if fin.any() else None,
                      "list_win": float((r[np.isfinite(r)] > 0).mean()), "list_beat": float((r - g[f"b{H}"].to_numpy(float))[np.isfinite(r)].__gt__(0).mean()), "mean": float(np.nanmean(r)), "median": float(np.nanmedian(r)), "q05": float(np.nanquantile(r, .05)),
-                     "late": float((s[f"late{H}"].to_numpy()[fin] > 0).mean()) if fin.any() else None}
+                     "late": float((s[f"late{H}"].to_numpy()[fin] > 0).mean()) if fin.any() else None, "due": int(due.sum()), "open": int((g[f"open{H}"].fillna(0) > 0).sum())}
                 for v in VS:
                     e = r - g[f"{v}{H}"].to_numpy(float)
                     q[f"vs_{v}"] = T.block_mean(e, L) | {"median": float(np.nanmedian(e))}
-                q["ic"] = T.block_mean(g[f"ic{H}"].to_numpy(float), L)
+                q["ic"] = T.block_mean(g[f"ic{H}"].to_numpy(float), L)                             # 毛報酬
+                q["icn"] = T.block_mean(g[f"icn{H}"].to_numpy(float), L)                           # 買得到的那些、扣成本後
+                for nm, a_, b_ in (("rank", "rr", "rb"), ("hold", "rp", "pb")):                    # 同一份名單換口徑：名次權重；續抱規則之下真正持有的名單
+                    e = g[f"{a_}{H}"].to_numpy(float) - g[f"{b_}{H}"].to_numpy(float)
+                    q[f"vs_b_{nm}"] = T.block_mean(e, L) | {"median": float(np.nanmedian(e)) if np.isfinite(e).any() else None}
+                q["rank_minus_equal"] = T.block_mean((g[f"rr{H}"] - g[f"rb{H}"] - g[f"ret{H}"] + g[f"b{H}"]).to_numpy(float), L)
+                q["vs_cr"] = T.block_mean(r - g[f"cr{H}"].to_numpy(float), L)
+                q["controls"] = float((g["controls"].reindex(g.index[np.isfinite(r)]) >= 1).mean()) if "controls" in g else None
                 q["pct"] = float(np.nanmean(g[f"cp{H}"].to_numpy(float)))
                 q["lift"] = _f(np.nanmean(g[f"hit{H}"]) / np.nanmean(g[f"base{H}"])) if np.nanmean(g[f"base{H}"]) > 0 else None
                 q["next16"] = _f(np.nanmean(r - g[f"n9_{H}"].to_numpy(float)))
-                q["spaced"] = T.spaced(di, r - g[f"b{H}"].to_numpy(float), H)
+                q["spaced"] = T.spaced(di, r - g[f"b{H}"].to_numpy(float), H, g[f"end{H}"].fillna(-1).to_numpy(int))
                 q["draw_b"] = T.draw_summary(T.draw_means(W, cell, r - g[f"b{H}"].to_numpy(float)))
                 q["draw_cm"] = T.draw_summary(T.draw_means(W, cell, r - g[f"cm{H}"].to_numpy(float)))
                 q["draw_eq"] = T.draw_summary(T.draw_means(W, cell, r - g[f"b{H}"].to_numpy(float), equal=True))
@@ -89,14 +97,14 @@ def summarise(parts: list, H_main: dict, days, br, synthetic: bool, B: int = 500
                     gx = pd.Series((r - b)[w]).groupby(a[w]).mean()                              # 同一件事的幾天先平均成一份
                     m["event"][e] = {"events": int(len(gx)), "days": int(w.sum()), "ex": float(gx.mean()), "win": float((gx > 0).mean())}
             x = s[np.isfinite(s[f"net{H0}"].to_numpy(float))]
-            m["calibration"] = T.calibrate(x["date"], x[f"exit{H0}"], x["pct"], (x[f"net{H0}"].to_numpy(float) > x["date"].map(g[f"b{H0}"]).to_numpy(float)).astype(float)) if len(x) else {"rows": [], "usable": False, "why": "沒有資料"}
+            m["calibration"] = T.calibrate(x["date"], x[f"exit{H0}"], x["pct"], (x[f"net{H0}"].to_numpy(float) > x[f"b{H0}"].to_numpy(float)).astype(float)) if len(x) else {"rows": [], "usable": False, "why": "沒有資料"}
             d = D[(D["h"] == h) & (D["model"] == k)]
             m["deciles"] = [_f(d[f"d{q}"].mean()) for q in range(10)]
             a = X[(X["h"] == h) & (X["model"] == k)]
             o = X[(X["h"] == h) & (X["model"] == "0050")].set_index("phase")
             if len(a):
                 dl = a.set_index("phase")["log_yr"] - o["log_yr"].reindex(a["phase"].to_numpy())
-                m["account"] = {"from": str(a["from"].min()), "cagr": [float(a["cagr"].min()), float(a["cagr"].median()), float(a["cagr"].max())], "mdd": float(a["mdd"].max()), "vs0050_log": [float(dl.min()), float(dl.median()), float(dl.max())], "wins": int((dl > 0).sum()), "phases": int(len(a)),
+                m["account"] = {"from": str(a["from"].min()), "cagr": [float(a["cagr"].min()), float(a["cagr"].median()), float(a["cagr"].max())], "mdd": float(a["mdd"].max()), "vs0050_log": [float(dl.min()), float(dl.median()), float(dl.max())], "wins": int((dl > 0).sum()), "phases": int(a["phase"].nunique()), "phase_ids": sorted(int(v) for v in a["phase"].unique()),
                                 "mdd_0050": float(o["mdd"].max()), "cost_yr": float(a["cost_yr"].median()), "turnover_yr": float(a["turnover_yr"].median()), "min_cash": float(a["min_cash"].min())}
             z["models"][k] = m
             series[(h, k)] = (dt, r - b)
@@ -113,15 +121,34 @@ def summarise(parts: list, H_main: dict, days, br, synthetic: bool, B: int = 500
         for k, m in z["models"].items():
             m["p_adj"] = {v: adj.get((h, k, v)) for v in ("vs_b", "vs_cm")}
             m["verdict"] = verdict(m, z["H"], synthetic)
+            m["spec"] = spec_of(k)
         z["lead"] = max((k for k in z["models"] if k not in ("MOM", "LOWVOL")), key=lambda k: (z["models"][k]["verdict"]["passed"], z["models"][k]["by"][str(z["H"])]["vs_b"].get("lo") or -1), default=None)
         dt = series[(h, z["lead"])][0]
         z["ticks"] = {"d": [str(pd.Timestamp(d).date()) for d in dt], **{k: [None if not np.isfinite(v) else round(float(v), 4) for v in series[(h, k)][1]] for k in dict.fromkeys(("B0R", "CORE", z["lead"])) if (h, k) in series}}
-    return out
+    return finalise(out)
+
+
+NEED_PHASES, NEED_P = (0, 1, 2, 3, 4), ("vs_b", "vs_cm")
+
+
+def spec_of(k: str) -> str | None:
+    """參賽者的規格指紋（和登錄表、每日封存、升級審查用同一個函式）。不是登錄線的回 None。"""
+    try:
+        from .rc20_daily import entrant_spec
+        return entrant_spec(k)
+    except Exception:  # noqa: BLE001
+        return None
 
 
 def verdict(m: dict, H: int, synthetic: bool) -> dict:
-    """事先寫死的門檻，全部過才算「歷史上選得準」；過了也只是可以繼續前瞻，不會自動換掉現行模型。"""
+    """事先寫死的門檻，全部過才算「歷史上選得準」；過了也只是可以繼續前瞻，不會自動換掉現行模型。
+    v3.58.0（RC23-04）：五個起點要真的是 0～4 各一個；每一個必要的調整後 p 都要有值，缺一個就是沒過，不能只看有值的那幾個。門檻本身沒有動。"""
     q, a = m["by"][str(H)], m.get("account") or {}
+    ids = tuple(a.get("phase_ids") or ())
+    five = ids == NEED_PHASES
+    pj = m.get("p_adj") or {}
+    have_p = all(pj.get(v) is not None and np.isfinite(pj[v]) for v in NEED_P)
+    worst = max(pj[v] for v in NEED_P) if have_p else None
     y = [v["ex"] for v in m["year"].values() if v["n"] >= 40]
     t = [("樣本夠多", (q["spaced"].get("n") or 0) >= 24 and len(y) >= 3, f"不重疊 {q['spaced'].get('n', 0)} 份、{len(y)} 個年度"),
          ("贏 0050", (q["vs_b"].get("lo") or -1) > 0, f"每份 {100 * (q['vs_b'].get('mean') or 0):+.2f}%，90% 下限 {100 * (q['vs_b'].get('lo') or 0):+.2f}%"),
@@ -129,10 +156,28 @@ def verdict(m: dict, H: int, synthetic: bool) -> dict:
          ("排序有預測力", (q["ic"].get("lo") or -1) > 0, f"Rank IC {q['ic'].get('mean') or 0:+.3f}，90% 下限 {q['ic'].get('lo') or 0:+.3f}"),
          ("5,000 次抽日", (q["draw_b"].get("positive") or 0) >= .95 and (q["draw_eq"].get("positive") or 0) >= .90, f"{q['draw_b'].get('positive', 0):.0%} 的抽法贏 0050；六種市場一樣重時 {q['draw_eq'].get('positive', 0):.0%}"),
          ("每年穩定", bool(y) and sum(v > 0 for v in y) >= .6 * len(y), f"{len(y)} 年裡贏 {sum(v > 0 for v in y)} 年"),
-         ("連續帳五個起點", bool(a) and a["wins"] >= max(1, int(np.ceil(.8 * a["phases"]))) and a["mdd"] <= a["mdd_0050"] + .10, f"{a.get('phases', 0)} 個起點贏 {a.get('wins', 0)} 個，最大回撤 {a.get('mdd', 0):.0%}（0050 {a.get('mdd_0050', 0):.0%}）"),
-         ("扣掉試了很多次", max((v for v in m["p_adj"].values() if v is not None), default=1.0) <= .10, f"調整後 p＝{max((v for v in m['p_adj'].values() if v is not None), default=1.0):.2f}")]
+         ("連續帳五個起點", five and a["wins"] >= 4 and a["mdd"] <= a["mdd_0050"] + .10, f"{len(ids) or a.get('phases', 0)} 個起點贏 {a.get('wins', 0)} 個，最大回撤 {a.get('mdd', 0):.0%}（0050 {a.get('mdd_0050', 0):.0%}）" + ("" if five else "；要 0～4 五個起點都跑完")),
+         ("扣掉試了很多次", have_p and worst <= .10, f"調整後 p＝{worst:.2f}" if have_p else "有一項比較沒有 p（樣本不夠或沒跑），算沒過")]
     n = sum(bool(x[1]) for x in t)
     return {"ok": n == len(t) and not synthetic, "passed": n, "of": len(t), "tests": [{"name": x[0], "ok": bool(x[1]), "text": x[2]} for x in t], "text": ("合成資料，不是績效" if synthetic else "歷史驗效全部通過，繼續看前瞻" if n == len(t) else "沒有全部通過：" + "、".join(x[0] for x in t if not x[1]))}
+
+
+def finalise(out: dict, leak: list | None = None) -> dict:
+    """完整證據清單：八關是統計，這裡是「東西有沒有到齊」。任何一項缺了，歷史結論一律不算通過（RC23-04、14）。"""
+    lk = leak or []
+    ev = [("真實資料", not out.get("synthetic"), "合成資料" if out.get("synthetic") else "真實行情"),
+          ("五個起點都跑完", int(out.get("phases") or 0) == 5, f"{out.get('phases') or 0}／5"),
+          ("截斷未來重建，零差異", bool(lk) and all(x.get("ok") for x in lk), "還沒跑" if not lk else f"{sum(bool(x.get('ok')) for x in lk)}／{len(lk)} 個時點一致")]
+    out["evidence"] = [{"name": a, "ok": bool(b), "text": c} for a, b, c in ev]
+    full = all(x["ok"] for x in out["evidence"])
+    for z in out["h"].values():
+        for m in z["models"].values():
+            v = m["verdict"]
+            v["gates"] = v.get("gates", v["passed"] == v["of"])
+            v["ok"] = bool(v["gates"] and full)
+            if v["gates"] and not full:
+                v["text"] = "八關都過，但證據還沒到齊：" + "、".join(x["name"] for x in out["evidence"] if not x["ok"])
+    return out
 
 
 def availability(B, first: dict) -> pd.DataFrame:

@@ -53,6 +53,8 @@ def digest(e: dict) -> str:
     k = {"date": str(e.get("date")), "h": e.get("h"), "days": int(e.get("days") or 0), "picks": list(e.get("picks") or []), "w": [round(float(x), 9) for x in e.get("w") or []]}
     if e.get("acct"):                                                                                   # v3.55.0：連股票比例、0050、現金、目標股數、費率一起封存；以前的紀錄沒有這一欄，指紋不變
         k["acct"] = e["acct"]
+    if e.get("spec"):                                                                                   # v3.58.0：規格指紋一起封；以前沒有這一欄的紀錄，雜湊照舊
+        k["spec"] = e["spec"]
     return hashlib.sha256(json.dumps(k, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 

@@ -96,7 +96,7 @@ def main() -> dict:
                 assert said == on and (on or "沒有一面在前 30%" in v["line"]), (t, v)
             all3 = [t for t, v in home.items() if "都在前 30%" in v["line"]]
             title = re.search(r"<h1>(.*?)</h1>", x)[1]
-            assert re.search(r"中線 \d+ 檔，.*分</span>", title) and "只供研究" in x and "不是上漲機率" in x and "滿分 100" in x
+            assert title.startswith("今天只觀察") and "因模型可新增" in title and "只供研究" in x and "不是上漲機率" in x and "滿分 100" in x
             out["首頁"] = {"檔數": len(home), "三面都在前 30%": all3, "標題": re.sub("<[^>]+>", "", title)}
             # 今日選股：同一份名單、同一套結論
             at, x = page("picks")

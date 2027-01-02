@@ -561,22 +561,40 @@ def chain_segments(P: Panel) -> pd.Series:
     return seg.where(n >= 5, grp)
 
 
+def chain_levels(P: Panel) -> tuple[pd.Series, pd.Series]:
+    """（細產業, 產業鏈族群），不管現在有幾檔；要退到哪一層由每一天自己決定（_seg_loo）。"""
+    from .chain import label
+    sec = P.info["sector"] if P.info is not None and "sector" in P.info else pd.Series("NA", index=P.tickers)
+    lab = [label(t, s) for t, s in zip(P.tickers, sec.reindex(P.tickers).fillna("NA"))]
+    return pd.Series([x.get("segment") or x["group"] for x in lab], index=P.tickers), pd.Series([x["group"] for x in lab], index=P.tickers)
+
+
 def _seg_loo(c, x: pd.DataFrame, how: str = "mean") -> pd.DataFrame:
-    """同細產業「其他股票」的平均（不含自己；其他 ≥3 檔）。"""
-    g = c.get("chain_segments", lambda: chain_segments(c.P))
-    out = _nan_like(c)
+    """同細產業「其他股票」的平均（不含自己；其他 ≥3 檔）。當天有資料的同細產業不足 5 檔，退回產業鏈族群。
+    v3.58.0：「不足 5 檔」改成看當天。以前用整段資料的檔數決定，之後才上市的公司會改變過去的分組——把真實資料截到 2022-09-28 重建時抓到，
+    三千多格不同；只影響 g_seg_*、sc_* 六個因子（都列在前視清單、不能靠歷史晉級），B0 沒有用到。"""
+    seg, grp = c.get("chain_levels", lambda: chain_levels(c.P))
+    a, n = _loo(c, x, seg)
+    b, _ = _loo(c, x, grp)
+    return a.where(n >= 5, b)
+
+
+def _loo(c, x: pd.DataFrame, g: pd.Series) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """照 g 分組的「不含自己」平均，以及當天那一組有資料的檔數。"""
+    out, cnt = _nan_like(c), _nan_like(c)
     ok = x.notna()
     for _, cols in g.groupby(g).groups.items():
         if len(cols) < 4:
             continue
         sub, k = x[cols], ok[cols]
         tot, n = sub.sum(axis=1, min_count=1), k.sum(axis=1)
+        cnt[cols] = np.repeat(n.to_numpy(float)[:, None], len(cols), axis=1)
         other = n.to_numpy()[:, None] - k.to_numpy()
         with np.errstate(invalid="ignore", divide="ignore"):
             ex = (tot.to_numpy()[:, None] - sub.fillna(0).to_numpy()) / other
         ex[other < 3] = np.nan
         out[cols] = ex
-    return out
+    return out, cnt.fillna(0)
 
 
 @factor("g_seg_mom20", "T", 1, ("short", "mid", "long"), "同細產業其他股近20日動能")

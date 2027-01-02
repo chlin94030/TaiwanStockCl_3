@@ -72,7 +72,7 @@ def test_etf_views_with_and_without_bundle():
 
 def test_home_page_and_css_wired():
     app = (ROOT / "app.py").read_text(encoding="utf-8")
-    for s in ("def page_home", 'url_path="home", default=True', "def us_etf_tab", '"etf": "ETF 整理（先看這裡）"',
+    for s in ("def page_home", 'url_path="home", default=True', "def us_etf_tab", '"etf": "ETF 先看"',
               "def us_bundle_quick", '("home", "總覽")'):
         assert s in app
     css = ui.css(True)

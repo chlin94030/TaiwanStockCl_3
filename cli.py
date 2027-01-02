@@ -1139,7 +1139,12 @@ def cmd_morning(a, cfg):
     except Exception as e:  # noqa: BLE001
         log(f"開盤前預測封存略過：{e}")
     from kosto import clip                                             # v3.57.0 每日短影片（只講市場，不放名單）；放進同一個檔，做不出來只寫原因
-    rep["video"] = clip.attach(M.observe(rep), ART / "morning.mp4", log)
+    tok, repo = os.getenv("GH_TOKEN") or os.getenv("GITHUB_TOKEN"), os.getenv("GITHUB_REPOSITORY")
+    put = None
+    if tok and repo:                                                   # 流程檔有把權杖交給這一步才能另外上傳；沒有就照舊放在日報裡
+        from kosto.remote import upload_asset
+        put = lambda p: upload_asset(repo, os.getenv("RESEARCH_TAG") or "kosto-research", str(p), tok)                # noqa: E731
+    rep["video"] = clip.attach(M.observe(rep), ART / "morning.mp4", log, put)
     (ART / "morning.json").write_text(M.dumps(rep), encoding="utf-8")
     if hist is not None:
         (ART / "morning_hist.json").write_text(M.dumps(hist), encoding="utf-8")

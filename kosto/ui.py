@@ -21,15 +21,15 @@ from .skin import PALETTE                                  # noqa: E402  v3.52.0
 
 
 def leadview_css() -> str:
-    from .us import leadview
-    return leadview.CSS
+    from .us import etfview, leadview
+    return leadview.CSS + etfview.CSS
 
 
 def css(dark: bool = True) -> str:
     v = PALETTE[bool(dark)]
     root = ":root{" + "".join(f"--{k}:{c};" for k, c in v.items()) + "}"
-    from . import ask, atlas, glyphs, hotview, lens, mag, place, priceview, read, screenview, skin
-    return (skin.refine(CSS_BODY.replace("@@FONTS@@", "").replace("@@MAG@@", mag.CSS + "/*@@SKIN@@*/")).replace("/*@@SKIN@@*/", skin.CSS + atlas.css(bool(dark)) + lens.CSS + read.CSS + keys.CSS + leadview_css() + place.CSS + hotview.CSS + glyphs.CSS + screenview.CSS + ask.CSS + priceview.CSS)
+    from . import ask, atlas, glyphs, hotview, duty, lens, mag, place, priceview, read, real_view, screenview, skin, today, whole
+    return (skin.refine(CSS_BODY.replace("@@FONTS@@", "").replace("@@MAG@@", mag.CSS + "/*@@SKIN@@*/")).replace("/*@@SKIN@@*/", skin.CSS + atlas.css(bool(dark)) + lens.CSS + today.CSS + duty.CSS + whole.CSS + real_view.CSS + read.CSS + keys.CSS + leadview_css() + place.CSS + hotview.CSS + glyphs.CSS + screenview.CSS + ask.CSS + priceview.CSS)
             .replace("<style>", "<style>" + skin.FONTS + root + expiry_css(), 1))
 
 

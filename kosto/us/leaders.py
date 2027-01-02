@@ -147,36 +147,53 @@ def log(L: dict, B: dict, prev: list | None = None) -> list:
     return out[-LOG_KEEP:]
 
 
+LATE_MAX = 5                                                          # 出場日沒有開盤價，最多再等幾個交易日；等不到就不可比
+
+
 def settle(B: dict, H: int = 20, cost: float = .001) -> pd.DataFrame:
-    """上線之後的真實紀錄：隔天開盤買、抱 H 個交易日後開盤賣，兩邊扣成本，減掉同一段時間的指數 ETF。只算到期的。"""
+    """上線之後的真實紀錄：隔天開盤買、抱 H 個交易日後開盤賣，兩邊扣成本，減掉同一段時間的指數 ETF。只算到期的。
+    v3.58.0（RC23-11）：看不到真正的開盤成交價就不能算成交。以前缺開盤會拿收盤頂替、缺 ETF 會當成 0%，憑空生出報酬。
+    state：已結清｜延後結清（下一個有開盤的日子賣）｜不可比（why 寫原因；net、etf、diff 都是空的，列仍然留著，分母看得到）。"""
     C, O = B["C"].astype(float), B["O"].astype(float)
-    ix, L = {str(pd.Timestamp(d).date()): k for k, d in enumerate(C.index)}, C.ffill()
+    ix = {str(pd.Timestamp(d).date()): k for k, d in enumerate(C.index)}
     rows = []
     for x in B.get("leaders_log") or []:
         i = ix.get(x["date"])
         if i is None or i + 1 + H >= len(C):
             continue
-
-        def seat(t):
-            if t not in C.columns or not np.isfinite(O[t].iloc[i + 1]):
-                return 0.0
-            z = O[t].iloc[i + 1 + H]
-            return float((z if np.isfinite(z) else L[t].iloc[i + 1 + H]) / O[t].iloc[i + 1] * (1 - cost) ** 2 - 1)
-        r, b = float(np.dot(x["w"], [seat(t) for t in x["names"]])), seat(APP[x["pool"]]["etf"])
-        rows.append({"date": x["date"], "pool": x["pool"], "view": x["view"], "i": i, "net": r, "etf": b, "diff": r - b})
-    return pd.DataFrame(rows, columns=["date", "pool", "view", "i", "net", "etf", "diff"])
+        e, d, bad, late = i + 1, i + 1 + H, [], 0
+        etf = APP[x["pool"]]["etf"]
+        op = lambda t, k: float(O[t].iloc[k]) if t in O.columns and k < len(O) and np.isfinite(O[t].iloc[k]) and O[t].iloc[k] > 0 else np.nan       # noqa: E731
+        ret = lambda t, k: op(t, k) / op(t, e) * (1 - cost) ** 2 - 1                                       # noqa: E731,B023
+        if not np.isfinite(op(etf, e)) or not np.isfinite(op(etf, d)):
+            bad.append(f"{etf} 沒有開盤價")
+        r = b = 0.0
+        for t, w in zip(x["names"], x["w"]):
+            if not np.isfinite(op(t, e)):
+                bad.append(f"{t} 進場日沒有開盤價")
+                continue
+            k = next((k for k in range(d, min(d + LATE_MAX + 1, len(O))) if np.isfinite(op(t, k)) and np.isfinite(op(etf, k))), None)
+            if k is None:
+                bad.append(f"{t} 出場日起 {LATE_MAX} 天內沒有開盤價")
+                continue
+            late += k > d
+            r, b = r + w * ret(t, k), b + (w * ret(etf, k) if not bad else 0.0)
+        rest = max(0.0, 1 - float(sum(x["w"])))
+        b = np.nan if bad else b + rest * ret(etf, d)
+        rows.append({"date": x["date"], "pool": x["pool"], "view": x["view"], "i": i, "net": np.nan if bad else r, "etf": b, "diff": np.nan if bad else r - b, "state": "不可比" if bad else "延後結清" if late else "已結清", "why": "；".join(bad)})
+    return pd.DataFrame(rows, columns=["date", "pool", "view", "i", "net", "etf", "diff", "state", "why"])
 
 
 def record(B: dict, H: int = 20) -> dict:
-    """{母池|看法: {到期, 不重疊, 平均多多少}}；不重疊不到 12 份不下判斷。"""
+    """{母池|看法: {到期, 可比, 不可比, 不重疊, 平均多多少}}；不重疊不到 12 份不下判斷。"""
     t, out = settle(B, H), {}
     for (p, v), g in t.groupby(["pool", "view"]):
-        end, x = -1, []
-        for r in g.sort_values("i").itertuples():
-            if r.i >= end:
+        end, x, ok = -1, [], g[g["diff"].notna()].sort_values("i")
+        for r in ok.itertuples():
+            if r.i > end:
                 x.append(r.diff)
                 end = r.i + H
-        out[f"{p}|{v}"] = {"matured": len(g), "independent": len(x), "diff": float(np.mean(x))}
+        out[f"{p}|{v}"] = {"matured": len(g), "comparable": len(ok), "lost": len(g) - len(ok), "independent": len(x), "diff": float(np.mean(x)) if x else None}
     return out
 
 
@@ -186,7 +203,7 @@ def why(L: dict, pool: str, t: str, view: str) -> list[tuple[str, str]]:
     if t not in f.index:
         return []
     r, sz = f.loc[t], f.loc[[q for q in xs if q in f.index], "SIZE"].rank(ascending=False)
-    out = [("熱度", f"第 {int(sz[t])} 名" if t in sz.index else "–")]
+    out = [("成交熱度", f"第 {int(sz[t])} 名" if t in sz.index else "–")]
     if view in ("LEAD", "LMOM", "LDIP") and np.isfinite(r["MOM12_1"]):
         out.append(("一年", f"{100 * r['MOM12_1']:+.0f}%"))
     if view in ("LEAD", "LDIP") and np.isfinite(r["MA200"]):

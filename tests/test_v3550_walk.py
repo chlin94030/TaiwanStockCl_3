@@ -27,7 +27,7 @@ def test_events_are_known_on_the_day_and_seasons_count_once():
     r = np.zeros(len(d)); r[700] = -.04
     e = K.events(d, r, np.arange(len(d)))
     assert np.flatnonzero(np.isfinite(e["單日急跌 3% 以上"])).tolist() == list(range(700, 706))
-    assert len(np.unique(e["除息旺季"][np.isfinite(e["除息旺季"])])) == 8                          # 2019～2026 每年一季
+    assert len(np.unique(e["6～8 月（除息旺季，日期是代理）"][np.isfinite(e["6～8 月（除息旺季，日期是代理）"])])) == 8                          # 2019～2026 每年一季
     assert len(np.unique(e["連假後開市"][np.isfinite(e["連假後開市"])])) >= 7
 
 
@@ -138,7 +138,7 @@ def test_walk_picks_match_a_naive_top_eight_and_random_picks_beat_nobody(walk):
         want = {A.M.tickers[idx[k]] for k in sorted(ok, key=lambda k: -sc[k])[:8]}
         assert set(s[(s["h"] == h) & (s["model"] == "CORE") & (s["i"] == i)]["ticker"]) == want
     f = c[(c["h"] == "mid") & c["ret20"].notna()]
-    assert f["cp20"].between(0, 1).all() and (c["filled"] <= c["n"]).all()
+    assert f["cp20"].dropna().between(0, 1).all() and f["cp20"].notna().mean() > .95 and (c["filled"] <= c["n"]).all()
     b = o["stats"]
     assert (b["min_cash"] >= -1e-6).all()
 

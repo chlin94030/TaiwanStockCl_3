@@ -49,14 +49,9 @@ def _roll(x: np.ndarray, n: int, fn: str = "mean") -> np.ndarray:
 
 
 def pct_rank(x: np.ndarray) -> np.ndarray:
-    """每一列（一天）在所有族群裡的名次百分位 0～1，缺值給 0.5。"""
-    out = np.full(x.shape, .5)
-    for i in range(len(x)):
-        ok = np.isfinite(x[i])
-        if ok.sum() > 1:
-            r = np.argsort(np.argsort(x[i, ok], kind="stable"), kind="stable")
-            out[i, ok] = (r + .5) / ok.sum()
-    return out
+    """每一列（一天）在所有族群裡的名次百分位 0～1，缺值給 0.5。同值用平均名次（RC23-17：以前五群都是 0 會依欄位順序給 10、30、50、70、90）。"""
+    from .rc21_stats import ranks as _r
+    return np.stack([np.nan_to_num(_r(v), nan=.5) for v in np.asarray(x, float)]) if len(x) else np.full(x.shape, .5)
 
 
 def panel(B) -> dict | None:
@@ -77,7 +72,10 @@ def panel(B) -> dict | None:
     up = np.where(np.isfinite(A), (A > _roll(A, 20)).astype(float), np.nan)
     a5, a60 = _roll(amt, 5, "sum"), _roll(amt, 60, "sum")
     fl = np.nan_to_num(np.asarray(B.a["Q_FI"], float)) + np.nan_to_num(np.asarray(B.a["Q_TR"], float)) if "Q_FI" in B.a and "Q_TR" in B.a else np.zeros_like(V)
-    f5, v5 = _roll(fl, 5, "sum"), _roll(np.nan_to_num(V), 5, "sum")
+    src = (np.abs(fl) > 0).any(1)                                            # 全市場一檔法人買賣都沒有＝那天的法人檔沒到，不是「大家都沒買賣」
+    f5, v5 = _roll(fl, 5, "sum"), _roll(np.where(src[:, None], np.nan_to_num(V), 0.0), 5, "sum")
+    seen5 = _roll(src.astype(float)[:, None], 5, "sum")[:, 0]
+    live = np.isfinite(C) & (np.nan_to_num(V) > 0)
     G = groups(B.tickers, B.meta["sectors"])
     ids = [g for g, d in G.items() if len(d["m"]) >= 1]
     big = np.argsort(np.argsort(-_roll(amt, 20, "sum"), axis=1), axis=1) < 800
@@ -85,20 +83,23 @@ def panel(B) -> dict | None:
         warnings.simplefilter("ignore", RuntimeWarning)
         mk5, mk20 = np.nanmean(np.where(big, r5, np.nan), axis=1), np.nanmean(np.where(big, r20, np.nan), axis=1)
         X = {k: np.full((T, len(ids)), np.nan) for k in WT}
-        raw20 = np.full((T, len(ids)), np.nan)
+        raw20, act = np.full((T, len(ids)), np.nan), np.zeros((T, len(ids)))
         for k, g in enumerate(ids):
             m = G[g]["m"]
             raw20[:, k] = np.nanmean(r20[:, m], axis=1)
             X["x5"][:, k], X["x20"][:, k] = np.nanmean(r5[:, m], axis=1) - mk5, raw20[:, k] - mk20
             X["breadth"][:, k] = np.nanmean(up[:, m], axis=1)
             X["vol"][:, k] = (a5[:, m].sum(1) / 5) / np.where(a60[:, m].sum(1) > 0, a60[:, m].sum(1) / 60, np.nan)
-            X["flow"][:, k] = f5[:, m].sum(1) / np.where(v5[:, m].sum(1) > 0, v5[:, m].sum(1), np.nan)
+            X["flow"][:, k] = np.where(seen5 >= 3, f5[:, m].sum(1) / np.where(v5[:, m].sum(1) > 0, v5[:, m].sum(1), np.nan), np.nan)
+            act[:, k] = live[:, m].sum(1)
     n = np.array([len(G[g]["m"]) for g in ids])
     rk = n >= MIN_N
     heat = np.full((T, len(ids)), np.nan)
-    heat[:, rk] = 100 * sum(w * pct_rank(X[k][:, rk]) for k, w in WT.items())
+    day_ok = act >= MIN_N                                                    # 當天真的有成交的成員不到三檔，那天不排名
+    Y = {k: np.where(day_ok, X[k], np.nan) for k in WT}
+    heat[:, rk] = np.where(day_ok[:, rk], 100 * sum(w * pct_rank(Y[k][:, rk]) for k, w in WT.items()), np.nan)
     heat[:60] = np.nan
-    return {"ids": ids, "G": G, "A": A, "X": X, "raw20": raw20, "heat": heat, "mk20": mk20, "n": n, "T": T, "big": big}
+    return {"ids": ids, "G": G, "A": A, "X": X, "raw20": raw20, "heat": heat, "mk20": mk20, "n": n, "T": T, "big": big, "flow_ok": bool(seen5[-1] >= 3)}
 
 
 def ranks(h: np.ndarray) -> np.ndarray:
@@ -142,6 +143,48 @@ def table(P: dict, tickers, names) -> list[dict]:
         out.append({"id": g, "name": d["name"], "kind": d["kind"], "layer": d["layer"], "heat": float(P["heat"][t, k]), "rank": int(R[-1, k]), "path": [None if v != v else int(v) for v in R[:, k]], "word": w, "tone": lab, **x, "r20": float(P["raw20"][t, k]), "n": len(d["m"]),
                     "above": int(round(x["breadth"] * len(d["m"]))) if np.isfinite(x["breadth"]) else 0, "line": [float(v) for v in base], "m": d["m"], "lead": [{"t": str(tickers[j]), "name": names[j], "r20": float(r20[j])} for j in m[:4] if np.isfinite(r20[j])]})
     return sorted(out, key=lambda q: q["rank"])
+
+
+ENTER, LEAVE, NEAR, FAR = 3, 20, .15, .30                                # 焦點族群：連 3 天在前 15% 才上榜；連 20 天（四週）在前 30% 以外就退場
+
+
+def focus(P: dict, look: int = 120) -> dict:
+    """v3.58.0 滾動焦點族群：上榜與退場都照固定規則，不用人挑（兩份 RC23 都要求）。從 look 天前開始逐日走一遍，只用當天以前的名次。
+    {on: [{id, days, rank, d5}], off: [{id, ago}]}；days＝在榜幾天、d5＝和 5 個交易日前比前進幾名（正的＝往前）、ago＝幾天前退場。"""
+    T, k = P["T"], len(P["ids"])
+    t0 = max(60, T - look)
+    R = np.array([ranks(P["heat"][t]) for t in range(t0, T)])
+    N = np.maximum(np.isfinite(R).sum(1), 1)
+    on, off = {}, {}
+    hot, cold = np.zeros(k, int), np.zeros(k, int)
+    for i in range(len(R)):
+        for j in range(k):
+            r = R[i, j]
+            hot[j] = hot[j] + 1 if r == r and r <= max(3, NEAR * N[i]) else 0
+            cold[j] = cold[j] + 1 if not (r == r and r <= FAR * N[i]) else 0
+            if j not in on and hot[j] >= ENTER:
+                on[j] = i
+                off.pop(j, None)
+            elif j in on and cold[j] >= LEAVE:
+                on.pop(j)
+                off[j] = i
+    last = len(R) - 1
+    d5 = lambda j: int(R[last - 5, j] - R[last, j]) if last >= 5 and R[last - 5, j] == R[last - 5, j] and R[last, j] == R[last, j] else 0      # noqa: E731
+    return {"on": sorted(({"id": P["ids"][j], "days": last - i + 1, "rank": int(R[last, j]) if R[last, j] == R[last, j] else None, "d5": d5(j), "cold": int(cold[j])} for j, i in on.items()), key=lambda q: q["rank"] or 999),
+            "off": sorted(({"id": P["ids"][j], "ago": last - i} for j, i in off.items() if last - i <= LEAVE), key=lambda q: q["ago"]), "d5": {P["ids"][j]: d5(j) for j in range(k)}}
+
+
+def slots(rows: list[dict], d5: dict) -> list[dict]:
+    """三個固定的位置：升溫最快、廣度最強、熱門但轉弱。成員重複過半的不重複出現；沒有符合的就留空，不硬湊。"""
+    n, out = len(rows), []
+    pick = lambda cand: next((r for r in cand if all(len(set(r["m"]) & set(q["row"]["m"])) <= .5 * min(len(r["m"]), len(q["row"]["m"])) for q in out)), None)      # noqa: E731
+    for k, zh, cand in (("up", "升溫最快", sorted((r for r in rows if d5.get(r["id"], 0) >= 3 and r["rank"] <= .4 * n and r["x5"] > 0), key=lambda r: (-d5[r["id"]], r["rank"]))),
+                        ("wide", "廣度最強", sorted((r for r in rows if r["n"] >= 5 and np.isfinite(r["breadth"]) and r["breadth"] >= .6), key=lambda r: (-r["breadth"], r["rank"]))),
+                        ("fade", "熱門但轉弱", sorted((r for r in rows if r["rank"] <= max(5, .25 * n) and r["x20"] > 0 and (r["x5"] < 0 or d5.get(r["id"], 0) <= -3)), key=lambda r: r["x5"]))):
+        r = pick(cand)
+        if r:
+            out.append({"k": k, "zh": zh, "row": r, "d5": d5.get(r["id"], 0)})
+    return out
 
 
 def distinct(rows: list[dict], n: int, share: float = .5) -> list[dict]:

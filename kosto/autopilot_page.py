@@ -10,7 +10,7 @@ from . import keys as KY
 from . import proof_view as P
 from .arena_page import card, put
 from .arena_view import e, pc, sg
-from .autopilot import EVERY, JOB_ZH, MAX_TRY, TZ, gone, next_trading
+from .autopilot import EVERY, JOB_ZH, MAX_TRY, TZ, gone, next_trading, now_tw
 from .rc20_daily import LINES
 
 NEED = {"short": 52, "mid": 12, "long": 12}
@@ -154,6 +154,10 @@ def drift_tab(s: dict) -> None:
 
 
 def log_tab(s: dict, res: dict | None) -> None:
+    from . import duty as DY
+    t = DY.table(s, now_tw())
+    mn = [v for _, v in t["minutes"] if v]
+    put(card("該做的事有沒有準時", "每個交易日一格，最近 20 天" + (f"；自動驗效平均一天用 {sum(mn) / len(mn):.0f} 分鐘" if mn else ""), DY.html(t)))
     good, bad = s.get("good") or {}, s.get("bad") or {}
     rb = s.get("rollbacks") or []
     body = big_ = ""

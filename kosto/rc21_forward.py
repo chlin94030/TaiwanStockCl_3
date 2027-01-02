@@ -4,7 +4,10 @@ A 帳  每一份封存名單，隔天開盤買、1／3／5／10／20／40／60 �
       每份名單在每個期限只會結清一次；狀態分成：持有中、已結清、延後賣出（已結清）、賣不掉、未成交、缺行情，不混在一起。
 B 帳  把封存的「股票／0050／現金」真正配置（acct）放進和歷史重播同一個逐單引擎（kosto/rc20_ledger.py）：同一套成本、低消、量的上限、賣不掉照抱。
       每 5 個交易日換股；名單沒選滿八檔時，剩下的就是現金，不會自動放大。
-只有「能證明早於開盤」的封存才算證據；補算的、收盤前的、逾時的都另外列，不進統計。"""
+只有「能證明早於開盤」的封存才算證據；補算的、收盤前的、逾時的都另外列，不進統計。
+
+v3.58.0（RC23-02、05、09）：0050 對齊到每一席真正賣掉的那個開盤；不重疊份數看真正出場日；同一份名單同時給「每席一樣多」和「照封存的權重」兩種算法。
+口徑名稱和歷史盲走（kosto/rc21_walk.py）同一套：rebalance_rank＝換股日、續抱規則之下的名單；fresh_rank、fresh_equal＝每日新買一籃；continuous＝連續資金。不同口徑不可以接在一起。"""
 from __future__ import annotations
 
 import numpy as np
@@ -15,6 +18,7 @@ from . import rc21_stats as T
 from .rc21_walk import HS
 
 DONE = ("已結清", "延後賣出")
+BASIS = {"rebalance_rank": "換股日名單、照名次權重", "fresh_rank": "每日新買一籃、照名次權重", "fresh_equal": "每日新買一籃、每席一樣多", "continuous": "一筆錢連續操作"}
 
 
 class Tape:
@@ -59,12 +63,12 @@ def seats(Z: Tape, e: dict, capital: float, cost: L.Cost = L.Cost()) -> list[dic
         return []
     w = np.asarray(e.get("w") or [1 / n] * n, float)
     q = lambda k: ac.get(k) if len(ac.get(k) or []) == n else [np.nan] * n                                      # noqa: E731
-    ci, co = rate(capital / 8, q("px"), q("adv"), q("vol"), cost)
+    ci, co = rate(capital / max(8, n), q("px"), q("adv"), q("vol"), cost)
     out = []
     for k, tk in enumerate(e["picks"]):
         j, b, base = Z.ix.get(str(tk)), t + 1, {"slot": k + 1, "ticker": str(tk), "w": float(w[k])}
         for H in HS:
-            r = {**base, "H": H, "net": None, "bench": None, "exit": None}
+            r = {**base, "H": H, "net": None, "bench": None, "plan_bench": None, "exit": None, "exit_i": -1}
             x = b + H
             if b >= Z.D:
                 r["state"] = "持有中"
@@ -80,12 +84,15 @@ def seats(Z: Tape, e: dict, capital: float, cost: L.Cost = L.Cost()) -> list[dic
                 r |= {"state": "賣不掉" if u >= Z.D else "已結清" if u == x else "延後賣出", "net": float(g * (1 - co[k]) / (1 + ci[k]) - 1), "exit": None if u >= Z.D else str(Z.M.days[u].date())}
             if b < Z.D and x < Z.D:
                 f = cost.fee + cost.etf_slip
-                r["bench"] = float(Z.bo[x] / Z.bo[b] * (1 - f - cost.etf_tax) / (1 + f) - 1)
+                net = lambda q: float(Z.bo[q] / Z.bo[b] * (1 - f - cost.etf_tax) / (1 + f) - 1)                  # noqa: E731,B023
+                r["plan_bench"] = net(x)                                                                       # 固定持有期的 0050，另外列
+                r["bench"] = net(u) if r["state"] in DONE else net(x) if r["state"] == "未成交" else None         # 這一席真正賣掉那天的 0050；還賣不掉就沒有可比的對象
+                r["exit_i"] = u if r["state"] in DONE else x if r["state"] == "未成交" else -1
             out.append(r)
     return out
 
 
-def lists(Z: Tape, logs: dict, capital: float) -> pd.DataFrame:
+def lists(Z: Tape, logs: dict, capital: float, basis: str = "rebalance_rank") -> pd.DataFrame:
     """logs＝{線: {期間: [封存]}}。每一份名單 × 期限一列；還沒到期的也在，狀態寫清楚。"""
     from . import sealtime as ST
     rows = []
@@ -98,26 +105,36 @@ def lists(Z: Tape, logs: dict, capital: float) -> pd.DataFrame:
                     continue
                 for H, g in s.groupby("H"):
                     n = g["state"].value_counts()
-                    due = g["bench"].notna().all()
+                    due = bool(g["plan_bench"].notna().all())
                     done = due and int(n.get("賣不掉", 0)) == 0 and int(n.get("缺行情", 0)) == 0
-                    v = g["net"].astype(float).fillna(0.0)
+                    v, bq = g["net"].astype(float).fillna(0.0), g["bench"].astype(float).fillna(0.0)
+                    rest = max(0.0, 1 - float(g["w"].sum()))                                                 # 沒用到的權重＝現金；0050 那邊用固定持有期補滿，兩邊比的是同一筆錢
+                    b_w = float((bq * g["w"]).sum() + rest * float(g["plan_bench"].iloc[0])) if due else None
                     rows.append({"line": key, "h": h, "date": str(e["date"]), "H": int(H), "proved": bool(p["ok"]), "why": p.get("kind") or "", "state": "已結清" if done else "還有賣不掉或缺行情" if due else "持有中", "seats": len(g), "filled": int(len(g) - n.get("未成交", 0) - n.get("缺行情", 0)), "late": int(n.get("延後賣出", 0)), "stuck": int(n.get("賣不掉", 0)),
-                                 "ret": float((v * g["w"]).sum()) if done else None, "bench": float(g["bench"].iloc[0]) if due else None, "win": int(((g["net"].astype(float) > 0) & g["state"].isin(DONE)).sum()), "beat": int(((g["net"].astype(float) > g["bench"].astype(float)) & g["state"].isin(DONE)).sum()), "settled": int(g["state"].isin(DONE).sum()),
-                                 "marked": float((v * g["w"]).sum())})
+                                 "ret": float((v * g["w"]).sum()) if done else None, "bench": b_w if done else None, "plan_bench": float(g["plan_bench"].iloc[0]) if due else None, "ret_eq": float(v.mean()) if done else None, "bench_eq": float(bq.mean()) if done else None, "exit_i": int(g["exit_i"].max()) if done else -1, "basis": basis, "win": int(((g["net"].astype(float) > 0) & g["state"].isin(DONE)).sum()), "beat": int(((g["net"].astype(float) > g["bench"].astype(float)) & g["state"].isin(DONE)).sum()), "settled": int(g["state"].isin(DONE).sum()),
+                                 "marked": float((v * g["w"]).sum()), "spec": e.get("spec")})
     return pd.DataFrame(rows)
 
 
-def summary(t: pd.DataFrame, Z: Tape) -> list[dict]:
+def summary(t: pd.DataFrame, Z: Tape, specs: dict | None = None) -> list[dict]:
     """每條線 × 期間 × 期限：到期幾份、結清幾份、不重疊幾份、費後比 0050 多多少。份數不到 24 份只報數字、不下判斷。"""
     out = []
     for (k, h, H), g in (t.groupby(["line", "h", "H"], sort=False) if len(t) else ()):
         d = g[g["proved"] & (g["state"] == "已結清")].sort_values("date")
         x = (d["ret"].astype(float) - d["bench"].astype(float)).to_numpy()
         i = np.array([Z.at(q) for q in d["date"]], int)
-        s = T.spaced(i, x, int(H)) if len(x) else {"n": 0}
+        s = T.spaced(i, x, int(H), d["exit_i"].to_numpy(int)) if len(x) else {"n": 0}
+        xe = (d["ret_eq"].astype(float) - d["bench_eq"].astype(float)).to_numpy()
+        grid = np.full(int(i.max() - i.min()) + 1, np.nan) if len(i) else np.zeros(0)                          # 依交易日曆排：沒有名單的日子留空，不把不相鄰的兩天接起來
+        if len(i):
+            grid[i - i.min()] = x
         n = int(d["settled"].sum())
-        out.append({"line": k, "h": h, "H": int(H), "lists": int(len(g)), "proved": int(g["proved"].sum()), "holding": int((g["state"] == "持有中").sum()), "done": int(len(d)), "stuck": int((g["state"] == "還有賣不掉或缺行情").sum()), "spaced": int(s.get("n") or 0), "ret": float(d["ret"].astype(float).mean()) if len(d) else None, "vs0050": float(x.mean()) if len(x) else None,
-                    "ci": T.block_mean(x, int(H) + 5) if len(x) >= 20 else None, "win": float(d["win"].sum() / n) if n else None, "beat": float(d["beat"].sum() / n) if n else None, "fill": float(d["filled"].sum() / d["seats"].sum()) if len(d) else None})
+        want = (specs or {}).get(k)
+        sp = d["spec"] if "spec" in d else pd.Series([None] * len(d), index=d.index)
+        m = (sp == want).to_numpy() if want else np.zeros(len(d), bool)                                       # 只有封存當時就記了規格、而且和登錄表相同的，才能當升級的證據
+        ss = T.spaced(i[m], x[m], int(H), d["exit_i"].to_numpy(int)[m]) if m.any() else {"n": 0}
+        out.append({"line": k, "h": h, "H": int(H), "lists": int(len(g)), "proved": int(g["proved"].sum()), "holding": int((g["state"] == "持有中").sum()), "done": int(len(d)), "stuck": int((g["state"] == "還有賣不掉或缺行情").sum()), "spaced": int(s.get("n") or 0), "handoff": int(s.get("handoff") or 0), "spec": want, "spec_ok": int(m.sum()), "spec_none": int(sp.isna().sum()), "spec_bad": int((sp.notna() & ~m).sum()) if want else 0, "spaced_spec": int(ss.get("n") or 0), "basis": str(g["basis"].iloc[0]) if "basis" in g else None, "vs0050_eq": float(xe.mean()) if len(xe) else None, "ret": float(d["ret"].astype(float).mean()) if len(d) else None, "vs0050": float(x.mean()) if len(x) else None,
+                    "ci": T.block_mean(grid, int(H) + 5) if len(x) >= 20 else None, "win": float(d["win"].sum() / n) if n else None, "beat": float(d["beat"].sum() / n) if n else None, "fill": float(d["filled"].sum() / d["seats"].sum()) if len(d) else None})
     return out
 
 
@@ -173,12 +190,18 @@ def build(B, cfg: dict, auto: dict, H_of: dict | None = None) -> dict:
     logs = {k: {h: v for h, v in hs.items() if isinstance(v, list)} for k, hs in logs.items() if isinstance(hs, dict)}
     t = lists(Z, logs, cap)
     dl = {k: {h: v for h, v in hs.items() if isinstance(v, list)} for k, hs in (auto.get("daylines") or {}).items() if isinstance(hs, dict)}
-    td = lists(Z, dl, cap) if dl else pd.DataFrame()
+    td = lists(Z, dl, cap, "fresh_rank") if dl else pd.DataFrame()
     acc = {}
     for k, hs in logs.items():
         for h, v in hs.items():
             a = account(B, v, H_of.get(h, 20), cap, int(cfg["research"]["signal_step"]), Z=Z)
             if a:
                 acc[f"{k}|{h}"] = a
-    s = summary(t, Z)
-    return {"daily": summary(td, Z) if len(td) else [], "daily_detail": td.to_dict("records") if len(td) else [], "asof": str(Z.M.days[-1].date()), "synthetic": bool(B.meta.get("synthetic")), "rows": s, "accounts": acc, "detail": t.to_dict("records"), "due_today": int((t["state"].eq("已結清") & t["proved"]).sum()) if len(t) else 0}
+    from .rc20_daily import LINES, registered_spec
+    from .loop import load_registry
+    rg = load_registry()
+    specs = {k: registered_spec(k, rg) for k in LINES}
+    s = summary(t, Z, specs)
+    last = Z.D - 1
+    new = t[(t["state"] == "已結清") & t["proved"] & (t["exit_i"] == last)] if len(t) else t                     # RC23-25：今天才第一次結清的；累計另外放 done_total
+    return {"basis": BASIS, "daily": summary(td, Z, specs) if len(td) else [], "daily_detail": td.to_dict("records") if len(td) else [], "asof": str(Z.M.days[-1].date()), "synthetic": bool(B.meta.get("synthetic")), "rows": s, "accounts": acc, "detail": t.to_dict("records"), "due_today": int(len(new)), "done_total": int((t["state"].eq("已結清") & t["proved"]).sum()) if len(t) else 0}

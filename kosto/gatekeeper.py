@@ -34,8 +34,9 @@ def check(row: dict, stopped: dict | None = None) -> dict:
     old = row.get("rebirth_of")
     if old or k in (stopped or {}):
         s = (stopped or {}).get(old or k) or {}
-        h = row.get("h") or "mid"
-        good, why = L.rebirth_ok(s.get("at") or "2100-01-01", row.get("preregistered_at") or "2000-01-01", old or k, k, int((s.get("lists") or {}).get(h, 0)), h)
+        hs = [x for x in str(row.get("h") or "all").split(",") if x in L.REBIRTH["lists"]] or list(L.REBIRTH["lists"])      # v3.58.0：沒寫期間＝三個期間都要夠，不再只看中線
+        res = [L.rebirth_ok(s.get("at") or "2100-01-01", row.get("preregistered_at") or "2000-01-01", old or k, k, int((s.get("lists") or {}).get(h, 0)), h) for h in hs]
+        good, why = all(x[0] for x in res), "；".join(dict.fromkeys(x[1] for x in res if not x[0])) or res[0][1]
         if not good:
             return {**base, "state": "blocked", "why": f"停用後重來：{why}"}
     if k in RETIRED:
@@ -49,11 +50,12 @@ def check(row: dict, stopped: dict | None = None) -> dict:
         bad = [x for x in (L.check_cap(k, v) for v in w.values()) if x]
     except Exception as e:  # noqa: BLE001
         return {**base, "state": "blocked", "why": f"權重讀不出來：{type(e).__name__}"}
-    base["fp"] = L.fingerprint(k, w if "all" not in w else None if k in L.EXEMPT else {"all": w["all"]})[:16]
+    full = L.fingerprint(k, w)                                                                        # 這一列自己的內容算出來的指紋（v3.58.0：以前例外線用程式裡寫死的那一份算，列裡被改過看不出來）
+    base["fp"] = full[:16]
     if bad:
         return {**base, "state": "blocked", "why": bad[0] + ("（這條線的例外只認登錄當時的權重，內容改了就失效）" if k in L.EXEMPT else "")}
     if k in L.EXEMPT:
-        if L.fingerprint(k) != L.EXEMPT_FP[k]:
+        if full != L.EXEMPT_FP[k] and not ("all" in w and L.exempt(k, w["all"])) or L.fingerprint(k) != L.EXEMPT_FP[k]:
             return {**base, "state": "blocked", "why": "例外的規格和登錄時不同，例外失效"}
         return {**base, "state": "exempt", "why": L.EXEMPT[k] + "；只觀察，不能升級"}
     return {**base, "state": "ok", "promotable": True, "why": "跨市場沒有重現的因子在上限內"}

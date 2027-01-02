@@ -1,4 +1,27 @@
-﻿KOSTO Lab 3.57.0　｜　2027 年 1 月 1 日（先給重點；分數與走勢看得懂；美股三大指數龍頭；產業鏈每天輪動；開盤報簡報與短影片）
+﻿KOSTO Lab 3.58.0　｜　2027 年 1 月 2 日（真實歷史先跑完；首頁先講能不能買；兩份審查 40 項逐條處理）
+
+更新有兩種做法，選一種就好：
+
+做法一（建議，平板也可以）：只傳一個檔
+1. 如果還沒裝過：GitHub 專案頁 → Add file → Create new file，檔名打 .github/workflows/install.yml，把 install_workflow_COPY.txt 的內容全部貼進去 → Commit changes。只做一次。
+2. Add file → Upload files，選 kosto_update_v3.58.0_all.zip（不要解開）→ Commit changes。哪一版都可以直接跳上來。
+3. 到 Actions 看「Kosto 安裝更新包」變綠勾，最後到 Streamlit 按一次 Reboot。
+
+做法二：自己解開上傳
+已經是 3.57.0 的人用 kosto_update_v3.58.0_from_v3.57.0.zip；3.56.0 的人用 kosto_update_v3.58.0_from_v3.56.0.zip。解開後把 kosto-lab 裡面的東西全部上傳，不到 100 個檔。
+
+可以不做的一步：.github/workflows/morning.yml 多了兩行（短影片另外存檔，日報比較小）。打開那個檔 → 鉛筆 → 全選，貼上 morning_workflow_COPY.txt 的內容 → Commit。沒貼也能用。
+
+更新後：
+1. 「驗效 → 歷史驗效」第一頁馬上看得到真實歷史的結果，不用等。
+2. 第一次每日研究會整套重跑，比平常久。跑完以後，「短中長線放在一起看 → 三個期間分工」才會有新的中線名單。
+3. 01/05（二）是 R23-M 的第一天，那天晚上以前更新好。
+
+詳細說明：docs/v3.58.0_notes.md。還沒解決的事：docs/v3580/unresolved.md。現在因模型新增的部位上限是 0%。仍待實證。
+
+（以下為 3.57.0 說明，仍適用；更新改用上面兩種做法）
+
+KOSTO Lab 3.57.0　｜　2027 年 1 月 1 日（先給重點；分數與走勢看得懂；美股三大指數龍頭；產業鏈每天輪動；開盤報簡報與短影片）
 
 更新有兩種做法，選一種就好：
 

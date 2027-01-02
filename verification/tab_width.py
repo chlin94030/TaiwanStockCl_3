@@ -33,12 +33,15 @@ with sync_playwright() as p:
             pg.goto(f"{URL}/{u}", timeout=120000)
             pg.wait_for_selector("[data-testid=stMain] [data-testid=stMarkdownContainer]", timeout=60000, state="attached")
             settle(pg, 5)
-            tabs = [t.inner_text().strip() for t in pg.query_selector_all("[data-testid=stMain] [role=tab]") if t.is_visible()]
+            tabs = [(not t.evaluate("e=>!!e.closest('[role=tabpanel]')"), t.inner_text().strip()) for t in pg.query_selector_all("[data-testid=stMain] [role=tab]") if t.is_visible()]
+            tabs = [t for _, t in sorted(tabs, key=lambda x: x[0])]                               # 第一個分頁裡面的小分頁先點；先換到別的分頁就點不到了
             for t in list(dict.fromkeys(tabs)):
                 try:
                     pg.get_by_role("tab", name=t, exact=True).first.click(timeout=8000)
                 except Exception as e:  # noqa: BLE001
                     print(w, u, t, "點不到", str(e)[:80], flush=True)
+                    bad.append((w, u, t, "點不到"))
+                    n += 1
                     continue
                 settle(pg, 1.6)
                 r, o = pg.evaluate(BASE), pg.evaluate(OVER)

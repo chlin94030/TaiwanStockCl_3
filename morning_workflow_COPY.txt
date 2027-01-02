@@ -50,6 +50,8 @@ jobs:
           gh release download "$RESEARCH_TAG" -p "morning_hist.json" -D prev --clobber || echo "尚無日報歷史"
           gh release download "$RESEARCH_TAG" -p "gapcast.json" -D prev --clobber || echo "尚無開盤前預測封存"
       - name: 產生盤前日報
+        env:
+          GH_TOKEN: ${{ github.token }}      # v3.58.0 短影片另存成 morning.mp4（日報本身小於 300 KB）；沒有這一行也能跑，影片改回包在日報裡
         run: python cli.py morning --hist prev/morning_hist.json --prev prev/morning.json ${{ github.event_name == 'workflow_dispatch' && '--force' || '' }}
       - name: 發布到 App
         env:

@@ -95,7 +95,7 @@ def test_scorebook_uses_same_day_pool_average_and_orders_buckets():
         fw.append(.001 * s + r.normal(0, .02, 200) + r.normal(0, .05))                                                    # 整天的漲跌（大盤）不能算到分數頭上
     b = SB.table(sc, fw)
     ex = [q["ex"] for q in b["rows"]]
-    assert b["dates"] == 30 and ex == sorted(ex) and sum(q["ex"] * q["n"] for q in b["rows"]) == pytest.approx(0, abs=1e-9)
+    assert b["dates"] == 30 and ex == sorted(ex) and sum(q["ex"] * q["n"] for q in b["rows"]) / sum(q["n"] for q in b["rows"]) == pytest.approx(0, abs=5e-4)      # v3.58.0 每天一票、不再依檔數加權，所以不會剛好是 0
     assert SB.table([np.ones(5)], [np.ones(5)])["rows"] == []
 
 
@@ -463,7 +463,7 @@ def test_registered_ideas_disclose_earlier_failures():
     t = (ROOT / "docs/v3.57.0_protocol.md").read_text(encoding="utf-8")
     assert "補充揭露" in t and all(x in t for x in ("−4.2／−3.8／−3.5", "−19.3", "三次都沒有通過"))
     src = (ROOT / "app.py").read_text(encoding="utf-8")
-    assert "以前測過類似的規則" in src and "每年少賺約 4 點" in src
+    assert "真實歷史 2021–26：每年少賺 1～2 點" in src and "兩個都不建議" in src                                # v3.58.0 換成真實歷史重跑的數字
 
 
 def test_down_day_groups_are_formed_the_day_before():

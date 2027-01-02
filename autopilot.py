@@ -20,6 +20,7 @@ from pathlib import Path
 import pandas as pd
 
 from kosto import autopilot as AP
+from kosto import duty as DY
 
 ART, STATUS = Path("artifacts"), Path(os.getenv("KOSTO_STATUS") or "status/status.json")
 REPO, TAG = os.getenv("GITHUB_REPOSITORY"), "kosto-research"
@@ -114,7 +115,10 @@ def cmd_track(a, st):
     df = q.fetch(ch)
     if not len(df):
         return AP.record(st, "track", "", "failed", a.t0, AP.now_tw(), note=q.error or "沒有報價")
-    AP.dump(AP.track(w, df, AP.now_tw(), AP.read(ART / "intraday.json")), ART / "intraday.json")
+    now = AP.now_tw()
+    ok, n = AP.fresh_rate(df, now)
+    st = AP.note_quotes(st, now, ok, n)
+    AP.dump({**AP.track(w, df, now, AP.read(ART / "intraday.json")), "fresh": [ok, n], "fuse": AP.fuse(st, str(now.date()))}, ART / "intraday.json")
     push("intraday.json")
     st["gates"] = {**(st.get("gates") or {}), "track": AP.now_tw().isoformat()}
     return AP.record(st, "track", "盤中", "ok", a.t0, AP.now_tw(), note=f"{len(df)} 檔報價")
@@ -218,6 +222,7 @@ def cmd_watch(a, st):
                 busy.add(w)
     now = AP.now_tw()
     c = AP.check(st, AP.read(STATUS), now, assets)
+    st = DY.note(st, c, AP.last_trading(now, (23, 59) if AP.is_trading(now.normalize().tz_localize(None)) else (0, 0)), now)      # v3.58.0 應跑台帳：每天每一項有沒有準時，事後補做不改記
     st, go, ev = AP.react(st, c, now, busy)
     st["checks"], st["heartbeat"] = c, now.isoformat()
     for x in c:

@@ -297,7 +297,7 @@ def render(slides: list[dict], out: Path | str, date: str = "", crf: int = 27) -
     return {"sec": round(n / FPS, 1), "bytes": Path(out).stat().st_size, "frames": n, "took": round(time.time() - t0, 1)}
 
 
-def attach(rep: dict, out: Path | str, log=lambda *_: None) -> dict:
+def attach(rep: dict, out: Path | str, log=lambda *_: None, put=None) -> dict:
     """盤前日報那一步呼叫：產生影片並放進日報（base64）。失敗就照實寫原因，日報照常發布。"""
     from . import slides as S
     try:
@@ -306,6 +306,12 @@ def attach(rep: dict, out: Path | str, log=lambda *_: None) -> dict:
         if x["bytes"] > MAX_BYTES:
             return {**x, "why": "檔案太大，沒有放進日報"}
         log(f"開盤報短影片：{x['sec']} 秒、{x['bytes'] / 1e6:.2f} MB（{x['took']} 秒畫完）")
+        if put is not None:                                                     # v3.58.0（RC23-08）：能另外上傳就不塞進日報，日報從 1 MB 多降到 300 KB 以下
+            try:
+                put(out)
+                return {**x, "mime": "video/mp4", "asset": Path(out).name}
+            except Exception as e:  # noqa: BLE001
+                log(f"短影片另外上傳沒成功，改放在日報裡：{type(e).__name__}: {str(e)[:80]}")
         return {**x, "mime": "video/mp4", "b64": base64.b64encode(Path(out).read_bytes()).decode("ascii")}
     except Exception as e:  # noqa: BLE001
         log(f"開盤報短影片沒做成（不影響日報）：{type(e).__name__}: {e}")

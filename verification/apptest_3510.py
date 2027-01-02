@@ -88,13 +88,15 @@ def main() -> dict:
         FR.expected_data_day, QT.market_phase = (lambda *a, **k: pd.Timestamp("2026-10-23")), (lambda now=None: "盤前")
         try:
             at, x, u = page("home")
-            c, q = cells(x)
-            q = dict(q)
-            k, s = road(x)
-            assert c == "" and q["因模型可新增"].startswith("0%") and re.search(r"<h1>中線 \d+ 檔", x) and k >= 1
-            stop = re.search(r"卡在<b>(.*?)</b>", s)[1]
-            out["新鮮"] = {**q, "關卡": k, "卡在": stop}
-            pos = [x.index(z) for z in ("class='kd-hd", "<section class='lx'>", "class='lx-pl'", "class='kd-ts n3'")]
+            hd = re.search(r"<section class='kd-hd[^']*'>.*?</section>", x, re.S)[0]                                 # v3.58.0 第一張卡：狀態、三個實數、六道關卡（點開）
+            box = re.findall(r"<span class='t'>(.*?)</span><b class='n'>(.*?)</b>", hd)
+            step = re.findall(r"<li class='(ok|no|lt)'><i>.</i><b>(.*?)</b><span>(.*?)</span>", hd)
+            assert "<h1>今天只觀察" in hd and "因模型可新增 <b>0%</b>" in hd and len(box) == 3 and len(step) == 6
+            k = sum(a == "ok" for a, *_x in step)
+            stop = next(b for a, b, _c in step if a == "no")
+            assert 1 <= k < 6 and f"第 {k + 1} 關，{stop}" in hd
+            out["新鮮"] = {**{a: re.sub(r"<[^>]+>", "", b) for a, b in box}, "關卡": k, "卡在": stop}
+            pos = [x.index(z) for z in ("class='kd-hd", "<section class='lx'>", "class='lx-pl'", "class='kd-ts n4'")]
             assert pos == sorted(pos) and not u, pos                                                                 # 先看能不能用、停在哪一關，再看名單；沒有照片
             assert x[pos[0]:pos[3]].count("只供觀察") <= 2, x[pos[0]:pos[3]].count("只供觀察")
             # 風控：不能做的原因在金額前面

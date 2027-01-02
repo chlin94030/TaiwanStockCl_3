@@ -113,7 +113,7 @@ def test_unknown_stopped_and_reused_ids_are_blocked():
     kx = next(r for r in rows if r["variant_id"] == "KX")
     assert G.review([kx, {**kx, "weights": {"f_ep": 1.0}}])[1]["state"] == "blocked"
     stop = {"W1": {"at": "2027-01-04", "lists": {"mid": 12}}}
-    new = {"variant_id": "W1b", "rebirth_of": "W1", "kind": "line", "counts_toward_N": True, "preregistered_at": "2027-03-01", "weights": {"f_ep": 1.0}}
+    new = {"variant_id": "W1b", "rebirth_of": "W1", "kind": "line", "counts_toward_N": True, "preregistered_at": "2027-03-01", "h": "mid", "weights": {"f_ep": 1.0}}
     assert G.check(new, stop)["state"] == "blocked" and G.check({**new, "preregistered_at": "2027-07-05"}, stop)["state"] == "ok"
 
 
@@ -140,8 +140,8 @@ def test_nothing_is_scored_without_evidence_and_the_denominator_stays_ten():
 
 
 def test_the_shipped_scores_match_the_scorer():
-    t = pd.read_csv(ROOT / "docs/v3570/score_components.csv", encoding="utf-8-sig")
-    c = pd.read_csv(ROOT / "docs/v3570/factors/catalog.csv", encoding="utf-8-sig").set_index("id")
+    t = pd.read_csv(ROOT / "docs/v3580/score_components.csv", encoding="utf-8-sig")
+    c = pd.read_csv(ROOT / "docs/v3580/factors/catalog.csv", encoding="utf-8-sig").set_index("id")
     assert set(t["因子"]) == set(REGISTRY) and len(t) == 73 * 3 * 5 and set(t["狀態"]) == {"已驗", "待證"}
     m = t[t["期間"] == "中線"].groupby("因子")["實得"].sum()
     assert all(abs(m[k] - c.at[k, "證據分三版"]) < 1e-9 for k in REGISTRY) and t[(t["欄"] == "正式前瞻")]["實得"].isna().all()
@@ -186,8 +186,8 @@ def test_the_app_report_ships_the_fingerprint():
 
 # ---------------------------------------------------------------- 字典
 def test_every_dictionary_row_points_at_code_or_says_why_not():
-    t = pd.read_csv(ROOT / "docs/v3570/factors/factor_registry.csv", encoding="utf-8-sig", dtype=str).fillna("")
-    c = pd.read_csv(ROOT / "docs/v3570/factors/catalog.csv", encoding="utf-8-sig")
+    t = pd.read_csv(ROOT / "docs/v3580/factors/factor_registry.csv", encoding="utf-8-sig", dtype=str).fillna("")
+    c = pd.read_csv(ROOT / "docs/v3580/factors/catalog.csv", encoding="utf-8-sig")
     assert len(t) == len(c) >= 430 and t["factor_id"].is_unique and not t["code_ref"].str.contains("見總表").any() and (t["code_ref"] != "").all()
     has = t["module"] != ""
     for r in t[has].itertuples():

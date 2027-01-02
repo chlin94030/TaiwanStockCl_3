@@ -85,7 +85,7 @@ def main() -> dict:
             assert z["blocked_designs"]["all"] == {"mid": 81, "short": 81, "long": 27}[h] and z["tried"] > 40
             assert f"{len(z['rows']) - 1}" and all(r["id"] == "B0R" or r["name"] in b for r in z["rows"]), lab                # 每一個參賽者（含沒過的）都列得到
         b = tab(at, "每天封存與預警")
-        assert b.count("權重寫死") == 12 and b.count("規則寫死") == 6 and "失效預警" in b and "重新最佳化的提案" in b
+        assert b.count("權重寫死") == 13 and b.count("規則寫死") == 6 and "失效預警" in b and "重新最佳化的提案" in b
         b = tab(at, "資料缺口")
         assert all(q["what"] in b and q["collect"][:12] in b for q in rc["blocked"])
         assert "內部互抵" in tab(at, "三個期間合起來")

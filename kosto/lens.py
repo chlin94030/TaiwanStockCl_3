@@ -120,20 +120,29 @@ def row(r: dict, kw: dict, ref: tuple) -> str:
     hot = FA.risk_word(r["pos"].get("calm")) == "高"
     q = bad(r)
     risk = f"<span class='rq{' hot' if hot else ''}' title='最近兩年任意抱 {kw.get('days') or ''} 天，二十次裡最差的那一次'>壞的 {kw.get('days') or ''} 天<b>−{abs(100 * q):.0f}%</b></span>" if q is not None else "<span class='rq'></span>"
-    return (f"<details class='lx-r'><summary><span class='no'>{esc(r['rank'])}</span><div class='nm'><b>{esc(r['name'] or r['t'])}</b>{f'<em class=hv>已有</em>' if r.get('held') else ''}<span>{esc(r['t'])}　{esc(r['sector'])}</span>"
+    return (f"<details class='lx-r'><summary><span class='no'>{esc(r['rank'])}</span><div class='nm'><b>{esc(r['name'] or r['t'])}</b>{f'<em class=hv>已有</em>' if r.get('held') else ''}{_tag(r)}<span>{esc(r['t'])}　{esc(r['sector'])}</span>"
             f"<span class='px'><b>{r.get('px') or '–'}</b>{_pct(r.get('pct'))}</span></div><div class='sp'>{RD.trend(r.get('spark')) or DK.spark(r.get('spark'), 96, 34)}</div>{bars(r, ref)}<p class='wy'>{_q60(r)}{esc(why(r, ref))}</p>{risk}{ring(s100(r.get('pts')))}</summary>"
             f"<div class='kd-bd in'><div class='rd-2'>{RD.figure(r.get('win'), str(r['name'] or r['t']))}<div>{sums(r)}{RD.lost_html(r)}</div></div>{_five(r, ref)}<details class='lx-m'><summary>逐項數字、價位、什麼情況算看錯</summary>{DK._more(r, kw, False)}</details>"
             f"<p class='go'><a href='./stock?s={esc(r['t'])}' target='_self'>看{esc(r['name'] or r['t'])}的完整診斷</a></p></div></details>")
 
 
-def board(rs: list[dict], share: dict | None = None, **kw) -> str:
-    """名單：一檔一列。"""
+def _tag(r: dict) -> str:
+    """同一檔也在哪幾張名單裡：三期都選到只算一檔，不是三個理由（v3.58.0）。"""
+    x = r.get("also") or []
+    return f"<span class='lx-tag' title='{'、'.join(f'{esc(z)} {s:.0f} 分' for z, s in x)}；同一檔，不是 {len(x)} 個理由'><i>{''.join(esc(z[0]) for z, _ in x)}</i></span>" if len(x) >= 2 else ""
+
+
+def board(rs: list[dict], share: dict | None = None, top: int = 0, **kw) -> str:
+    """名單：一檔一列。top＞0 時只先列前幾檔，其餘收起來（首頁用）。"""
     if not rs:
         return ""
     ref = DK.refs(share)
     hd = ("<div class='hd' aria-hidden='true'><span></span><span>股票</span><span class='sp'>近 60 日漲跌</span><span class='eqh'>四個面向贏過同池多少</span><span class='wy'>最主要的理由</span><span class='rq'>風險</span><span class='sc'>總分<small>滿分 100</small></span></div>")
     nt = "空心柱只當參考。" if ref else ""
-    return (f"<section class='lx'>{hd}{''.join(row(r, kw, ref) for r in rs)}<p class='nt'>50 分＝同池平均，100 分＝每一項都第一；不是上漲機率。{nt}</p></section>")
+    li = [row(r, kw, ref) for r in rs]
+    k = top if 0 < top < len(li) else len(li)
+    rest = f"<details class='lx-rest'><summary>其他 {len(li) - k} 檔<span>{esc('、'.join(str(r['name'] or r['t']) for r in rs[k:k + 3]))}{'…' if len(li) - k > 3 else ''}</span></summary>{''.join(li[k:])}</details>" if k < len(li) else ""
+    return (f"<span id='kq-list'></span><section class='lx'>{hd}{''.join(li[:k])}{rest}<p class='nt keep'><b>分數是同池排序，不是勝率，也不是上漲機率。</b>50 分＝同池平均，100 分＝每一項都第一；點開看扣了哪些分。{nt}</p></section>")
 
 
 # ------------------------------------------------------------------ 位置圖：分數 × 風險
@@ -236,6 +245,12 @@ def card(title: str, sub: str, body: str) -> str:
     return f"<section class='lx-cd'><div class='hh' role='heading' aria-level='2'>{esc(title)}<small>{esc(sub)}</small></div>{body}</section>" if body else ""
 
 
+def folds(xs: list[tuple[str, str, str]]) -> str:
+    """次要的圖收成一行（v3.58.0）：標題、一句話；點開才展開。xs＝[(標題, 一句話, 內容)]，沒有內容的不列。"""
+    li = "".join(f"<details><summary><b>{esc(a)}</b><span>{esc(b)}</span></summary>{c}</details>" for a, b, c in xs if c)
+    return f"<div class='lx-fd'>{li}</div>" if li else ""
+
+
 def pair(a: str, b: str) -> str:
     return f"<div class='lx-2'>{a}{b}</div>" if a or b else ""
 
@@ -283,8 +298,7 @@ def headline(rs: list[dict], zh: str) -> str:
     v = [q for q in v if q[0] is not None]
     if not v:
         return f"{esc(zh)}名單 {len(rs)} 檔" if rs else f"今天的{esc(zh)}名單沒有符合條件的股票"
-    a, n = max(v, key=lambda q: q[0])
-    return f"{esc(zh)} {len(rs)} 檔，<span class='nb'>{esc(n)} {a:.0f} 分</span><span class='nb'>最高</span>"
+    return f"{esc(zh)}研究名單 <span class='nb'>{len(rs)} 檔</span>"                                       # v3.58.0 不再用「誰幾分最高」當標題：那像是叫人買，底下卻寫可新增 0%
 
 
 def market(px: float, chg: str, line, dist: float | None, breadth: float | None, kv: list[tuple]) -> str:
@@ -325,6 +339,7 @@ CSS = """
 
 .stMarkdown ul.lx-pf { list-style:none; margin:0 !important; padding:0 !important; } .lx-pf li { display:grid; grid-template-columns:128px minmax(0,1fr) 54px 74px; gap:0 14px; align-items:center; margin:0 !important; padding:8px 0 !important; border-top:1px solid var(--line2); font-size:13px !important; } .lx-pf li:first-child { border-top:0; } .lx-pf li.cnt { --k:var(--ksize); } .lx-pf li:not(.cnt) + li.cnt { border-top:1px solid var(--line); margin-top:4px !important; } .lx-pf li > span { display:flex; align-items:center; gap:6px; font-weight:500; color:var(--strong); white-space:nowrap; } .lx-pf i { position:relative; display:block; height:18px; } .lx-pf i::before { content:''; position:absolute; left:0; right:0; top:8.5px; height:1px; background:var(--line2); } .lx-pf s { position:absolute; left:50%; top:0; bottom:0; width:1.5px; background:var(--faint); } .lx-pf u { position:absolute; top:6px; height:6px; border-radius:3px; background:var(--k); opacity:.3; text-decoration:none; } .lx-pf i b { position:absolute; top:3px; width:12px; height:12px; margin-left:-6px; border-radius:50%; background:var(--panel); border:2px solid var(--k); } .lx-pf .ok i b { background:var(--k); } .lx-pf .ok u { opacity:.55; } .lx-pf strong { font-size:14px; font-weight:600; text-align:right; color:var(--strong); font-variant-numeric:tabular-nums; } .lx-pf em { font-style:normal; font-size:12.5px; color:var(--muted); } .lx-pf .ok em { color:var(--accent); font-weight:600; }
 
+@media (max-width:1100px) { .stMarkdown .lx-fd { grid-template-columns:minmax(0,1fr); } } .lx-fd { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; align-items:start; margin:0 0 18px; } .lx-fd > details > summary { list-style:none; cursor:pointer; display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 10px; min-height:28px; padding:12px 18px; background:var(--panel); border:1px solid var(--edge); border-radius:12px; } .lx-fd > details > summary::-webkit-details-marker { display:none; } .lx-fd > details > summary::before { content:'›'; display:inline-block; width:10px; color:var(--accent); font-weight:600; transition:transform .15s ease; } .lx-fd > details[open] > summary::before { transform:rotate(90deg); } .lx-fd summary b { font-size:14.5px; font-weight:600; color:var(--strong); } .lx-fd summary span { font-size:12.5px; color:var(--muted); } .lx-fd > details[open] { grid-column:1 / -1; } .lx-fd > details > .lx-cd { margin:8px 0 0; } @media (max-width:760px) { .lx-fd { grid-template-columns:1fr; gap:8px; } .lx-fd > details > summary { padding:11px 16px; } }
 /* ---- 頁首三格 */
 .lx-3 { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); position:relative; z-index:2; } .kd-hd .lx-v { display:block; min-width:0; padding:2px 18px 0; border-left:1px solid rgb(255 255 255/.16); text-decoration:none !important; } .kd-hd .lx-3 > :first-child { border-left:0; padding-left:0; } .kd-hd .lx-v .t { display:block; font-size:12px !important; line-height:1.5; color:rgb(255 255 255/.66) !important; margin:0; white-space:nowrap; } .kd-hd .lx-v .v { display:flex; align-items:center; gap:10px; height:34px; margin:0 !important; font-size:inherit !important; } .stMarkdown .kd-hd .lx-v p { font-size:12.5px !important; line-height:1.55 !important; color:rgb(255 255 255/.78) !important; margin:0 !important; } .kd-hd .lx-v p b { font-weight:600; color:#fff; } .kd-hd .lx-v p em { font-style:normal; color:rgb(255 255 255/.62); margin-left:7px; white-space:nowrap; }
 .lx-v .big { font-size:26px; font-weight:600; color:#fff; letter-spacing:-.02em; } .lx-v .seg { display:flex; gap:3px; } .lx-v .seg i { width:9px; height:9px; border-radius:2px; background:rgb(255 255 255/.18); } .lx-v .seg .on { background:#9db9f5; } .lx-v .seg .at { background:#e9b14c; } .lx-v .dots { display:flex; gap:7px; } .lx-v .dots i { width:13px; height:13px; border-radius:50%; border:1.5px solid rgb(255 255 255/.42); } .lx-v .dots .on { background:#9db9f5; border-color:#9db9f5; }

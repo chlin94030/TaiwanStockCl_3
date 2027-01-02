@@ -7,41 +7,90 @@ import pandas as pd
 SEED = 20261230
 
 
-def block_mean(x: np.ndarray, L: int, B: int = 2000, seed: int = SEED) -> dict:
-    """依日期排好的一串數字的平均與 90%／95% 區間：環狀區塊重抽，一塊 L 個。L 要比持有期長，重疊的部分才會一起被抽到。"""
+MIN_BLOCKS = 5                                                       # 不到五個完整區塊只描述、不推論（RC23-12）
+
+
+def ranks(x: np.ndarray) -> np.ndarray:
+    """0～1 的百分位，同值用平均秩；全部一樣＝全部 .5。缺值維持缺值（RC23-06、17：以前同值照欄位順序排，兩個常數陣列會算出相關 1）。"""
     x = np.asarray(x, float)
-    x = x[np.isfinite(x)]
-    n = len(x)
-    if n < 20:
-        return {"n": n, "mean": float(x.mean()) if n else None}
-    L = int(min(max(1, L), max(1, n // 4)))
-    rng = np.random.default_rng([seed, n, L])
-    s = rng.integers(0, n, (B, int(np.ceil(n / L))))
-    c = np.r_[0.0, np.cumsum(np.r_[x, x[:L]])]
-    m = (c[s + L] - c[s]).sum(1) / (s.shape[1] * L)
-    mu = float(x.mean())
-    return {"n": n, "mean": mu, "lo": float(np.quantile(m, .05)), "hi": float(np.quantile(m, .95)), "lo95": float(np.quantile(m, .025)), "hi95": float(np.quantile(m, .975)), "p": float((np.sum(m - mu >= mu) + 1) / (B + 1)), "block": L}
+    out = np.full(len(x), np.nan)
+    k = np.flatnonzero(np.isfinite(x))
+    n = len(k)
+    if not n:
+        return out
+    o = k[np.argsort(x[k], kind="stable")]
+    v = x[o]
+    head = np.r_[True, v[1:] != v[:-1]]
+    g = np.cumsum(head) - 1
+    lo = np.flatnonzero(head)
+    hi = np.r_[lo[1:], n] - 1
+    out[o] = ((lo + hi) / 2 + .5)[g] / n
+    return out
 
 
-def spaced(days_i: np.ndarray, x: np.ndarray, H: int) -> dict:
-    """不重疊的份數：前一份賣掉以後才接下一份。每一種起點各算一次，回傳份數、平均的中位數與範圍。days_i＝第幾個交易日。"""
+def rank_ic(s: np.ndarray, r: np.ndarray, least: int = 10) -> float:
+    """等級相關：先留下兩邊都有值的，再各自排名。任何一邊沒有差異 → 不可估（NaN），不是 0 也不是 1。"""
+    s, r = np.asarray(s, float), np.asarray(r, float)
+    k = np.isfinite(s) & np.isfinite(r)
+    if k.sum() < least:
+        return float("nan")
+    a, b = ranks(s[k]), ranks(r[k])
+    return float(np.corrcoef(a, b)[0, 1]) if a.std() > 1e-12 and b.std() > 1e-12 else float("nan")
+
+
+def block_mean(x: np.ndarray, L: int, B: int = 2000, seed: int = SEED) -> dict:
+    """依日期排好的一串數字的平均與 90%／95% 區間：環狀區塊重抽，一塊 L 格。L 要比持有期長，重疊的部分才會一起被抽到。
+    RC23-12：① 區塊不再為了樣本少而縮短；有效區塊不到 MIN_BLOCKS 就只給平均，不給區間與 p。② 缺的日子留在原位，不會把不相鄰的兩天接在一起。"""
+    x = np.asarray(x, float)
+    k = np.flatnonzero(np.isfinite(x))
+    n = len(k)
+    if not n:
+        return {"n": 0, "mean": None, "block_want": int(L)}
+    x = x[k[0]: k[-1] + 1]
+    L = int(max(1, L))
+    mu = float(np.nanmean(x))
+    eff = n / L
+    base = {"n": n, "mean": mu, "block_want": L, "blocks": round(eff, 2)}
+    if n < 20 or eff < MIN_BLOCKS:
+        return {**base, "block": None, "why": f"有效區塊 {eff:.1f} 個，不到 {MIN_BLOCKS} 個：只描述，不推論"}
+    N = len(x)
+    rng = np.random.default_rng([seed, N, L])
+    s = rng.integers(0, N, (B, int(np.ceil(N / L))))
+    ok = np.isfinite(x)
+    z = np.where(ok, x, 0.0)
+    c, d = np.r_[0.0, np.cumsum(np.r_[z, z[:L]])], np.r_[0, np.cumsum(np.r_[ok, ok[:L]])]
+    m = (c[s + L] - c[s]).sum(1) / np.maximum((d[s + L] - d[s]).sum(1), 1)
+    return {**base, "lo": float(np.quantile(m, .05)), "hi": float(np.quantile(m, .95)), "lo95": float(np.quantile(m, .025)), "hi95": float(np.quantile(m, .975)), "p": float((np.sum(m - mu >= mu) + 1) / (B + 1)), "block": L}
+
+
+def chain(entry: np.ndarray, exits: np.ndarray, start: int, touch: bool = False) -> list[int]:
+    """從第 start 份開始，前一份真的賣掉以後才接下一份。touch＝允許同一個開盤賣出再買進。"""
+    pick, i, n = [], int(start), len(entry)
+    while i < n:
+        pick.append(i)
+        e = exits[i]
+        i = max(i + 1, int(np.searchsorted(entry, e, side="left" if touch else "right")))
+    return pick
+
+
+def spaced(days_i: np.ndarray, x: np.ndarray, H: int, exits: np.ndarray | None = None) -> dict:
+    """不重疊的份數：前一份賣掉以後才接下一份。每一種起點各算一次，回傳份數、平均的中位數與範圍。days_i＝名單是第幾個交易日（隔天進場）。
+    RC23-05：exits＝每一份「最後一席真正賣掉」是第幾天；有延後賣出時用它，不再假設都在 H 天後賣掉。handoff＝同一個開盤就接棒時的份數，另外列。"""
     o = np.argsort(days_i, kind="stable")
-    d, x = np.asarray(days_i)[o], np.asarray(x, float)[o]
+    d, x = np.asarray(days_i, int)[o], np.asarray(x, float)[o]
+    u = d + 1 + int(H) if exits is None else np.maximum(np.asarray(exits, int)[o], d + 1)
     k = np.isfinite(x)
-    d, x = d[k], x[k]
+    d, x, u = d[k], x[k], u[k]
     if not len(d):
         return {"n": 0}
-    out, n = [], 0
-    for s in np.unique(np.searchsorted(d, np.arange(d[0], d[0] + H + 1), side="left")):
-        if s >= len(d):
-            break
-        pick, i = [], int(s)
-        while i < len(d):
-            pick.append(i)
-            i = int(np.searchsorted(d, d[i] + H + 1, side="left"))
+    e = d + 1
+    out, n, t = [], 0, 0
+    last = int(np.searchsorted(e, u[0], side="right"))
+    for s in range(0, min(len(d), last + 1)):
+        pick = chain(e, u, s)
         out.append(float(x[pick].mean()))
-        n = max(n, len(pick))
-    return {"n": n, "median": float(np.median(out)), "worst": float(min(out)), "best": float(max(out)), "starts": len(out), "positive": float(np.mean(np.array(out) > 0))}
+        n, t = max(n, len(pick)), max(t, len(chain(e, u, s, True)))
+    return {"n": n, "handoff": t, "median": float(np.median(out)), "worst": float(min(out)), "best": float(max(out)), "starts": len(out), "positive": float(np.mean(np.array(out) > 0))}
 
 
 def cells(dates, state) -> np.ndarray:

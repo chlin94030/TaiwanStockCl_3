@@ -1,4 +1,4 @@
-"""3.56.0 守候接力的整晚模擬（給審查者重跑；只用標準函式庫，不連網）。
+"""3.58.0 守候接力的整晚模擬（給審查者重跑；只用標準函式庫，不連網）。
 
 用的是正式程式 scripts/fresh_check.py 的 decide()（3.55.0 起就在用的判斷）與 wait()／tally()／pending()（3.56.0 新增），只換掉時鐘、證交所與 GitHub。
 假設（不是量到的）：每一個定時觸發各自有 p 的機會真的被 GitHub 執行，晚到 0～60 分鐘；收盤價 14:40～15:10、法人 15:50～16:30、融資券 21:00～21:40 公布；每跑一輪 25 分鐘。
@@ -34,9 +34,14 @@ def crons(name: str) -> list[float]:
 PIPE, AUTO = crons("pipeline.yml"), crons("autopilot.yml")
 
 
-def night(rng: random.Random, p: float, relay: bool, auto: bool, near: float = 1e9) -> dict:
-    """一個交易日：回傳每一樣東西進到 App 的時間、守候占用的分鐘數、跑了幾輪。near＝離公布還有幾分鐘以內才守（3.56.0 沒有這個限制；有限制的是候選，正式程式沒有做）。"""
-    soon = lambda m: (lambda q: q is not None and (q[3] - M(m)).total_seconds() / 60 <= near)(FC.pending(st, M(m), HOL))      # noqa: E731
+WIDE = {k: 1e9 for k in FC.NEAR}                                       # 3.56.0、3.57.0：整段空檔都守
+SAVE = dict(FC.NEAR)                                                   # 3.58.0 的正式設定
+
+
+def night(rng: random.Random, p: float, relay: bool, auto: bool, near: dict = WIDE, longest: float = 320 * 60) -> dict:
+    """一個交易日：回傳每一樣東西進到 App 的時間、守候占用的分鐘數、跑了幾輪。near＝離公布還有幾分鐘以內才守（3.56.0 沒有這個限制；3.58.0 有）。"""
+    FC.NEAR, FC.WAIT_MAX = near, longest
+    soon = lambda m: (lambda q: q is not None and (q[3] - M(m)).total_seconds() / 60 <= near.get(q[0], 60))(FC.pending(st, M(m), HOL))      # noqa: E731
     late = lambda xs: [x + rng.uniform(0, 60) for x in xs if rng.random() < p]                         # noqa: E731
     trig = sorted([(x, "schedule") for x in late(PIPE)] + ([(x, "feed") for x in late(AUTO)] if auto else []))
     pub = {"price": rng.uniform(880, 910), "institutional": rng.uniform(950, 990), "margin": rng.uniform(1260, 1300), "seal": 23 * 60.0}
@@ -47,7 +52,7 @@ def night(rng: random.Random, p: float, relay: bool, auto: bool, near: float = 1
         if t < free or t >= 24 * 60 + 470:                                                              # 有人在跑或在守：這次馬上結束
             continue
         now = [M(t)]
-        if (ev == "feed" and FC.pending(st, now[0], HOL) is None) or (relay and near < 1e9 and not soon(t)):
+        if (ev == "feed" and FC.pending(st, now[0], HOL) is None) or (relay and not soon(t)):
             continue
         if relay:
             slept = lambda s: now.__setitem__(0, now[0] + dt.timedelta(seconds=s))                      # noqa: E731
@@ -77,11 +82,15 @@ def night(rng: random.Random, p: float, relay: bool, auto: bool, near: float = 1
     return {"got": got, "idle": idle, "n": n}
 
 
+PLANS = (("3.55.0：每次看一眼", False, False, WIDE, 320 * 60), ("3.57.0：整段空檔都守＋autopilot.yml", True, True, WIDE, 320 * 60), ("只守最後 60 分鐘", True, True, dict.fromkeys(SAVE, 60), 150 * 60), ("3.58.0：最後 60 分鐘，封存放寬到 110 分鐘", True, True, SAVE, 150 * 60),
+         ("最後 120 分鐘，封存 150 分鐘", True, True, {**dict.fromkeys(SAVE, 120), "seal": 150}, 180 * 60))
+
+
 def main(days: int = 2000, out: str = "") -> list[dict]:
     rows = []
     for p in (.03, .05, .10, .20, .30, .50, 1.0):
-        for zh, relay, auto, near in (("3.55.0：每次看一眼", False, False, 1e9), ("3.56.0：守候接力", True, False, 1e9), ("3.56.0：守候接力＋autopilot.yml", True, True, 1e9), ("候選（沒有做）：公布前 60 分鐘內才守＋autopilot.yml", True, True, 60)):
-            r = [night(random.Random(1000 * int(p * 100) + i), p, relay, auto, near) for i in range(days)]
+        for zh, relay, auto, near, lim in PLANS:
+            r = [night(random.Random(1000 * int(p * 100) + i), p, relay, auto, near, lim) for i in range(days)]
             have = lambda k, by: round(100 * sum(x["got"].get(k, 9e9) <= by for x in r) / days, 1)       # noqa: E731
             med = lambda k: (lambda v: f"{int(v) // 60 % 24:02d}:{int(v) % 60:02d}{'（隔天）' if v >= 1440 else ''}" if v < 9e8 else "一半以上的日子沒有")(sorted(x["got"].get(k, 9e9) for x in r)[days // 2])      # noqa: E731
             rows.append({"定時觸發真的執行的機會": f"{p:.0%}", "做法": zh, "18:00 前有今天的收盤價（%）": have("price", 1080), "18:00 前有今天的法人（%）": have("institutional", 1080), "24:00 前正式封存（%）": have("seal", 1440),

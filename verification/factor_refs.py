@@ -13,9 +13,13 @@ def put(ref: str, *ids: str) -> None:
 
 put("lines350:weights", "Q_EQ Q16 OPT_EHO")
 put("lines350:build", "KX_mix")
-put("rc20_daily:LINES", "R20-CORE R20-CK R20-C R20-K R20-NINE R20-DEV R20-OPEN R20-FREE R20-MS R21-B0R R21-CKS R21-DN R22-S R22-SM R22-M R22-L R22-LP R22-B2")                     # 3.54.0、3.55.0、3.57.0
+put("rc20_daily:LINES", "R20-CORE R20-CK R20-C R20-K R20-NINE R20-DEV R20-OPEN R20-FREE R20-MS R21-B0R R21-CKS R21-DN R22-S R22-SM R22-M R22-L R22-LP R22-B2 R23-M")                     # 3.54.0、3.55.0、3.57.0
 put("us/leaders:scores", "US_LEAD US_LMOM US_LDIP US_LSAFE")
 put("pulse:panel", "heat5")
+put("pulse:focus", "focus3")
+put("whole:combine", "expo4")
+put("duty:note", "duty5")
+put("us/etfview:block", "US8_TREND US8_M1 US8_M2 US8_FIX US8_VOL")
 put("place:locate", "place3")
 put("scorebook:table", "scorebook")
 put("ask:down_days", "downday")

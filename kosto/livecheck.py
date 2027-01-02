@@ -206,7 +206,14 @@ def summary(B, log: list[dict], live_since: str | None = None) -> dict:
     for h in ("short", "mid", "long"):
         nv = tranche_nav(B, log, h)
         if not nv.empty:
-            out["nav"][h] = nav_stats(nv)
+            s = nav_stats(nv)
+            try:                                                          # v3.58.0（RC23-A 第 05 項）：每一批的 0050 對齊自己的進出場，所以三個期間不同；旁邊放「同一天起訖、一次買進抱著」的固定 0050
+                from .bridges import buy_hold
+                f = buy_hold(B, s["start"], s["end"])
+                s |= {"bench_fixed_net": f["net"], "excess_fixed_net": s["ret_net"] - f["net"]}
+            except Exception:  # noqa: BLE001
+                pass
+            out["nav"][h] = s
         cc = concentration(log, h)
         if cc:
             out["conc"][h] = cc

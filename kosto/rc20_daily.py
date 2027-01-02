@@ -41,19 +41,22 @@ LINES = {  # 代號：(參賽者, 期間, 名稱, 上一代, 說明)。權重寫
     "R22-L": ("FIX.R22L", ("long",), "長線・營收變好＋趨勢", "B0", "營收驚喜、成長合理價、接近一年新高、殖利率、營收加速、外資持股變化；同產業最多 2 檔"),
     "R22-LP": ("FIX.R22LP", ("long",), "長線・同上，等拉回（使用者的看法）", "R22-L", "和 R22-L 只差 25%：營收加速與外資持股換成近 5 日拉回，回答等回測再買有沒有比較好；同產業最多 2 檔"),
     "R22-B2": ("B0R.C2", W.HZ, "現行名單，同產業最多 2 檔", "R21-B0R", "只改集中度，別的都和現行一樣"),
+    "R23-M": ("FIX.R23M", ("mid",), "中線・營收＋品質，12 檔分散", "R22-M", "營收加速、營收驚喜、營收創高合計 47%，便宜 14%，獲利品質四項 24%，趨勢合計 15%；12 檔，扣掉大盤以後連動 0.5 以上的最多 2 檔"),
 }
 NINE = tuple(k for k in LINES if k.startswith("R20-"))
 SINCE = rc20.SINCE
 SINCE21, SPEC20 = "2026-12-31", "RC20-354-1"                               # RC21 新增的三條隔天才開始；原本九條的登錄資料不改
-SINCE22, SPEC21 = "2027-01-04", "RC21-355-1"                               # v3.57.0 六條分工線：2027-01-01 登錄，下一個交易日開始
+SINCE22, SPEC21, SPEC22 = "2027-01-04", "RC21-355-1", "RC22-357-1"                               # v3.57.0 六條分工線：2027-01-01 登錄，下一個交易日開始
+
+SINCE23, SPEC23 = "2027-01-05", "RC23-358-1"                               # v3.58.0：2027-01-01 登錄；留一個交易日安裝
 
 
 def since(k: str) -> str:
-    return SINCE22 if k.startswith("R22-") else SINCE21 if k.startswith("R21-") else SINCE
+    return SINCE23 if k.startswith("R23-") else SINCE22 if k.startswith("R22-") else SINCE21 if k.startswith("R21-") else SINCE
 
 
 def expected() -> list[str]:
-    """每天一定要有的「線｜期間」：原本九條 23 組，RC21 三條 9 組，RC22 六條 8 組。少一組就要在自動驗效頁寫原因。"""
+    """每天一定要有的「線｜期間」：原本九條 23 組，RC21 三條 9 組，RC22 六條 8 組，RC23 一條 1 組。少一組就要在自動驗效頁寫原因。"""
     return [f"{k}|{h}" for k, v in LINES.items() for h in v[1]]
 
 
@@ -75,8 +78,8 @@ def fixed_weights(key: str) -> dict | None:
     if ent == "CORE" or ent.startswith("RC20."):
         k = W.ZERO if ent == "CORE" else ent[5:]
         return {h: {f: round(v, 9) for f, v in dict(W.designs(h))[k]["coeff"].items()} for h in hz}
-    if ent.startswith("FIX.R22"):
-        return {h: dict(W.R22[ent[4:]][h]) for h in hz}
+    if ent.startswith(("FIX.R22", "FIX.R23")):
+        return {h: dict({**W.R22, **W.R23}[ent[4:]][h]) for h in hz}
     if ent.startswith("RC21."):
         return {h: {f: round(v, 9) for f, v in dict(W.designs(h, "CKN", sub=True))[ent[5:]]["coeff"].items()} for h in hz}
     return None
@@ -87,9 +90,40 @@ def registry_rows(day: str = "2026-12-29") -> list[dict]:
     out = []
     for k, (ent, hz, nm, par, why) in LINES.items():
         w = fixed_weights(k)
-        out.append({"variant_id": k, "parent_id": par, "kind": "line", "role": "探索", "preregistered_at": day if k in NINE else "2027-01-01" if k.startswith("R22-") else "2026-12-30", "forward_start_date": since(k), "status": "active", "counts_toward_N": True, "h": hz[-1] if len(hz) == 1 else "all", "spec": SPEC20 if k in NINE else rc20.SPEC_ID if k.startswith("R22-") else SPEC21, "entrant": ent,
-                    **({"weights": w} if w else {"rule": "現行 B0 的估計方法與規則，輸入換成 B1c 修正資料；成交走 kosto/rc20_ledger.py" + ("；同一個產業最多 2 檔（電子股看產業鏈位置，其他看官方產業別：kosto/chain.cap_group）" if ent == "B0R.C2" else "")} if ent.startswith("B0R") else {"rule": "每 13 個換股日重估；只用已結清再隔 5 個交易日的淨報酬標籤；公式見 kosto/rc20_weights.py"}), "doc": f"docs/v3.57.0_protocol.md 第 1 節：{nm}。{why}" if k.startswith("R22-") else f"docs/{'v3.54.0' if k in NINE else 'v3.55.0'}_protocol.md 第 7 節：{nm}。{why}"})
+        out.append({"variant_id": k, "parent_id": par, "kind": "line", "role": "探索", "preregistered_at": day if k in NINE else "2027-01-01" if k.startswith(("R22-", "R23-")) else "2026-12-30", "forward_start_date": since(k), "status": "active", "counts_toward_N": True, "h": hz[-1] if len(hz) == 1 else "all", "spec": SPEC20 if k in NINE else SPEC22 if k.startswith("R22-") else SPEC23 if k.startswith("R23-") else SPEC21, "entrant": ent,
+                    **({"weights": w} if w else {"rule": "現行 B0 的估計方法與規則，輸入換成 B1c 修正資料；成交走 kosto/rc20_ledger.py" + ("；同一個產業最多 2 檔（電子股看產業鏈位置，其他看官方產業別：kosto/chain.cap_group）" if ent == "B0R.C2" else "")} if ent.startswith("B0R") else {"rule": "每 13 個換股日重估；只用已結清再隔 5 個交易日的淨報酬標籤；公式見 kosto/rc20_weights.py"}), "doc": f"docs/v3.57.0_protocol.md 第 1 節：{nm}。{why}" if k.startswith("R22-") else f"docs/v3.58.0_protocol.md 第 7 節：{nm}。{why}" if k.startswith("R23-") else f"docs/{'v3.54.0' if k in NINE else 'v3.55.0'}_protocol.md 第 7 節：{nm}。{why}"})
     return out
+
+
+def _canon(ent: str, hz, w: dict | None, rule: str | None) -> str:
+    k = {"entrant": ent, "h": sorted(hz), "w": {h: {f: round(float(v), 9) for f, v in sorted(x.items())} for h, x in sorted(w.items())} if w else None, "rule": None if w else str(rule or ""), "cap": W.CAP22 if ent.startswith("FIX.R22") or ent.endswith(".C2") else None}
+    if ent.startswith("FIX.R23"):
+        k["shape"] = {"K": W.SHAPE23["K"], "corr": list(W.SHAPE23["corr"])}
+    return hashlib.sha256(json.dumps(k, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()[:24]
+
+
+def line_spec(k: str) -> str | None:
+    """程式現在會跑的規格指紋（參賽者、期間、權重或規則、產業上限）。"""
+    if k not in LINES:
+        return None
+    r = next(x for x in registry_rows() if x["variant_id"] == k)
+    return _canon(LINES[k][0], LINES[k][1], r.get("weights"), r.get("rule"))
+
+
+def entrant_spec(ent: str) -> str | None:
+    """同一個參賽者在程式裡的規格指紋；寫進歷史盲走、長歷史滾動的結果，升級審查時拿來和登錄表、封存比。"""
+    k = next((k for k, v in LINES.items() if v[0] == ent), None)
+    return line_spec(k) if k else None
+
+
+def registered_spec(k: str, rows: list | None = None) -> str | None:
+    """登錄表那一列自己的內容算出來的指紋（不看程式），所以登錄表或程式任何一邊被改都會對不上。"""
+    from .loop import load_registry
+    r = next((x for x in (rows if rows is not None else load_registry()) if x.get("variant_id") == k and x.get("kind") == "line"), None)
+    if not r:
+        return None
+    hz = W.HZ if r.get("h") in (None, "all") else tuple(str(r["h"]).split(","))
+    return _canon(r.get("entrant") or "", hz, r.get("weights"), r.get("rule"))
 
 
 def allowed(log=lambda *_: None) -> set:
@@ -128,7 +162,7 @@ def lists_today(A, log=lambda *_: None) -> dict:
                 continue
             pl, pk = A.plan(h, E[ent]["scores"], mem, **(E[ent].get("kw") or {}))
             t = [A.M.tickers[j] for j in (pk[-1] or [])]
-            out.setdefault(k, {"since": since(k)})[h] = {"picks": t, "w": [round(float(x), 9) for x in linear_weights(len(t))], "days": A.H[h], "acct": acct(A, h, pl[-1])}
+            out.setdefault(k, {"since": since(k)})[h] = {"picks": t, "w": [round(float(x), 9) for x in linear_weights(len(t))], "days": A.H[h], "acct": acct(A, h, pl[-1]), "spec": line_spec(k)}
         extra[h] = {k: rc20._weights_now(A, E[k]) for k in E}
         pl, _ = A.plan(h, E["B0R"]["scores"], mem, **E["B0R"]["kw"])
         x = A.play(h, pl)
@@ -151,9 +185,10 @@ def lists_fresh(A, log=lambda *_: None) -> dict:
         for k, (ent, hz, *_r) in LINES.items():
             if h not in hz or ent not in E or k not in can:
                 continue
-            js = fresh(A, h, E[ent]["scores"], mem, A.S - 1, (E[ent].get("kw") or {}).get("no_new"), (E[ent].get("kw") or {}).get("max_sector"))
+            q_ = E[ent].get("kw") or {}
+            js = fresh(A, h, E[ent]["scores"], mem, A.S - 1, q_.get("no_new"), q_.get("max_sector"), q_.get("K"), q_.get("corr"))
             q = lambda x, n: [round(float(x[-1, j]), n) for j in js]                                       # noqa: E731,B023
-            out.setdefault(k, {"since": max(SINCE21, since(k))})[h] = {"picks": [A.M.tickers[j] for j in js], "w": [round(float(x), 9) for x in linear_weights(len(js))], "days": A.H[h], "acct": {"px": q(A.M.px, 4), "adv": q(A.M.adv, 0), "vol": q(A.M.vol, 6)}}
+            out.setdefault(k, {"since": max(SINCE21, since(k))})[h] = {"picks": [A.M.tickers[j] for j in js], "w": [round(float(x), 9) for x in linear_weights(len(js))], "days": A.H[h], "spec": line_spec(k), "acct": {"px": q(A.M.px, 4), "adv": q(A.M.adv, 0), "vol": q(A.M.vol, 6)}}
     return out
 
 

@@ -10,6 +10,7 @@ import streamlit as st
 from . import arena_view as V
 from . import deck as DK
 from . import proof_view as P
+from . import real_view as RV
 from .arena_page import card, put
 from .arena_view import e, pc, sg
 
@@ -23,8 +24,21 @@ def real() -> dict:
     return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
 
 
+@lru_cache(maxsize=1)
+def shipped() -> dict:
+    """v3.58.0 交付前先跑好的逐日盲走（公開的官方歷史）；使用者自己的 GitHub 還沒跑過時先看這一份。"""
+    p = Path(__file__).parent / "data" / "rc21_real.json"
+    return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else {}
+
+
 def big(xs: list) -> str:
     return "<dl class='pv-big'>" + "".join(f"<div><dt>{e(a)}</dt><dd>{b}{f'<small>{e(c)}</small>' if c else ''}</dd></div>" for a, b, c in xs) + "</dl>"
+
+
+def _top(head: list, rows: list, num: tuple, n: int = 6) -> str:
+    """長表先列前幾名，其餘收起來（過幾關、下限高的在前面）。"""
+    t = P.table(head, rows[:n], num)
+    return t + (f"<details class='ky-n'><summary>其餘 {len(rows) - n} 個模型</summary>{P.table(head, rows[n:], num)}</details>" if len(rows) > n else "")
 
 
 def fan2(rows: list) -> str:
@@ -36,28 +50,47 @@ def hero(r: dict, w: dict | None) -> str:
     if w and not w.get("synthetic"):
         ok = [h for h in HZ if any(m["verdict"]["ok"] for m in w["h"][h]["models"].values())]
         t = f"{'、'.join(P.ZH[h][:2] for h in ok)}有模型通過八關，等前瞻確認" if ok else "站在過去的每一天重選一次：還沒有模型八關全過"
-        s = f"{w['from'][:4]} 年起 {w['signal_days']:,} 個交易日，每天都用當時已經公布的資料選八檔，再看之後 1 到 60 天。扣掉全部成本。"
+        s = f"{w['from'][:4]} 年起 {w['signal_days']:,} 個交易日，每天用當時的資料選八檔，看之後 1～60 天，扣全部成本。"
         f = [("決策日", f"{w['signal_days']:,}", ""), ("比過幾次", f"{w['tests']}", ""), ("抽日", "5,000 次", ""), ("同日隨機籃", "1,000 組", "")]
         return DK.head([f"資料到 {w['asof']}", "真實行情", "每 5 個交易日自動重跑"], t, s, f, "", None)
     n = sum(1 for x in b0.values() if x.get("3y_ret") is not None and x["3y_ret"] > x["3y_b"])
     t = "六年加起來贏很多，近三年只剩長線還贏 0050" if n and (b0.get("長線") or {}).get("3y_ret", 0) > (b0.get("長線") or {}).get("3y_b", 9) and (b0.get("短線") or {}).get("3y_ret", 9) < (b0.get("短線") or {}).get("3y_b", 0) else "真的跑過的歷史，好的壞的都在這裡"
-    return DK.head([f"{r['from']}～{r['to']}", f"{r['trading_days']:,} 個交易日", "你電腦裡真實報告的逐日淨值"], t, "全部用真實行情、扣過成本。這些模型是看著同一段歷史一版一版改出來的，所以只能當參考，不能當成以後也會這樣。",
+    return DK.head([f"{r['from']}～{r['to']}", f"{r['trading_days']:,} 個交易日", "你電腦裡真實報告的逐日淨值"], t, "真實行情、扣過成本。看著同一段歷史改出來的，只能參考，不能當成以後也會這樣。",
                    [("版本 × 期間", f"{len(r['versions'])} × 3", ""), ("名單", f"{sum(z['versions'][v]['lists']['n'] for z in r['h'].values() for v in z['versions']):,} 份", ""), ("抽日", "5,000 次", ""), ("可以新增的部位", "0%", "")], "", None)
 
 
 def render(w: dict | None, lg: dict | None, plan: dict | None = None) -> None:
     """w＝rc21.json（逐日盲走）；lg＝rc21_long.json（2013 年起）；plan＝autopilot.json（看長歷史補到哪裡）。"""
     r = real()
+    own = bool((w or {}).get("h"))
+    w = w if own else shipped() or w
     put(hero(r, w))
-    a, b, c, d = st.tabs(["真的跑過的六年", "逐日盲走", "2013 年起", "怎麼驗、還缺什麼"])
+    z, a, b, c, d = st.tabs(["真實歷史重跑", "真的跑過的六年", "逐日盲走", "2013 年起", "怎麼驗、還缺什麼"])
+    with z:
+        replay_tab()
     with a:
         real_tab(r)
     with b:
+        if not own and (w or {}).get("h"):
+            st.markdown("<div class='kq-note keep'>交付前用公開的官方歷史先跑好；你的 GitHub 重播完會自動換成你的。</div>", unsafe_allow_html=True)
         walk_tab(w, plan)
     with c:
         long_tab(lg, plan)
     with d:
         how_tab(w, plan)
+
+
+# ------------------------------------------------------------------ v3.58.0 部署前用公開的官方歷史重跑
+def replay_tab() -> None:
+    """先回答觀察，再看哪一條線、哪一段歷史；期間用分頁切換。"""
+    R = RV.data()
+    if not R:
+        st.caption("這個版本沒有附真實歷史重跑的結果。")
+        return
+    st.markdown(RV.head(R), unsafe_allow_html=True)
+    for h, t in zip(("mid", "short", "long"), st.tabs(["中線 20 日", "短線 5 日", "長線 60 日"])):
+        t.markdown(RV.grid(R, h) + RV.block(R, "design", h) + RV.block(R, "unseen", h), unsafe_allow_html=True)
+    st.markdown("<div class='rd-tt' role='heading' aria-level='2'>你的觀察，真實歷史怎麼說</div>" + RV.asks(R), unsafe_allow_html=True)
 
 
 # ------------------------------------------------------------------ 真實報告
@@ -134,7 +167,7 @@ def walk_tab(w: dict | None, plan: dict | None) -> None:
         y, ac = x["by"][str(H)], x.get("account") or {}
         rows.append([f"{e(x['name'])}<small>{x['verdict']['passed']}／{x['verdict']['of']} 關</small>", f"{sg(100 * y['vs_b']['mean'], 2)}%<small>下限 {sg(100 * (y['vs_b'].get('lo') or 0), 2)}</small>", f"{sg(100 * y['vs_cm']['mean'], 2)}%<small>下限 {sg(100 * (y['vs_cm'].get('lo') or 0), 2)}</small>", sg(y["ic"]["mean"], 3), pc(y["draw_b"].get("positive") or 0), f"{pc(ac['cagr'][1])}<small>{pc(ac['cagr'][0])}～{pc(ac['cagr'][2])}</small>" if ac else "–", pc(ac["mdd"]) if ac else "–", f"{ac.get('wins', 0)}／{ac.get('phases', 0)}"])
     b = z.get("bench") or {}
-    put(card("全部模型放在一起", f"同一天、同一個股票池、同一本扣成本的帳。連續帳：0050 年化 {pc(b.get('cagr') or 0)}、最大回撤 {pc(b.get('mdd') or 0)}。", P.table(["模型", "比 0050", "比隨機籃", "Rank IC", "抽日贏", "連續帳年化", "最大回撤", "幾個起點贏"], rows, tuple(range(1, 8)))))
+    put(card("全部模型放在一起", f"同一天、同一個股票池、同一本扣成本的帳。連續帳：0050 年化 {pc(b.get('cagr') or 0)}、最大回撤 {pc(b.get('mdd') or 0)}。", _top(["模型", "比 0050", "比隨機籃", "Rank IC", "抽日贏", "連續帳年化", "最大回撤", "幾個起點贏"], rows, tuple(range(1, 8)))))
     sens = [x for x in w.get("sensitivity") or [] if x["h"] == h and x["model"] == (k if any(y["model"] == k for y in w["sensitivity"]) else "B0R")]
     if sens:
         nm = M.get(sens[0]["model"], {}).get("name", sens[0]["model"])

@@ -166,7 +166,7 @@ class Arena:
         return m
 
     # -------------------------------------------------------------- 決定買誰
-    def plan(self, h: str, scores: list, mem: list, *, K: int | None = None, hold: float | None = None, no_new=None, drop=None, expo=None, alloc="rank", residual: str | None = None, edge=None, max_sector: int | None = None, dtop: bool = True, seat_score: list | None = None) -> tuple[list, list]:
+    def plan(self, h: str, scores: list, mem: list, *, K: int | None = None, hold: float | None = None, no_new=None, drop=None, expo=None, alloc="rank", residual: str | None = None, edge=None, max_sector: int | None = None, corr: tuple | None = None, group_cap: float | None = None, dtop: bool = True, seat_score: list | None = None) -> tuple[list, list]:
         """scores[i]＝成員的分數（None＝這一期不選）。回傳（帳本要的計畫, 名單）。先定名單、每席預算，成交在帳本裡處理。
         no_new[i, 檔]＝不新買；drop[i, 檔]＝持有也不續抱；expo[i]＝個股投入比例；edge＝（每 1 分預期多賺, 換一檔的成本, 倍數）：新的要比舊的多賺夠多才換。"""
         K, nt = K or self.K, max(1, self.H[h] // self.step)
@@ -202,15 +202,8 @@ class Arena:
                         keep.remove(w)
                     keep.append(new.pop(0))
                 pk = keep[:K]
-            elif max_sector:
-                cnt, pk = {}, []
-                for j in keep + new:
-                    g = int(self.cap_ix[j])
-                    if cnt.get(g, 0) < max_sector:
-                        cnt[g] = cnt.get(g, 0) + 1
-                        pk.append(j)
-                    if len(pk) >= K:
-                        break
+            elif max_sector or corr:
+                pk = self.take(i, keep + new, K, max_sector, corr)
             else:
                 pk = keep + new[: K - len(keep)]
             pk = sorted(pk, key=lambda j: -sm[j])
@@ -225,10 +218,46 @@ class Arena:
                 w = w0[r]
             else:
                 w = w0[: len(pk)]
+            if group_cap and len(pk):                                                                  # 同一產業的錢有上限：超過的部分變現金，不重新分配
+                g = self.cap_ix[pk]
+                t = np.array([w[g == q].sum() for q in g])
+                w = w * np.minimum(1.0, group_cap / np.maximum(t, 1e-12))
             w = w * x
             plans[i] = (np.array(pk, int), w, 0.0 if rs == "cash" else max(0.0, 1 - float(w.sum())))      # 減碼與空出來的席位：照期間設定放 0050 或現金；買不到的一律現金
             picks[i] = prev[sl] = pk
         return plans, picks
+
+    def resid_corr(self, i: int, js: list, n: int = 120) -> np.ndarray | None:
+        """截至名單日（含）近 n 個交易日，扣掉 0050 之後的日報酬兩兩相關。只用過去的報酬，不靠今天的產業分類。歷史不到 n 天回 None。"""
+        t = int(self.pos[i])
+        if t + 1 < n:
+            return None
+        r, b = np.nan_to_num(self.M.R[t + 1 - n: t + 1][:, js]), np.nan_to_num(self.M.br[t + 1 - n: t + 1])
+        r, b = r - r.mean(0), b - b.mean()
+        e = r - np.outer(b, (b @ r) / max(float(b @ b), 1e-12))
+        s = np.sqrt((e ** 2).sum(0))
+        return (e.T @ e) / np.outer(np.where(s > 0, s, np.inf), np.where(s > 0, s, np.inf))
+
+    def take(self, i: int, order: list, K: int, max_sector: int | None = None, corr: tuple | None = None) -> list:
+        """由高分往下挑 K 檔。max_sector＝同一產業最多幾檔；corr＝(相關門檻, 最多幾檔一起動)：和已選的股票相關達門檻的，合起來不超過這個檔數。
+        歷史不夠算相關時退回產業上限。"""
+        js = list(dict.fromkeys(int(j) for j in order))
+        C = self.resid_corr(i, js) if corr else None
+        lim = max_sector if not corr else (corr[1] if C is None else None)
+        cnt, pk, at = {}, [], []
+        for a, j in enumerate(js):
+            if lim:
+                g = int(self.cap_ix[j])
+                if cnt.get(g, 0) >= lim:
+                    continue
+                cnt[g] = cnt.get(g, 0) + 1
+            if C is not None and int((C[a, at] >= corr[0]).sum()) >= corr[1]:
+                continue
+            pk.append(j)
+            at.append(a)
+            if len(pk) >= K:
+                break
+        return pk
 
     def play(self, h: str, plans: list, **kw) -> dict:
         return L.simulate(self.M, plans, self.H[h], self.step, self.start, self.capital, kw.pop("cost", self.cost), **kw)

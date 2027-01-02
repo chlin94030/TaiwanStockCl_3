@@ -149,8 +149,18 @@ def _corr_rows(x: dict) -> str:
     return f"<ul class='cr'>{li}</ul>" if li else ""
 
 
+def four(items: list[tuple]) -> str:
+    """30 秒看懂：固定四格——位置、重要性、獨特性、連動（v3.58.0）。items＝[(標題, 大字, 一句話, 等級 0–3 或 None)]。"""
+    bar = lambda k: "" if k is None else "<i>" + "".join("<s class='on'></s>" if q < k else "<s></s>" for q in range(3)) + "</i>"      # noqa: E731
+    li = "".join(f"<li><span>{esc(a)}{bar(k)}</span><b>{esc(b)}</b><p>{esc(c)}</p></li>" for a, b, c, k in items)
+    return f"<ol class='pl-4'>{li}</ol>"
+
+
+SRC = "<p class='pl-src'><b>資料可信度</b>上下游＝產業的一般關係，人工整理，不代表這家公司真的有往來；占比＝這裡收錄的公司近三個月營收，不是全球市占；連動＝近一年股價算出來的。</p>"
+
+
 def page(x: dict) -> str:
-    """一檔股票的完整說明。"""
+    """一檔股票的完整說明：先四格看懂，再看圖，數字收在最後。"""
     g = x["g"]
     pe = "".join(f"<li class='{'on' if q['t'] == x['t'] else ''}'><a href='./stock?s={esc(q['t'])}' target='_self'>{esc(q['name'])}</a><i><u style='width:{100 * q['share']:.0f}%'></u></i><em>{q['share']:.0%}</em></li>" for q in x["peers"])
     ps = f"<ul class='pr'>{pe}</ul>"
@@ -171,13 +181,21 @@ def page(x: dict) -> str:
               + _meter("獨特性", f"{x['share']:.0%}<small>占這一格</small>", _lv(uq, .4, .12), x["share"], f"{x['n']} 家裡排第 {x['place']}（{x['by']}）。{uqt}", ps)
               + _meter("相關性", f"{cc:.2f}" if cc is not None and cc == cc else "–", cw, cc if cc == cc and cc is not None else 0, rt, _corr_rows(x)))
         nt = f"<ul class='pl-n'><li><span>看什麼數字</span><b>{esc(see)}</b></li><li><span>和 AI 的關係</span><b>{esc(AI[d['ai']])}</b></li></ul>"
-        return f"<section class='pl'>{hd}{floors(d['layer'])}{fl}<div class='pl-3'>{ms}</div>{nt}</section>"
+        imp = 3 if lk >= 7 else 2 if lk >= 3 else 1
+        q4 = four([("位置", f"第 {lid[1:]} 層　{lname.removeprefix('延伸：')}", ana.split("：")[-1].split("；")[0].split("。")[0], None),
+                   ("重要性", "樞紐" if imp == 3 else "中" if imp == 2 else "偏低", f"停擺會影響往下 {x['reach']} 格" if x["reach"] else "最後一站，直接賣出去" if lk else "獨立應用，不在主線", imp),
+                   ("獨特性", _lv(uq, .4, .12), uqt.split("；")[0].split("，")[0] if uqt else f"{x['n']} 家裡排第 {x['place']}", {"高": 3, "中": 2, "低": 1}[_lv(uq, .4, .12)]),
+                   ("連動", cw, (f"最像{S.group_name(rel[0][0])}" if rel else "沒有特別像誰"), None if cc is None or cc != cc else 3 if cc >= .6 else 2 if cc >= .35 else 1)])
+        return f"<section class='pl'>{hd}{q4}{floors(d['layer'])}{fl}<details class='ky-n'><summary>排第幾、跟誰一起漲跌</summary><div class='pl-3'>{ms}</div>{nt}</details>{SRC}</section>"
     q = LN.sector(x["sector"])
     hd = f"<div class='pl-h'><i>{icon('L9')}</i><div><p>不在電子業的鏈上</p><h3>{esc(x['name'])}<small>{esc(x['t'])}</small>　{esc(x['sector'])}</h3><p class='s'>{esc(q[0]) + '。' if q else '這個產業還沒有整理說明。'}</p></div></div>"
     fl = f"<div class='pl-w'><div class='c'><span>向誰買</span><p>{esc(q[1])}</p></div><div class='c me'><span>它在做什麼</span><b>{esc(x['sector'])}</b><em>{esc(q[0])}</em></div><div class='c'><span>賣給誰</span><p>{esc(q[2])}</p></div></div>" if q else ""
     ms = (_meter("在同業的分量", f"{x['share']:.0%}<small>占同產業</small>", _lv(x["share"], .2, .04), x["share"], f"{x['n']} 家裡排第 {x['place']}（{x['by']}）", ps) + _meter("相關性", f"{cc:.2f}" if cc is not None and cc == cc else "–", "和同業一起漲跌" if cc is not None and cc >= .5 else "和同業不太同步", cc if cc == cc and cc is not None else 0, rt.replace("最像", "電子業裡最像"), _corr_rows(x)))
     nt = f"<ul class='pl-n'><li><span>看什麼數字</span><b>{esc(q[3])}</b></li></ul>" if q else ""
-    return f"<section class='pl'>{hd}{fl}<div class='pl-3 two'>{ms}</div>{nt}</section>"
+    lv = _lv(x["share"], .2, .04)
+    q4 = four([("位置", x["sector"], "不在電子業的鏈上", None), ("重要性", lv, f"同業 {x['n']} 家裡排第 {x['place']}", {"高": 3, "中": 2, "低": 1}[lv]),
+               ("獨特性", f"占同業 {x['share']:.0%}", "只算這裡收錄的公司", 3 if x["share"] >= .4 else 2 if x["share"] >= .12 else 1), ("連動", "和同業同步" if cc is not None and cc >= .5 else "不太同步", rt.replace("最像：", "電子業裡最像").split("、")[0] or "沒有特別像誰", None if cc is None or cc != cc else 3 if cc >= .6 else 2 if cc >= .35 else 1)])
+    return f"<section class='pl'>{hd}{q4}{fl}<details class='ky-n'><summary>排第幾、跟誰一起漲跌</summary><div class='pl-3 two'>{ms}</div>{nt}</details>{SRC}</section>"
 
 
 # ------------------------------------------------------------------ 全景圖
@@ -202,6 +220,7 @@ def map_(heat: dict[str, dict], sel: str | None = None, mine: set | None = None)
 
 CSS = """
 /* ================= v3.57.0 產業鏈 ================= */
+.stMarkdown ol.pl-4 { list-style:none; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; width:100% !important; margin:16px 0 0 !important; padding:0 !important; } .pl-4 > li { min-width:0; margin:0 !important; padding:11px 14px 10px !important; border-radius:12px; background:var(--panel2); border:1px solid var(--line2); } .pl-4 li > span { display:flex; justify-content:space-between; align-items:center; font-size:12px; color:var(--muted); } .pl-4 i { display:inline-flex; gap:3px; } .pl-4 s { width:12px; height:6px; border-radius:2px; background:var(--track); text-decoration:none; } .pl-4 s.on { background:var(--b); } .pl-4 li > b { display:block; margin-top:3px; font-size:16px; font-weight:600; line-height:1.4; color:var(--strong); } .stMarkdown .pl-4 p { margin:2px 0 0 !important; font-size:12.5px !important; line-height:1.5 !important; color:var(--muted) !important; } .stMarkdown p.pl-src { margin:14px 0 0 !important; padding-top:10px; border-top:1px solid var(--line2); font-size:12px !important; line-height:1.6 !important; color:var(--muted) !important; } .pl-src b { font-weight:600; margin-right:8px; } @container (max-width:640px) { .stMarkdown ol.pl-4 { grid-template-columns:1fr 1fr; gap:8px; } .pl-4 > li { padding:9px 11px !important; } .pl-4 li > b { font-size:15px; } }
 .pl-i { width:24px; height:24px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; display:block; }
 .pl { background:var(--panel); border:1px solid var(--edge); border-radius:16px; box-shadow:var(--float); padding:20px 22px 18px; margin:0 0 18px; container-type:inline-size; width:100%; box-sizing:border-box; } .pl-h { display:grid; grid-template-columns:52px minmax(0,1fr); gap:0 16px; align-items:start; } .pl-h > i { display:flex; align-items:center; justify-content:center; width:52px; height:52px; border-radius:12px; background:var(--gbg); color:var(--accent); } .stMarkdown .pl-h p { margin:0 !important; font-size:13px !important; line-height:1.6 !important; color:var(--muted) !important; } .stMarkdown .pl-h h3 { margin:0 0 4px !important; padding:0 !important; font-size:20px !important; line-height:1.4 !important; font-weight:600 !important; color:var(--strong) !important; font-family:var(--sans,inherit) !important; } .stMarkdown .pl-h h3 small { font-size:13px !important; font-weight:400; color:var(--muted); margin-left:8px; } .stMarkdown .pl-h .s { font-size:14.5px !important; color:var(--text) !important; } .stMarkdown .pl-h .a { margin-top:2px !important; }
 .stMarkdown ol.pl-f { list-style:none; display:grid; grid-template-columns:repeat(9,minmax(0,1fr)); gap:0; margin:18px 0 0 !important; padding:0 !important; width:100% !important; } .pl-f > li { position:relative; margin:0 !important; padding:0 4px !important; text-align:center; font-size:12px !important; line-height:1.4 !important; } .pl-f > li::before { content:''; position:absolute; top:19px; left:calc(-50% + 22px); right:calc(50% + 22px); height:2px; background:var(--line); } .pl-f > li:first-child::before { display:none; } .pl-f i { display:flex; align-items:center; justify-content:center; width:38px; height:38px; margin:0 auto 6px; border-radius:50%; border:1.5px solid var(--line); color:var(--faint); background:var(--panel); } .pl-f i svg { width:19px; height:19px; } .pl-f b { display:block; font-size:12.5px; font-weight:500; color:var(--muted); } .pl-f span { display:block; font-size:11.5px; color:var(--faint); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .pl-f .on i { background:var(--b); border-color:var(--b); color:var(--panel); box-shadow:0 0 0 5px color-mix(in srgb,var(--b) 16%,transparent); } .pl-f .on b { color:var(--strong); font-weight:600; } .pl-f .on span { color:var(--accent); }
